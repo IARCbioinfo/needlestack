@@ -95,8 +95,75 @@ def other(base):
     return "ACGT"[("ACGT".index(base) + 1) % 4]
 
 
+def test_empty_and_capped(d, ref, seq, files):
+    header = run(sam, "view", "-H", files[0])
+    bam = d / "sparse.bam"
+    args = [ns, "call", "-f", ref, "--all-snvs", "-B"]
+    bases = seq[400:450]
+    alt = other(seq[439])
+    good = f"g\t0\tchr1\t401\t60\t50M\t*\t0\t0\t{bases}\t{'I'*50}\n"
+    reads = good * 49 + good.replace(bases, bases[:39] + alt + bases[40:])
+    empty = "".join(f"e\t0\tchr1\t401\t60\t{c}\t*\t0\t0\t*\t*\n" for c in ("50M", "25M1D25M"))
+    run(sam, "view", "-b", "-o", bam, "-", stdin=header + (reads + empty).encode())
+    run(sam, "index", bam)
+    site = "chr1:440-440"
+    mp = run(sam, "mpileup", "-B", "-f", ref, "-r", site, bam).decode().split("\t")
+    rows = records(run(*args, "-r", site, bam, *files[1:]))
+    s = samples(next(r for r in rows if r[4] == alt))[0]
+    assert (int(s["DP"]), int(s["RO"]), int(s["AO"])) == (
+        int(mp[3]), mp[4].count("."), mp[4].count(alt)) == (50, 49, 1)
+
+    # After 50 usable bases a skip, deletion or low-quality base cannot trip the cap.
+    gap = seq[420:430] + seq[450:460]
+    extra = "".join(f"x\t0\tchr1\t421\t60\t10M20{op}10M\t*\t0\t0\t{gap}\t{'I'*20}\n"
+                    for op in ("N", "D"))
+    extra += f"x\t0\tchr1\t421\t60\t40M\t*\t0\t0\t{seq[420:460]}\t{'!'*40}\n"
+    run(sam, "view", "-b", "-o", bam, "-", stdin=header + (reads + extra).encode())
+    run(sam, "index", bam)
+    for region in (site, "chr1:431-450"):
+        result = subprocess.run([*args, "-d", "50", "-r", region, bam, *files[1:]],
+                                capture_output=True, check=True)
+        assert result.stderr.endswith(b", 0 sample depths capped\n"), result.stderr
+        assert [r for r in records(result.stdout) if r[1] == "440"] == rows
+
+
+def test_tile_boundary(d):
+    # The insertion is anchored at the last base of tile one. The SNV is
+    # the first base of tile two. Both lie in a paired-end overlap.
+    ref = d / "tile.fa"
+    ref.write_text(">m\n" + "A" * 131072 + "\n")
+    run(sam, "faidx", ref)
+    files = []
+    for i in range(10):
+        bam = d / f"tile{i}.bam"
+        lines = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:131072\n@RG\tID:r\tSM:T{i}\n"]
+        for j in range(15):
+            event = i == 0 and j < 12
+            cigar = "21M1I34M" if event else "55M"
+            bases = "A"*21 + "GT" + "A"*33 if event else "A"*55
+            lines.append(f"s{j}\t0\tm\t65516\t60\t{cigar}\t*\t0\t0\t{bases}\t{'I'*len(bases)}\n")
+        for flag, start, mate, span in [(99, 65520, 65528, 59), (147, 65528, 65520, -59)]:
+            for j in range(35):
+                lines.append(f"p{j}\t{flag}\tm\t{start}\t60\t51M\t=\t{mate}\t{span}\t{'A'*51}\t{'I'*51}\n")
+        run(sam, "view", "-b", "-o", bam, "-", stdin="".join(lines).encode())
+        run(sam, "index", bam)
+        files.append(bam)
+    for cap in (0, 40):
+        args = [ns, "call", "-f", ref, "-B", "-d", str(cap)]
+        rows = records(run(*args, *files))
+        assert [(r[1], r[4]) for r in rows] == [("65536", "AG"), ("65537", "T")]
+        for row in rows:
+            assert [int(s["DP"]) for s in samples(row)] == [cap or 50]*10
+            assert samples(row)[0]["AO"] == "12"
+        # Two shards split at the junction, three put both variants in one tile.
+        for n in (2, 3):
+            assert rows == [r for i in range(1, n+1) for r in records(
+                run(*args, "--shard", f"{i}/{n}", *files))]
+
+
 def test_call(d):
     ref, seq, files = fixtures(d)
+    test_empty_and_capped(d, ref, seq, files)
     args = [ns, "call", "-f", ref, "-B", "-q", "10"]
     pairs = d / "pairs.tsv"
     pairs.write_text("normal\ttumour\nS01\tS00\n")
@@ -799,6 +866,7 @@ if __name__ == "__main__":
     test_split_depth()
     with tempfile.TemporaryDirectory(prefix="needle test ") as folder:
         test_call(Path(folder))
+        test_tile_boundary(Path(folder))
         test_junctions(Path(folder))
         test_strand_limits(Path(folder))
         test_fit_states(Path(folder))

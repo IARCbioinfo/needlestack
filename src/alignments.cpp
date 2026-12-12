@@ -273,14 +273,13 @@ struct Reader {
     Reader(const Options& o, const Tile& t, Sample& s) : opt(o), tile(t), sample(s) {}
 
     bool target(size_t j) const { return tile.bases[j] < 4 && (!retry || sample.masks[j] == CAP); }
-    bool saturated(Pos begin, Pos end) {
+    bool saturated(Pos begin, Pos end) const {
         Pos first = std::max(begin, tile.begin) - tile.begin;
         Pos last = std::min(end, tile.end) - tile.begin;
+        // Only a dropped usable base sets CAP. Replay keeps that mask but resets depth.
         for (Pos j = first; j < last; ++j)
-            if (target(j) && sample.rows[j].depth < opt.max_depth) return false;
-        // A later read cannot displace an earlier one, even on replay.
-        for (Pos j = first; j < last; ++j)
-            if (target(j)) sample.masks[j] = CAP;
+            if (target(j) && (sample.masks[j] != CAP || sample.rows[j].depth < opt.max_depth))
+                return false;
         return true;
     }
 
@@ -384,7 +383,7 @@ struct Reader {
                 const auto flag = b->core.flag;
                 if (flag & (BAM_FUNMAP | BAM_FSECONDARY | BAM_FQCFAIL | BAM_FDUP)) continue;
                 if ((flag & BAM_FPAIRED) && !(flag & BAM_FPROPER_PAIR)) continue;
-                if (b->core.qual < self.opt.mapq) continue;
+                if (!b->core.l_qseq || b->core.qual < self.opt.mapq) continue;
                 const auto& c = b->core;
                 bool paired = self.opt.overlaps && (flag & BAM_FPROPER_PAIR);
                 if (self.opt.max_depth && (!paired || c.pos >= self.pending_end) &&
