@@ -263,18 +263,25 @@ struct Reader {
     const Options& opt;
     const Tile& tile;
     Sample& sample;
-    std::unique_ptr<hts_itr_t, decltype(&hts_itr_destroy)> itr;
+    std::unique_ptr<hts_itr_t, decltype(&hts_itr_destroy)> itr{nullptr, hts_itr_destroy};
     std::exception_ptr error;
     bool direct = false, pileup = false, retry = false;
     Pos pending_end = 0;
     size_t batch = 0;
     bool paused = false;
 
-    Reader(const Options& o, const Tile& t, Sample& s)
-        : opt(o), tile(t), sample(s),
-          itr(sam_itr_queryi(s.index.get(), s.tid(t.ref.contigs[t.rid]), t.begin, t.end),
-              hts_itr_destroy) {
-        if (!itr) throw runtime_error("cannot query " + s.path);
+    Reader(const Options& o, const Tile& t, Sample& s) : opt(o), tile(t), sample(s) {}
+
+    bool target(size_t j) const { return tile.bases[j] < 4 && (!retry || sample.masks[j] == CAP); }
+    bool saturated(Pos begin, Pos end) {
+        Pos first = std::max(begin, tile.begin) - tile.begin;
+        Pos last = std::min(end, tile.end) - tile.begin;
+        for (Pos j = first; j < last; ++j)
+            if (target(j) && sample.rows[j].depth < opt.max_depth) return false;
+        // A later read cannot displace an earlier one, even on replay.
+        for (Pos j = first; j < last; ++j)
+            if (target(j)) sample.masks[j] = CAP;
+        return true;
     }
 
     bool needs_reference(const bam1_t* b) const {
@@ -318,15 +325,20 @@ struct Reader {
     bool contiguous(const bam1_t* b) {
         if (retry) return false;
         const auto* cigar = bam_get_cigar(b);
-        int n = b->core.n_cigar;
-        if (!n || n > 3) return false;
-        int skip = bam_cigar_op(cigar[0]) == BAM_CSOFT_CLIP;
-        int last = n - 1 - (bam_cigar_op(cigar[n - 1]) == BAM_CSOFT_CLIP);
-        if (skip != last) return false;
-        int op = bam_cigar_op(cigar[skip]);
-        if (op != BAM_CMATCH && op != BAM_CEQUAL && op != BAM_CDIFF) return false;
-        int qstart = skip ? bam_cigar_oplen(cigar[0]) : 0;
-        Pos len = bam_cigar_oplen(cigar[skip]);
+        uint32_t first = 0, last = b->core.n_cigar;
+        if (first < last && bam_cigar_op(cigar[first]) == BAM_CHARD_CLIP) ++first;
+        int qstart = 0;
+        if (first < last && bam_cigar_op(cigar[first]) == BAM_CSOFT_CLIP)
+            qstart = bam_cigar_oplen(cigar[first++]);
+        if (first < last && bam_cigar_op(cigar[last - 1]) == BAM_CHARD_CLIP) --last;
+        if (first < last && bam_cigar_op(cigar[last - 1]) == BAM_CSOFT_CLIP) --last;
+        Pos len = 0;
+        for (uint32_t i = first; i < last; ++i) {
+            // M, = and X consume both query and reference.
+            if (bam_cigar_type(bam_cigar_op(cigar[i])) != 3) return false;
+            len += bam_cigar_oplen(cigar[i]);
+        }
+        if (!len) return false;
         if (qstart + len > b->core.l_qseq) throw runtime_error("invalid CIGAR in " + sample.path);
         if (opt.overlaps && (b->core.flag & BAM_FPROPER_PAIR)) {
             // Keep possible overlaps together in HTSlib. A left mate ending
@@ -373,14 +385,20 @@ struct Reader {
                 if (flag & (BAM_FUNMAP | BAM_FSECONDARY | BAM_FQCFAIL | BAM_FDUP)) continue;
                 if ((flag & BAM_FPAIRED) && !(flag & BAM_FPROPER_PAIR)) continue;
                 if (b->core.qual < self.opt.mapq) continue;
+                const auto& c = b->core;
+                bool paired = self.opt.overlaps && (flag & BAM_FPROPER_PAIR);
+                if (self.opt.max_depth && (!paired || c.pos >= self.pending_end) &&
+                    self.saturated(c.pos, bam_endpos(b)))
+                    continue;
                 if (self.opt.baq) self.realign(b);
                 if (self.contiguous(b)) {
                     self.direct = true;
                     continue;
                 }
-                if (self.opt.overlaps && (flag & BAM_FPROPER_PAIR) &&
-                    (b->core.mpos < 0 || b->core.mpos >= b->core.pos))
-                    self.pending_end = std::max(self.pending_end, bam_endpos(b));
+                if (paired && (c.mpos < 0 || c.mpos >= c.pos)) {
+                    Pos end = bam_endpos(b);
+                    if (c.mpos < end) self.pending_end = std::max(self.pending_end, end);
+                }
                 // Drain capped pileups in file order. Do not separate possible
                 // mates, even if they extend past the batch boundary.
                 if (self.opt.max_depth &&
@@ -442,6 +460,13 @@ struct Reader {
         sample.rows.assign(len, {});
         sample.masks.assign(len, 0);
         sample.indels.clear();
+        accumulate(tile.begin, tile.end);
+        finish_counts(len);
+    }
+    void accumulate(Pos begin, Pos end) {
+        itr.reset(
+            sam_itr_queryi(sample.index.get(), sample.tid(tile.ref.contigs[tile.rid]), begin, end));
+        if (!itr) throw runtime_error("cannot query " + sample.path);
         void* data = this;
         std::unique_ptr<bam_mplp_s, decltype(&bam_mplp_destroy)> pile(bam_mplp_init(1, next, &data),
                                                                       bam_mplp_destroy);
@@ -457,7 +482,6 @@ struct Reader {
             batch = 0;
             paused = false;
         }
-        finish_counts(len);
     }
     void count_batch(bam_mplp_t pile) {
         int rc, tid, n;
@@ -468,8 +492,8 @@ struct Reader {
             if (pos >= tile.end) break;
             if (pos < tile.begin) continue;
             auto off = pos - tile.begin;
+            if (!target(off)) continue;
             int ref = tile.bases[off];
-            if (ref >= 4) continue;
             auto& row = sample.rows[off];
             // HTSlib marks the discarded mate with Q0. At -Q0 distinguish
             // an actual overlap from a genuine zero-quality singleton.
@@ -511,13 +535,25 @@ struct Reader {
     }
     void finish_counts(size_t len) {
         auto capped = std::count(sample.masks.begin(), sample.masks.end(), CAP);
-        // Only a capped mixed tile can depend on the order in which the two
-        // paths add observations. Replay in file order in that rare case.
+        // Direct counts can overtake queued pileup reads. Only capped columns
+        // need file-order replay. Keep the original counts everywhere else.
         if (capped && direct && pileup) {
-            Reader full(opt, tile, sample);
-            full.retry = true;
-            full.count();
-            return;
+            Pos first = tile.end, end = tile.begin;
+            for (size_t j = 0; j < len; ++j) {
+                if (sample.masks[j] != CAP) continue;
+                sample.rows[j] = {};
+                first = std::min(first, tile.begin + Pos(j));
+                end = tile.begin + j + 1;
+            }
+            for (auto it = sample.indels.begin(); it != sample.indels.end();) {
+                if (sample.masks[it->first.pos - tile.begin] == CAP)
+                    it = sample.indels.erase(it);
+                else
+                    ++it;
+            }
+            Reader replay(opt, tile, sample);
+            replay.retry = true;
+            replay.accumulate(first, end);
         }
         sample.capped += capped;
         for (size_t off = 0; off < len; ++off) {

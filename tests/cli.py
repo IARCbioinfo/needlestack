@@ -238,6 +238,47 @@ def test_call(d):
     # Mixed simple/indel reads must respect file order when capped.
     limited = records(run(*args, "-d", "40", "-r", "chr1:10-10", *files))
     assert samples(limited[0])[0]["AO"] == "16"
+    # Non-overlapping pairs may drain in batches, but the 256th left mate
+    # crosses the boundary and still has to meet its overlapping right mate.
+    paired = d / "batch.bam"
+    left = [f"p{i}\t99\tchr1\t1\t60\t1M1I1M\t=\t4\t5\t{seq[0]}A{seq[1]}\t!!!\n"
+            for i in range(255)]
+    right = [f"p{i}\t147\tchr1\t4\t60\t2M\t=\t1\t-5\t{seq[3:5]}\tII\n" for i in range(255)]
+    crossing = [f"last\t99\tchr1\t1\t60\t2M\t=\t2\t3\t{seq[:2]}\tII\n",
+                f"last\t147\tchr1\t2\t60\t2M\t=\t1\t-3\t{seq[1:3]}\tII\n"]
+    run(sam, "view", "-b", "-o", paired, "-", stdin=header + "".join(left + crossing + right).encode())
+    run(sam, "index", paired)
+    batch = records(run(*args, "--all-snvs", "-d", "200", "-r", "chr1:1-5", paired, *files[1:]))
+    assert [samples(r)[0]["DP"] for r in batch[::3]] == ["1", "1", "1", "200", "200"]
+    # Only the two ends of the interval need replay. Keep the centre untouched,
+    # including the uncapped insertion. Shards must preserve read order.
+    mixed = d / "mixed.bam"
+    gapped = f"a\t0\tchr1\t1\t60\t2M1I2M\t*\t0\t0\t{seq[:2]}A{seq[2:4]}\tIIIII\n"
+    direct = f"b\t0\tchr1\t1\t60\t4M\t*\t0\t0\t{seq[:4]}\tIIII\n"
+    edges = "".join(f"e{i}\t0\tchr1\t{i}\t60\t1M\t*\t0\t0\t{other(seq[i-1])}\tI\n" for i in [1, 4])
+    run(sam, "view", "-b", "-o", mixed, "-", stdin=header + (gapped + direct + edges).encode())
+    run(sam, "index", mixed)
+    flags = [*args, "-r", "chr1:1-4", "-d", "2", "--all-snvs", "--min-dp", "1", "--min-ao", "1", "--min-qval", "0"]
+    small = records(run(*flags, mixed, *files[1:]))
+    assert all(samples(r)[0]["DP"] == "2" for r in small)
+    assert [samples(r)[0]["AO"] for r in small if len(r[4]) > 1] == ["1"]
+    assert small == [r for i in range(1, 5) for r in records(
+        run(*flags, "--shard", f"{i}/4", mixed, *files[1:]))]
+
+    # Hard/soft clips and adjacent =/X operations have the same counts as M.
+    bases = "A"*5 + seq[:30] + other(seq[30]) + seq[31:71] + "A"*4
+    aligned = []
+    for cigar in ("2H5S30=1X40=4S3H", "5S71M4S"):
+        line = f"x\t0\tchr1\t1\t60\t{cigar}\t*\t0\t0\t{bases}\t{'I'*80}\n"
+        bam = d / (cigar + ".bam")
+        run(sam, "view", "-b", "-o", bam, "-", stdin=header + line.encode())
+        run(sam, "index", bam)
+        mp = run(sam, "mpileup", "-B", "-f", ref, "-r", "chr1:31-31", bam).split(b"\t")
+        assert mp[3] == b"1" and mp[4] == other(seq[30]).encode()
+        aligned.append(run(*args, "-r", "chr1:1-71", "--all-snvs", bam, *files[1:]))
+    assert aligned[0] == aligned[1]
+    hit = next(r for r in records(aligned[0]) if r[1] == "31" and r[4] == other(seq[30]))
+    assert samples(hit)[0]["AO"] == samples(hit)[0]["DP"] == "1"
     # BAQ on reads without cached BQ tags. Validate against samtools at this site.
     mp = (
         run(sam, "mpileup", "-f", ref, "-q", "10", "-r", "chr1:10-10", files[0])
