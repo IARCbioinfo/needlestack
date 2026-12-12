@@ -18,7 +18,7 @@ Needlestack development is support by the US National Cancer Institute (grant nu
 
 ## WARNING
 Since the last release, we have harmonized our [pipelines](https://github.com/IARCbioinfo/IARC-nf) and the following option names changed:
-- `bam_folder` is now `input_bams` and accepts text file  
+- `bam_folder` is now `input_bams` and accepts text file
 - `fasta_ref` is now `ref`
 - `max_DP` is now `max_dp`
 - `out_folder` is now `output_folder`
@@ -146,7 +146,7 @@ Flags are parameters without value.
                      --bed BED/TP53_all.bed \
                      --input_bams BAM/BAM_multiple/ \
                      --ref REF/17.fasta \
-                     --output_vcf all_variants.vcf 
+                     --output_vcf all_variants.vcf
 	```
 
 	You will find a [VCF file](https://samtools.github.io/hts-specs/) called `all_variants.vcf` in the `BAM_multiple/` folder once done.

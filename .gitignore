@@ -4,3 +4,5 @@
 /work/
 /trace.txt*
 /timeline.html*
+__pycache__/
+.ruff_cache/

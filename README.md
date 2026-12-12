@@ -4,6 +4,8 @@ Needlestack estimates a sequencing error model for each candidate allele across 
 
 **Native CLI, 2.0.0-dev.** This development version runs as one C++17 program. It reads indexed BAM and CRAM files through HTSlib, fits the robust negative binomial model in memory and writes VCF or BCF. R, samtools and Nextflow are optional for downstream reports, testing and orchestration. The [original Nextflow and R workflow](LEGACY.md) is still available for existing analyses.
 
+**Validation in progress.** The default solver withheld some [independently supported TP53 genotypes](benchmarks/README.md#tp53-cross-check) and detected fewer [simulated low-frequency targets](benchmarks/README.md#low-frequency-simulation) than the legacy solver. Review these differences before changing an established analysis. [Issue 201](https://github.com/IARCbioinfo/needlestack/issues/201) tracks calibration.
+
 ## Quick start
 
 Build with a C++17 compiler, CMake 3.18+, pkg-config, HTSlib 1.17+ and Boost headers 1.71+. On Ubuntu 24.04 the packages are `g++ make cmake pkg-config libhts-dev libboost-dev`. With Homebrew, make sure CMake and pkg-config can find `boost` and `htslib`. Installing Python 3.8+, samtools and bcftools before configuring also enables the integration tests.

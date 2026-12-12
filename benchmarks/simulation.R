@@ -1,0 +1,91 @@
+#!/usr/bin/env Rscript
+# A separate low-frequency challenge. Scores use the annotation path, so this
+# evaluates the count model without alignment, BAQ, strand or pairing effects.
+args <- commandArgs(trailingOnly = TRUE)
+stopifnot(length(args) == 1)
+binary <- normalizePath(args[1], mustWork = TRUE)
+source("benchmarks/equations.R")
+options(width = 160)
+n <- 40
+design <- expand.grid(depth = c(100, 500, 5000, 50000), af = c(0, .001, .01, .05),
+                      replicate = 1:500)
+header <- c("##fileformat=VCFv4.3", paste0("##contig=<ID=panel,length=", nrow(design), ">"),
+            '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">',
+            '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allele depths">',
+            paste(c("#CHROM","POS","ID","REF","ALT","QUAL","FILTER","INFO","FORMAT",
+                    paste0("s",seq_len(n))), collapse = "\t"))
+make_cohort <- function(seed) {
+    set.seed(seed)
+    lapply(seq_len(nrow(design)), function(i) {
+        dp <- round(runif(n, .6, 1.4) * design$depth[i])
+        rate <- 10^runif(1, -5, -2)
+        dispersion <- 10^runif(1, -3, 0)
+        y <- pmin(dp, rnbinom(n, mu = dp * rate, size = 1 / dispersion))
+        y[1] <- y[1] + rbinom(1, dp[1] - y[1], design$af[i])
+        cells <- paste0(dp, ":", dp - y, ",", y)
+        row <- paste(c("panel", i, ".", "A", "C", ".", "PASS", ".", "DP:AD", cells), collapse = "\t")
+        # All depths exceed 30. Use the same candidate gate and BH threshold
+        # to isolate the effect of estimating the background from the cohort.
+        p <- pnbinom(y - 1, mu = dp * rate, size = 1 / dispersion, lower.tail = FALSE)
+        known <- max(y) >= 3 & p.adjust(p, "BH") <= 1e-5
+        list(row = row, known = known, background_reads = sum(y[-1]))
+    })
+}
+input <- tempfile(fileext = ".vcf")
+run <- function(mode) {
+    out <- tempfile(fileext = ".vcf")
+    status <- system2(binary, c("annotate", "-t", 4, if (mode == "legacy") "--legacy-model",
+                                shQuote(input)), stdout = out)
+    stopifnot(status == 0L)
+    raw <- readLines(out)
+    unlink(out)
+    sites <- strsplit(raw[!startsWith(raw, "#")], "\t")
+    stopifnot(length(sites) == nrow(design))
+    lapply(seq_along(sites), function(i) {
+        fields <- sites[[i]]
+        stopifnot(as.integer(fields[2]) == i)
+        q <- lo <- hi <- values(fields, "QVAL")
+        if (length(info(fields, "OTHER_FITS"))) {
+            lo <- values(fields, "QVAL_LO")
+            hi <- values(fields, "QVAL_HI")
+        }
+        fit <- info(fields, "FIT")
+        stopifnot(length(q) == n, isTRUE(fit %in% c("SKIPPED", "LEGACY", "INTERIOR",
+                  "SIG_MIN", "SIG_MAX", "UNRESOLVED")), !grepl("INV_REF", fields[8]),
+                  all(is.na(q) == (fit %in% c("SKIPPED", "UNRESOLVED"))),
+                  all(is.na(q) | (lo <= q & q <= hi)))
+        list(hit = !is.na(lo) & lo >= 50, conflict = !is.na(lo) & lo < 50 & hi >= 50,
+             primary = !is.na(q) & q >= 50, fit = fit)
+    })
+}
+results <- do.call(rbind, lapply(42001:42005, function(seed) {
+    cohort <- make_cohort(seed)
+    writeLines(c(header, vapply(cohort, "[[", "", "row")), input)
+    legacy <- run("legacy")
+    profile <- run("profile")
+    counts <- vapply(seq_along(cohort), function(i) {
+        signal <- design$af[i] > 0
+        null <- seq_len(n) > as.integer(signal)
+        a <- legacy[[i]]
+        b <- profile[[i]]
+        known <- cohort[[i]]$known
+        lost <- signal && a$hit[1] && !b$hit[1]
+        stopifnot((a$fit == "SKIPPED") == (b$fit == "SKIPPED"))
+        c(targets = signal, legacy = signal && a$hit[1], profile = signal && b$hit[1],
+          primary = signal && b$primary[1], known = signal && known[1],
+          withheld = signal && b$conflict[1], lost = lost, lost_conflict = lost && b$conflict[1],
+          lost_known = lost && known[1], lost_upper = lost && b$fit == "SIG_MAX",
+          lost_no_reads = lost && cohort[[i]]$background_reads == 0,
+          gained = signal && !a$hit[1] && b$hit[1],
+          negatives = sum(null), fp_legacy = sum(null & a$hit), fp_profile = sum(null & b$hit),
+          fp_primary = sum(null & b$primary), fp_known = sum(null & known),
+          null_conflict = sum(null & b$conflict), unresolved = b$fit == "UNRESOLVED",
+          skipped = b$fit == "SKIPPED")
+    }, numeric(20))
+    data.frame(seed = seed, depth = design$depth, af = design$af, t(counts))
+}))
+unlink(input)
+counts <- results[, 4:ncol(results)]
+print(aggregate(counts, results[c("depth", "af")], sum))
+print(aggregate(counts, results["seed"], sum))
+print(colSums(counts))
