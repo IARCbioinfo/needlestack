@@ -61,6 +61,8 @@ def compare(old, new):
     inverted = 0
     for site, (qual, info, samples) in x.items():
         new_qual, new_info, new_samples = y[site]
+        if new_qual is not None or "AF" in new_info:
+            raise ValueError(f"{site} unexpected native QUAL or INFO/AF")
         if site == ("17", "7579643", "CCCCCAGCCCTCCAGGT", "C"):
             # Independently counted in mpileup. The old indel DP and RO overlap ALT.
             if [int(new_info[k]) for k in ("DP", "SRF", "SRR", "SAF", "SAR")] != [
@@ -76,8 +78,9 @@ def compare(old, new):
                     raise ValueError(f"{site} {sample} inconsistent indel support")
             junctions += 1
             continue
-        if not math.isclose(qual, new_qual, abs_tol=0.01):
-            raise ValueError(f"{site} QUAL: {qual} vs {new_qual}")
+        score = float(new_info["NS_QVAL"])
+        if not math.isclose(qual, score, abs_tol=0.01):
+            raise ValueError(f"{site} legacy QUAL {qual} vs native NS_QVAL {score}")
         for field in ("ERR", "SIG"):
             if not math.isclose(
                 float(info[field]), float(new_info[field]), rel_tol=2e-5, abs_tol=1e-7
@@ -127,8 +130,8 @@ def compare_profile(old, new):
 
     def decisions(rows):
         hits, conflicts = set(), set()
-        for site, (qual, info, samples) in rows.items():
-            if qual is None:
+        for site, (_, info, samples) in rows.items():
+            if info["NS_QVAL"] == ".":
                 raise ValueError(f"Unexpected unresolved fit at {site}")
             for sample, cell in zip(a, samples):
                 q = cell.get("QVAL", cell.get("QVAL_INV"))

@@ -393,9 +393,12 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     line(hdr, args.str());
     field(hdr, "INFO", "TYPE", "1", "String", "Allele type: snv, ins or del");
     field(hdr, "INFO", "CONT", "1", "String", "Three flanking bases on each side of the event");
-    field(hdr, "INFO", "NS", "1", "Integer", "Samples with usable bases");
-    field(hdr, "INFO", "AF", "A", "Float",
-          "Fraction of covered samples called after all filters (tested ALT, or REF for INV_REF)");
+    field(hdr, "INFO", "NS", "1", "Integer", "Samples with positive FORMAT/DP");
+    field(hdr, "INFO", "NS_CALL_FRAC", "A", "Float",
+          "Positive calls divided by NS after all filters (tested ALT, or REF for INV_REF)");
+    field(hdr, "INFO", "NS_QVAL", "A", "Float",
+          "Highest passing Phred BH score (minimum across fits per sample), or highest primary "
+          "score if no call. Tests REF for INV_REF");
     for (auto id : {"SRF", "SRR", "SAF", "SAR"})
         field(hdr, "INFO", id, "1", "Integer",
               string("Total ") + (id[1] == 'R' ? "reference" : "alternate") + " observations on the " +
@@ -409,6 +412,7 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
         field(hdr, key, "FS", "1", "Float", "Phred two-sided Fisher strand bias");
     }
     field(hdr, "FORMAT", "GT", "1", "String", "Genotype");
+    line(hdr, "##FILTER=<ID=LowQVAL,Description=\"No sample reaches the QVAL threshold\">");
     line(hdr, "##FILTER=<ID=StrandBias,Description=\"Significant evidence fails the strand limit\">");
     line(hdr, "##FILTER=<ID=LowPower,Description=\"Insufficient power for a negative genotype\">");
     line(hdr, "##FILTER=<ID=NoDepth,Description=\"No usable observations\">");
@@ -553,7 +557,8 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     Strand ref, alt;
     vector<Sample> samples;
     samples.reserve(n);
-    int covered = 0, called = 0, conflicts = 0;
+    int covered = 0, called = 0;
+    bool conflicts = false, strand_rejected = false;
     double best_call = 0;
     for (size_t i = 0; i < n; ++i) {
         auto c = counts[i];
@@ -569,11 +574,12 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
             state = State::NoDepth;
         else if (!m)
             state = State::NoFit;
-        else if (pass)
+        else if (pass) {
             state = call ? State::Positive : State::StrandBias;
-        else if (hi >= o.threshold) {
+            if (!call) strand_rejected = true;
+        } else if (hi >= o.threshold) {
             state = State::ModelConflict;
-            ++conflicts;
+            conflicts = true;
         }
         samples.push_back({bias, score, 0, ".", state});
         covered += c.depth > 0;
@@ -589,15 +595,22 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     auto r = rec.get();
     r->rid = a.rid;
     r->pos = a.pos;
-    if (m)
-        r->qual = called ? best_call : best;
-    else
-        bcf_float_set_missing(r->qual);
+    // A sample BH score does not estimate the probability that ALT is absent.
+    bcf_float_set_missing(r->qual);
     const char* alleles[] = {a.ref.c_str(), a.alt.c_str()};
     check(bcf_update_alleles(h, r, alleles, 2), "invalid alleles");
-    if (called || conflicts || m.failed()) {
-        const char* id = called ? "PASS" : (conflicts ? "ModelConflict" : "NoFit");
+    auto add_filter = [&](const char* id) {
         check(bcf_add_filter(h, r, bcf_hdr_id2int(h, BCF_DT_ID, id)), "cannot set FILTER");
+    };
+    if (called)
+        add_filter("PASS");
+    else if (!m)
+        add_filter("NoFit");
+    else if (!conflicts && !strand_rejected)
+        add_filter("LowQVAL");
+    else {
+        if (conflicts) add_filter("ModelConflict");
+        if (strand_rejected) add_filter("StrandBias");
     }
     auto info = [&](const char* key, const string& value) {
         check(bcf_update_info_string(h, r, key, value.c_str()), key);
@@ -610,7 +623,8 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     };
     info("TYPE", a.snv() ? "snv" : (a.ref.size() > 1 ? "del" : "ins"));
     integer("NS", covered);
-    number("AF", covered && m ? float(called) / covered : missing());
+    number("NS_CALL_FRAC", covered && m ? float(called) / covered : missing());
+    number("NS_QVAL", m ? float(called ? best_call : best) : missing());
     integer("DP", total);
     integer("RO", ref.total());
     integer("AO", alt.total());

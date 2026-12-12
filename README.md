@@ -31,7 +31,7 @@ bcftools index calls.vcf.gz
 
 # Read a path list and stream uncompressed BCF to another Unix tool.
 needlestack call -f reference.fa -b samples.txt -r 17:7572815-7579962 -Ou |
-    bcftools view -f PASS -i 'QUAL>=80' -Oz -o selected.vcf.gz
+    bcftools view -f PASS -i 'INFO/NS_QVAL>=80' -Oz -o selected.vcf.gz
 
 # Score all ALT alleles in an existing multi-sample file.
 needlestack annotate -t 4 -o scored.bcf cohort.vcf.gz
@@ -95,11 +95,16 @@ The caller skips alignments with absent sequence (`SEQ=*`). It also excludes unm
 
 For each allele, the fitted mean is `ERR × depth` (call DP or the annotation depth described above) and variance is `mean + SIG × mean²`. A fit requires median depth at least 30, at least ten samples strictly above 30, and peak alternate count at least 3. Change these gates with `--min-dp`, `--min-ao` and `--min-af`. The gates apply to the cohort, so a lower-depth sample can still have a score.
 
-- `QVAL` is the Phred-scaled Benjamini–Hochberg correction of inclusive upper-tail probabilities **across samples for one allele**, capped at 1,000. For a PASS record, QUAL is the largest score among positive calls after all filters. In profile mode each call contributes its lowest score across the detected fits. For diagnostic records without a positive call, QUAL retains the maximum primary score if fitted and is missing otherwise. A record normally requires a sample with QVAL at least 50 passing its strand filter. Choose SOR, RVSB or FS with `--sb-type` and set `--sb-snv` and `--sb-indel`. Default limits are permissive. At `INV_REF` loci, sample and site SOR and RVSB measure the tested REF against the ALT background. Raw `SB` and `SRF,SRR,SAF,SAR` stay in REF, ALT order. SOR uses the unsmoothed odds ratio. Opposite strands with no common support score 99. A missing allele or support confined to the same strand gives −1 (undefined). A finite strand limit below 99 rejects complete separation.
-- `FORMAT/AF` is AO/DP. `INFO/AF` is the number of positive calls after strand and model filters divided by the number of covered samples (`NS`). It counts ALT outliers normally and REF outliers at `INV_REF` sites, including `0/0` calls. This Needlestack carrier fraction differs from the ALT allele frequency defined in VCF 4.3. `SB` lists forward and reverse reference and alternate counts.
+- `QVAL` is the Phred-scaled Benjamini–Hochberg correction of inclusive upper-tail probabilities **across samples for one allele**, capped at 1,000.
+- On a PASS site, `INFO/NS_QVAL` is the highest score among positive calls after all filters. In profile mode each call contributes its lowest score across the detected fits. On a filtered site this field reports the highest primary score for diagnosis. It is missing without a fit.
+- A record normally requires a sample with QVAL at least 50 passing its strand filter. Choose SOR, RVSB or FS with `--sb-type` and set `--sb-snv` and `--sb-indel`. Default limits are permissive. At `INV_REF` loci, sample and site SOR and RVSB measure the tested REF against the ALT background. Raw `SB` and `SRF,SRR,SAF,SAR` stay in REF, ALT order. SOR uses the unsmoothed odds ratio. Opposite strands with no common support score 99. A missing allele or support confined to the same strand gives −1 (undefined). A finite strand limit below 99 rejects complete separation.
+- `INFO/NS_CALL_FRAC` divides the number of positive calls after all filters by `INFO/NS`, the number of samples with depth above zero. It counts ALT outliers normally and REF outliers at `INV_REF` sites, including `0/0` calls. It is missing without a fit or coverage.
+- `FORMAT/AF` is the sample's ALT read fraction (AO/DP), including at inverted sites. It is missing at zero depth. `FORMAT/SB` lists forward and reverse REF counts followed by forward and reverse ALT counts. `INFO/DP` sums sample depths.
 - When more than half the cohort has ALT fraction above 0.8, the model tests reference support and reports `QVAL_INV` and `WARN=INV_REF`. Annotation uses AD[0] for this test. Earlier versions attributed unassigned reads to REF. `--extra-robust` excludes samples above 0.2 AF when their fraction is strictly between 0.1 and 0.5 and more than ten samples remain. It then scores the full cohort.
-- `--all-snvs --min-ao 0 --min-dp 1` requests all three substitutions at each covered canonical base. An allele that fails the cohort gates has `FIT=SKIPPED` and missing scores.
+- `--all-snvs --min-ao 0 --min-dp 1` requests all three substitutions at each covered canonical base. Sites without a fit have `FILTER=NoFit`, including `FIT=SKIPPED` when an allele fails the cohort gates. Fitted sites without a positive call report `LowQVAL` if no sample reaches threshold, or `StrandBias` and/or `ModelConflict` when those filters reject the evidence.
 - `FORMAT/FT` is `PASS` for a positive call or an adequately powered negative. `StrandBias`, `LowPower`, `NoDepth`, `ModelConflict` and `NoFit` give a missing genotype. A significant observation that fails the strand limit retains its score and counts.
+
+**Migrating filters from earlier builds.** For `call`, replace `QUAL` with `INFO/NS_QVAL` and `INFO/AF` with `INFO/NS_CALL_FRAC` in filters that used the Needlestack scores. Keep `-f PASS` when selecting calls. [VCF 4.3](https://samtools.github.io/hts-specs/VCFv4.3.pdf#page=8) reserves QUAL for confidence in the ALT assertion and INFO/AF for an estimate of ALT allele frequency. Needlestack estimates neither, so `call` writes `QUAL=.` and omits `INFO/AF`. `annotate` preserves the input caller's QUAL, FILTER, INFO/AF and genotype fields.
 
 ### Fit diagnostics
 
@@ -135,7 +140,7 @@ needlestack call -f reference.fa -L panel.bed -t 8 --solver profile -o profile.b
 
 **Reading profile results.** `FIT` gives the primary solution, `INTERIOR`, `SIG_MIN` (0.001) or `SIG_MAX` (10). The lowest dispersion supplies `ERR`, `SIG` and `QVAL` or `QVAL_INV`. At equal dispersion, the lower rate comes first. `WARN` includes `MULTIPLE_FITS` when the search finds additional solutions. `OTHER_FITS` lists those rate and dispersion pairs. The [bounded search](benchmarks/README.md#profile-solver) may miss solutions.
 
-`QVAL_LO` and `QVAL_HI` report the lowest and highest sample scores across detected solutions when there are several. A positive requires the lowest score to reach threshold. Power also uses the minimum across fits. If scores straddle the threshold the sample receives `FT=ModelConflict` and a missing genotype. Other samples can still be called. With no passing sample, the record gets `FILTER=ModelConflict`.
+`QVAL_LO` and `QVAL_HI` report the lowest and highest sample scores across detected solutions when there are several. A positive requires the lowest score to reach threshold. Power also uses the minimum across fits. If scores straddle the threshold the sample receives `FT=ModelConflict` and a missing genotype. Other samples can still be called. With no passing sample, the site filters include `ModelConflict`.
 
 ### Indel evidence
 

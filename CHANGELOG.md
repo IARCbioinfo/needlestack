@@ -9,7 +9,8 @@
 - Corrected opposite-strand SOR, inverted strand tests, unlisted potential donors and mate counting at zero base quality. Tumours can share one matched normal.
 - Limited capped replay to affected columns and accelerated clipped and extended CIGARs. BGZF queue coordinators no longer consume compute slots. Outputs respect umask and support symlinks to FIFOs and character devices.
 - Added explicit BAQ recomputation, safe output replacement, FIFO and device support, optional BGZF workers and capped pileup batching. Fixed low-error plots. Extended the DSL2 example with manifests, regions, calling options and annotation.
-- Excluded rejected carriers from PASS quality and the fraction of covered samples called. Skipped alignments without sequence and corrected depth-cap diagnostics. Standard output aliases now work with regular files and sockets.
+- Native `call` now reports the site score in `INFO/NS_QVAL` and the fraction of covered samples called in `INFO/NS_CALL_FRAC`. Both exclude rejected carriers on PASS sites. QUAL is missing and INFO/AF is omitted. See [migration guidance](README.md#how-to-interpret-a-call). Diagnostic SNVs now carry explicit site filters.
+- Skipped alignments without sequence and corrected depth-cap diagnostics. Standard output aliases now work with regular files and sockets.
 - The experimental profile solver searches from the filtered mean and median and retains both dispersion limits on nearly flat zero-count profiles.
 - Added release and sanitizer jobs. CircleCI now tests the native container without publishing legacy test outputs.
 
