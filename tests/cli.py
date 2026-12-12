@@ -209,6 +209,15 @@ def test_call(d):
     uncapped = run(*site, deep, *files[1:])
     assert uncapped == run(*site, "-d", "0", deep, *files[1:])
     assert samples(records(uncapped)[0])[0]["DP"] == "50001"
+    # Invalid bases must not consume the cap, even across pileup batches.
+    blocked = d / "blocked.bam"
+    gapped = f"g\t0\tchr1\t1\t60\t1M1I1M\t*\t0\t0\t{seq[0]}A{seq[1]}\tIII\tRG:Z:r\n".encode()
+    failed = gapped.replace(b"\tIII\t", b"\t!!!\t")
+    run(sam, "view", "-b", "-o", blocked, "-", stdin=header + failed * 600 + gapped * 501)
+    run(sam, "index", blocked)
+    pile = records(run(*site, "-d", "200", blocked, *files[1:]))
+    assert samples(pile[0])[0]["DP"] == "200"
+    assert samples(pile[-1])[0]["AO"] == "200"
     # Mixed simple/indel reads must respect file order when capped.
     limited = records(run(*args, "-d", "40", "-r", "chr1:10-10", *files))
     assert samples(limited[0])[0]["AO"] == "16"

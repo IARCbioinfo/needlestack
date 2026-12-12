@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <charconv>
 #include <climits>
 #include <cstring>
@@ -14,6 +15,7 @@
 #include <set>
 #include <sstream>
 #include <string_view>
+#include <sys/resource.h>
 #include <tuple>
 #include <unordered_map>
 
@@ -188,6 +190,19 @@ struct Indel {
         return insertion < b.insertion;
     }
 };
+void reserve_descriptors(size_t samples, int threads) {
+    // Each input stays open. Allow for indexes opened concurrently, the
+    // reference, output and inherited descriptors. Never raise the hard limit.
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return;
+    rlim_t wanted = samples + std::min(samples, size_t(threads)) + 16;
+    if (wanted > limit.rlim_cur && limit.rlim_cur < limit.rlim_max) {
+        limit.rlim_cur = std::min(limit.rlim_max, wanted);
+        // Best effort: open() below reports the actual failing file and errno.
+        setrlimit(RLIMIT_NOFILE, &limit);
+    }
+}
+
 struct Sample {
     string path, name;
     File stream{nullptr, hts_close};
@@ -201,8 +216,13 @@ struct Sample {
     void open(const Options& opt, const string& file) {
         path = file;
         if (path == "-") throw runtime_error("alignments must be indexed files");
+        auto open_error = [&](const char* what) {
+            int code = errno;
+            return runtime_error(what + path + (code ? ": " + string(std::strerror(code)) : ""));
+        };
+        errno = 0;
         stream.reset(sam_open(path.c_str(), "r"));
-        if (!stream) throw runtime_error("cannot open " + path);
+        if (!stream) throw open_error("cannot open ");
         auto fmt = hts_get_format(stream.get())->format;
         if (fmt != bam && fmt != cram) throw runtime_error("expected BAM or CRAM: " + path);
         if (hts_check_EOF(stream.get()) < 1) throw runtime_error("missing EOF marker: " + path);
@@ -211,8 +231,9 @@ struct Sample {
                   "cannot configure CRAM reference");
         header.reset(sam_hdr_read(stream.get()));
         if (!header) throw runtime_error("cannot read header of " + path);
+        errno = 0;
         index.reset(sam_index_load3(stream.get(), path.c_str(), nullptr, 0));
-        if (!index) throw runtime_error("cannot load index for " + path);
+        if (!index) throw open_error("cannot load index for ");
         if (opt.filenames)
             name = std::filesystem::path(path).stem().string();
         else {
@@ -246,6 +267,8 @@ struct Reader {
     std::exception_ptr error;
     bool direct = false, pileup = false, retry = false;
     Pos pending_end = 0;
+    size_t batch = 0;
+    bool paused = false;
 
     Reader(const Options& o, const Tile& t, Sample& s)
         : opt(o), tile(t), sample(s),
@@ -341,6 +364,7 @@ struct Reader {
 
     static int next(void* ptr, bam1_t* b) noexcept {
         auto& self = *static_cast<Reader*>(ptr);
+        if (self.paused) return -1;
         try {
             for (;;) {
                 int rc = sam_itr_next(self.sample.stream.get(), self.itr.get(), b);
@@ -357,6 +381,12 @@ struct Reader {
                 if (self.opt.overlaps && (flag & BAM_FPROPER_PAIR) &&
                     (b->core.mpos < 0 || b->core.mpos >= b->core.pos))
                     self.pending_end = std::max(self.pending_end, bam_endpos(b));
+                // Drain capped pileups in file order. Do not separate possible
+                // mates, even if they extend past the batch boundary.
+                if (self.opt.max_depth &&
+                    ++self.batch >= size_t(std::clamp(self.opt.max_depth, 256, 4096)) &&
+                    self.pending_end <= b->core.pos)
+                    self.paused = true;
                 self.pileup = true;
                 return rc;
             }
@@ -418,13 +448,23 @@ struct Reader {
         if (!pile) throw std::bad_alloc();
         if (opt.overlaps)
             check(bam_mplp_init_overlaps(pile.get()), "cannot initialize overlap removal");
-        // Apply the depth cap at the base, independent of where the tile starts.
+        // An admission limit would discard later usable bases after filtering.
         bam_mplp_set_maxcnt(pile.get(), INT_MAX);
+        for (;;) {
+            count_batch(pile.get());
+            if (!paused) break;
+            bam_mplp_reset(pile.get());
+            batch = 0;
+            paused = false;
+        }
+        finish_counts(len);
+    }
+    void count_batch(bam_mplp_t pile) {
         int rc, tid, n;
         Pos pos;
         const bam_pileup1_t* reads;
         std::unordered_map<std::string_view, int> mates;
-        while ((rc = bam_mplp64_auto(pile.get(), &tid, &pos, &n, &reads)) > 0) {
+        while ((rc = bam_mplp64_auto(pile, &tid, &pos, &n, &reads)) > 0) {
             if (pos >= tile.end) break;
             if (pos < tile.begin) continue;
             auto off = pos - tile.begin;
@@ -468,6 +508,8 @@ struct Reader {
         }
         if (error) std::rethrow_exception(error);
         if (rc < 0) throw runtime_error("error reading pileup from " + sample.path);
+    }
+    void finish_counts(size_t len) {
         auto capped = std::count(sample.masks.begin(), sample.masks.end(), CAP);
         // Only a capped mixed tile can depend on the order in which the two
         // paths add observations. Replay in file order in that rare case.
@@ -572,6 +614,7 @@ void process(const Tile& t, const Options& opt, vector<Sample>& samples, const P
 
 Stats call(const Options& o, Workers& workers) {
     check_samples(o.files.size(), o.quiet);
+    reserve_descriptors(o.files.size(), o.threads);
     // HTSlib probaln_glocal initializes a shared Phred lookup table on
     // first use. Finish that once before any worker needs uncached BAQ.
     if (o.baq && o.threads > 1) {

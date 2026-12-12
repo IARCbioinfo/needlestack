@@ -5,12 +5,12 @@
 #include <boost/math/quadrature/gauss.hpp>
 #include <boost/math/special_functions/beta.hpp>
 #include <boost/math/special_functions/digamma.hpp>
+#include <boost/math/special_functions/gamma.hpp>
 
 namespace ns::detail {
 // The standard lgamma can write a process-global signgam.
 double log_gamma(double x) {
-    int sign;
-    return ::lgamma_r(x, &sign);
+    return boost::math::lgamma(x);
 }
 
 namespace {
