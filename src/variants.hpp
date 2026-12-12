@@ -64,6 +64,7 @@ std::string other_fits(const Fit&);
 
 class Writer {
     std::string path, tmp;
+    bool force;
     File stream{nullptr, hts_close};
     bcf_hdr_t* header;
 

@@ -1,6 +1,8 @@
 """Generate deterministic, non-biological alignments with known counts."""
 
+import os
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -271,6 +273,27 @@ def test_call(d):
         before = out.read_bytes()
         run(*args, "-o", out, *files, ok=False)
         assert out.read_bytes() == before
+        out.write_bytes(b"old")
+        run(*args, "--force", "-o", out, *files)
+        assert out.read_bytes() == before
+    run(*args, "-o", os.devnull, *files)
+    for target in (ref, files[0], d):
+        run(*args, "--force", "-o", target, *files, ok=False)
+    link = d / "alias"
+    link.symlink_to(ref)
+    run(*args, "--force", "-o", link, *files, ok=False)
+    assert link.is_symlink()
+    fifo = d / "stream"
+    os.mkfifo(fifo)
+    sink = d / "sink.vcf"
+    with sink.open("wb") as stream, subprocess.Popen(["cat", fifo], stdout=stream) as reader:
+        try:
+            run(*args, "-o", fifo, *files)
+            assert reader.wait(timeout=10) == 0
+        finally:
+            reader.kill()
+    assert records(sink.read_bytes()) == full
+    assert fifo.is_fifo()
     assert records(run(bcf, "view", "-H", "-", stdin=run(*args, "-Ou", *files))) == full
     cram = d / "S00.cram"
     run(sam, "view", "-C", "-T", ref, "-o", cram, files[0])
@@ -449,7 +472,14 @@ def test_fit_states(d):
     assert "ITER_LIMIT" in info(current)["WARN"] and "RESIDUAL" in info(current)["WARN"]
     assert "OTHER_FITS" not in info(current)
     clean = [*args, "--extra-robust", "-r", "m:45-45"]
-    guard = records(run(*clean, *paths))[0]
+    low = run(*clean, *paths)
+    guard = records(low)[0]
+    plot = Path(__file__).resolve().parents[1] / "examples/plot.R"
+    if shutil.which("Rscript") and plot.is_file():
+        assert float(info(guard)["ERR"]) * max(int(s["DP"]) for s in samples(guard)) < 0.01
+        pdf = d / "low.pdf"
+        run("Rscript", "--vanilla", plot, pdf, stdin=low)
+        assert pdf.read_bytes().startswith(b"%PDF")
     historic = records(run(*clean, "--solver", "legacy", *paths))[0]
     assert guard[5:7] == ["1000", "PASS"] and guard[8:] == historic[8:]
     assert "ZERO_BACKGROUND" in info(guard)["WARN"] and "ZERO_BACKGROUND" not in info(historic)["WARN"]
@@ -546,6 +576,15 @@ def test_annotation(d):
     data = (header + row + inv).encode()
     args = [ns, "annotate", "-t", "2"]
     out = records(run(*args, "-", stdin=data))
+    run(*args, "-o", os.devnull, "-", stdin=data)
+    target = d / "scored.vcf"
+    target.write_bytes(data)
+    run(*args, "--force", "-o", target, target, ok=False)
+    broken = data.replace(b"100:80,20,0", b"100:80,-1,0")
+    run(*args, "--force", "-o", target, "-", stdin=broken, ok=False)
+    assert target.read_bytes() == data and not list(d.glob("scored.vcf.tmp.*"))
+    run(*args, "--force", "-o", target, "-", stdin=data)
+    assert records(target.read_bytes()) == out
     assert len(out) == 2 and out[0][4] == "G,C"
     assert all(float(x) > 0 for x in info(out[0])["ERR"].split(","))
     assert float(samples(out[0])[17]["QVAL"].split(",")[0]) > 50

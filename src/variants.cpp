@@ -6,7 +6,9 @@
 #include <cerrno>
 #include <climits>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <htslib/hfile.h>
@@ -14,6 +16,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace ns {
@@ -151,17 +154,67 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
         for (auto& sample : s)
             if (sample.status == "SOMATIC") sample.status = "POSSIBLE_CONTAMINATION_FROM" + others;
 }
+// Check aliases too, including a symlink used for the input.
+void protect_inputs(const Options& opt, const struct stat& output) {
+    auto protect = [&](const string& name) {
+        struct stat input;
+        if (!name.empty() && name != "-" && stat(name.c_str(), &input) == 0 &&
+            output.st_dev == input.st_dev && output.st_ino == input.st_ino)
+            throw runtime_error("output would replace input: " + name);
+    };
+    for (auto& f : opt.files) protect(f);
+    for (auto& f : opt.lists) protect(f);
+    protect(opt.reference);
+    protect(opt.bed);
+    protect(opt.pairs);
+}
+
+int open_output(const Options& opt, string& tmp) {
+    const auto& path = opt.output;
+    struct stat s;
+    if (lstat(path.c_str(), &s) == 0) {
+        if (S_ISCHR(s.st_mode) || S_ISFIFO(s.st_mode)) {
+            int fd = open(path.c_str(), O_WRONLY | O_NOFOLLOW);
+            if (fd < 0) throw runtime_error("cannot open " + path + ": " + strerror(errno));
+            struct stat actual;
+            if (fstat(fd, &actual) != 0 || actual.st_dev != s.st_dev || actual.st_ino != s.st_ino) {
+                close(fd);
+                throw runtime_error("output changed during open: " + path);
+            }
+            return fd;
+        }
+        if (!S_ISREG(s.st_mode)) throw runtime_error("unsupported output type: " + path);
+        if (!opt.force) throw runtime_error("output already exists: " + path);
+        protect_inputs(opt, s);
+    } else if (errno != ENOENT) {
+        throw runtime_error("cannot inspect " + path + ": " + strerror(errno));
+    }
+    tmp = path + ".tmp.XXXXXX";
+    int fd = mkstemp(tmp.data());
+    if (fd < 0) throw runtime_error("cannot create " + path + ": " + strerror(errno));
+    return fd;
+}
+
+int rename_exclusive(const char* from, const char* to) {
+#if defined(__APPLE__)
+    return renamex_np(from, to, RENAME_EXCL);
+#elif defined(__linux__) && defined(RENAME_NOREPLACE)
+    return renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE);
+#else
+    (void)from;
+    (void)to;
+    errno = ENOTSUP;
+    return -1;
+#endif
+}
 } // namespace
 
-Writer::Writer(const Options& opt, bcf_hdr_t* h) : path(opt.output), header(h) {
+Writer::Writer(const Options& opt, bcf_hdr_t* h) : path(opt.output), force(opt.force), header(h) {
     auto m = mode(opt);
     if (path == "-")
         stream.reset(hts_open("-", m.c_str()));
     else {
-        if (std::filesystem::exists(path)) throw runtime_error("output already exists: " + path);
-        tmp = path + ".tmp.XXXXXX";
-        int fd = mkstemp(tmp.data());
-        if (fd < 0) throw runtime_error("cannot create " + path + ": " + strerror(errno));
+        int fd = open_output(opt, tmp);
         hFILE* fp = hdopen(fd, "w");
         if (fp) stream.reset(hts_hopen(fp, path.c_str(), m.c_str()));
         if (!stream) {
@@ -169,7 +222,7 @@ Writer::Writer(const Options& opt, bcf_hdr_t* h) : path(opt.output), header(h) {
                 hclose_abruptly(fp);
             else
                 close(fd);
-            unlink(tmp.c_str());
+            if (!tmp.empty()) unlink(tmp.c_str());
         }
     }
     if (!stream) throw runtime_error("cannot open output: " + path);
@@ -186,9 +239,23 @@ void Writer::write(bcf1_t* record) {
 }
 void Writer::finish() {
     check(hts_close(stream.release()), "cannot close " + path);
-    // Link without replacement, including if another process published first.
-    if (!tmp.empty() && link(tmp.c_str(), path.c_str()) != 0)
-        throw runtime_error("cannot publish " + path + ": " + strerror(errno));
+    if (tmp.empty()) return;
+    // The file is complete. Even if publication fails, keep it for recovery.
+    auto finished = std::exchange(tmp, {});
+    if (force) {
+        if (rename(finished.c_str(), path.c_str()) == 0) return;
+    } else {
+        if (link(finished.c_str(), path.c_str()) == 0) {
+            if (unlink(finished.c_str()) != 0)
+                throw runtime_error("published " + path + " but cannot remove " + finished);
+            return;
+        }
+        // Never race another writer with an exists() check followed by rename().
+        if (errno != EEXIST && rename_exclusive(finished.c_str(), path.c_str()) == 0) return;
+    }
+    int code = errno;
+    throw runtime_error("cannot publish " + path + ": " + strerror(code) +
+                        ". Completed output retained at " + finished);
 }
 
 void model_header(bcf_hdr_t* h, const Options& opt) {

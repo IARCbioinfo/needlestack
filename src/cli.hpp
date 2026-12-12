@@ -8,7 +8,7 @@
 
 namespace ns {
 struct Options : ModelOptions {
-    std::vector<std::string> files;
+    std::vector<std::string> files, lists;
     std::string reference, region, bed, pairs;
     std::string output = "-", bias = "SOR";
     char format = 0;
@@ -16,7 +16,7 @@ struct Options : ModelOptions {
     int shard = 1, shards = 1;
     double threshold = 50, snv_bias = -1, indel_bias = -1, power_af = -1, normal_sigma = .1;
     bool filenames = false, baq = true, redo_baq = false, overlaps = true, indels = true, all = false,
-         quiet = false;
+         quiet = false, force = false;
 };
 struct Stats {
     uint64_t positions = 0, fitted = 0, limited = 0, capped = 0, written = 0;

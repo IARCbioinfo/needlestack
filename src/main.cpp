@@ -59,7 +59,8 @@ Model (both commands, requires at least 10 samples above minimum depth):
 
 I/O (both commands):
   -t, --threads INT      Total threads [1]
-  -o, --output FILE      New file, '-' for stdout [stdout]
+  -o, --output FILE      File, FIFO, device or '-' for stdout [stdout]
+      --force            Atomically replace an existing regular output
   -O, --output-type FMT  v VCF, z BGZF VCF, b BCF, u raw BCF [infer, else v]
       --quiet            Suppress run summary
   -h, --help             Show usage
@@ -90,6 +91,7 @@ double number(const char* s, double high = 1) {
 void read_list(Options& o, const char* file) {
     std::ifstream in;
     if (std::string_view(file) != "-") {
+        o.lists.emplace_back(file);
         in.open(file);
         if (!in) throw Usage("cannot open alignment list " + std::string(file));
     }
@@ -114,6 +116,7 @@ Options parse(int argc, char** argv, bool ann) {
         SOLVER,
         LEGACY,
         QUIET,
+        FORCE,
         NAMES,
         SNVS,
         ALL,
@@ -132,6 +135,7 @@ Options parse(int argc, char** argv, bool ann) {
                             {"output", 1, nullptr, 'o'},
                             {"output-type", 1, nullptr, 'O'},
                             {"quiet", 0, nullptr, QUIET},
+                            {"force", 0, nullptr, FORCE},
                             {"min-dp", 1, nullptr, DP},
                             {"min-ao", 1, nullptr, AO},
                             {"min-af", 1, nullptr, AF},
@@ -267,6 +271,9 @@ Options parse(int argc, char** argv, bool ann) {
                 throw Usage("--solver must be compat, profile or legacy");
             break;
         }
+        case FORCE:
+            o.force = true;
+            break;
         case QUIET:
             o.quiet = true;
             break;
