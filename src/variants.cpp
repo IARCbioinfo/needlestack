@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "variants.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cerrno>
+#include <climits>
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <htslib/hfile.h>
+#include <map>
+#include <set>
+#include <sstream>
+#include <unistd.h>
+
+namespace ns {
+namespace {
+using std::runtime_error;
+using std::string;
+using std::vector;
+
+void line(bcf_hdr_t* h, const string& s) {
+    check(bcf_hdr_append(h, s.c_str()), "invalid header line: " + s);
+}
+void field(bcf_hdr_t* h, const string& kind, const string& id, const string& n, const string& type,
+           const string& desc) {
+    line(h, "##" + kind + "=<ID=" + id + ",Number=" + n + ",Type=" + type + ",Description=\"" + desc +
+                "\">");
+}
+string mode(const Options& o) {
+    char f = o.format;
+    if (!f) {
+        auto ext = std::filesystem::path(o.output).extension();
+        f = ext == ".bcf" ? 'b' : (ext == ".gz" || ext == ".bgz" ? 'z' : 'v');
+    }
+    switch (f) {
+    case 'u':
+        return "wbu";
+    case 'b':
+        return "wb";
+    case 'z':
+        return "wz";
+    default:
+        return "w";
+    }
+}
+struct Bias {
+    double sor = -1, rvsb = -1, fs = 0;
+    Bias(Strand ref, Strand alt) {
+        double a = ref.plus, b = ref.minus, c = alt.plus, d = alt.minus;
+        double x = c * (d + b), y = d * (c + a);
+        if (x + y > 0) rvsb = std::max(x, y) / (x + y);
+        if (a && b && (c || d)) {
+            if (c && d) {
+                double odds = (a * d) / (b * c);
+                sor = std::log((odds + 1 / odds) * (std::min(a, b) / std::max(a, b)) *
+                               (std::max(c, d) / std::min(c, d)));
+            } else
+                sor = 99;
+        }
+        fs = fisher_phred(ref.plus, ref.minus, alt.plus, alt.minus);
+    }
+    double get(const string& type) const { return type == "SOR" ? sor : (type == "FS" ? fs : rvsb); }
+};
+
+struct Sample {
+    Bias bias;
+    double score;
+    double power = 0;
+    string status = ".";
+    bool called;
+};
+
+void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector<Evidence>& counts,
+              const bcf_hdr_t* h, vector<Sample>& s) {
+    if (!fit) return;
+    Power power(fit);
+    vector<double> af(s.size(), o.power_af);
+    for (auto [t, n] : pairs) {
+        if (n >= 0) af[n] = -1;
+        if (t >= 0) af[t] = (n >= 0 && s[n].called) ? -1 : (o.power_af < 0 ? .01 : o.power_af);
+    }
+    std::map<std::pair<int, double>, double> cache;
+    for (size_t i = 0; i < s.size(); ++i) {
+        auto [it, inserted] = cache.emplace(std::make_pair(counts[i].depth, af[i]), 0.);
+        if (inserted) it->second = power.score(counts[i].depth, af[i], o.normal_sigma);
+        s[i].power = it->second;
+    }
+    for (auto [t, n] : pairs) {
+        bool tumor = t >= 0 && s[t].called, normal = n >= 0 && s[n].called;
+        if (!tumor && !normal) continue;
+        if (normal) {
+            s[n].status = tumor ? "GERMLINE_CONFIRMED"
+                                : (t >= 0 && s[t].power >= o.threshold ? "GERMLINE_UNCONFIRMED"
+                                                                       : "GERMLINE_UNCONFIRMABLE");
+            if (t >= 0) s[t].status = s[n].status;
+        } else if (n >= 0 && s[n].power >= o.threshold)
+            s[t].status = "SOMATIC";
+        else {
+            s[t].status = "UNKNOWN";
+            if (n >= 0) s[n].status = "UNKNOWN";
+        }
+    }
+    string others;
+    for (size_t i = 0; i < s.size(); ++i)
+        if (s[i].status == "UNKNOWN" || s[i].status.find("GERMLINE") == 0)
+            others += "_" + string(h->samples[i]);
+    if (!others.empty())
+        for (auto& sample : s)
+            if (sample.status == "SOMATIC") sample.status = "POSSIBLE_CONTAMINATION_FROM" + others;
+}
+} // namespace
+
+Writer::Writer(const Options& opt, bcf_hdr_t* h) : path(opt.output), header(h) {
+    auto m = mode(opt);
+    if (path == "-")
+        stream.reset(hts_open("-", m.c_str()));
+    else {
+        if (std::filesystem::exists(path)) throw runtime_error("output already exists: " + path);
+        tmp = path + ".tmp.XXXXXX";
+        int fd = mkstemp(tmp.data());
+        if (fd < 0) throw runtime_error("cannot create " + path + ": " + strerror(errno));
+        hFILE* fp = hdopen(fd, "w");
+        if (fp) stream.reset(hts_hopen(fp, path.c_str(), m.c_str()));
+        if (!stream) {
+            if (fp)
+                hclose_abruptly(fp);
+            else
+                close(fd);
+            unlink(tmp.c_str());
+        }
+    }
+    if (!stream) throw runtime_error("cannot open output: " + path);
+    if (bcf_hdr_write(stream.get(), h) < 0) {
+        if (!tmp.empty()) unlink(tmp.c_str());
+        throw runtime_error("cannot write header: " + path);
+    }
+}
+Writer::~Writer() {
+    if (!tmp.empty()) unlink(tmp.c_str());
+}
+void Writer::write(bcf1_t* record) {
+    check(bcf_write(stream.get(), header, record), "cannot write record to " + path);
+}
+void Writer::finish() {
+    check(hts_close(stream.release()), "cannot close " + path);
+    // Link without replacement, including if another process published first.
+    if (!tmp.empty() && link(tmp.c_str(), path.c_str()) != 0)
+        throw runtime_error("cannot publish " + path + ": " + strerror(errno));
+}
+
+void model_header(bcf_hdr_t* h, const Options& opt) {
+    line(h, "##source=needlestack-" NS_VERSION);
+    std::ostringstream args;
+    args.precision(15);
+    args << "##needlestackModel=<minDP=" << opt.min_dp << ",minAO=" << opt.min_ao
+         << ",minAF=" << opt.min_af << ",extraRobust=" << opt.extra << ",extraAF=" << opt.extra_af
+         << ",extraMin=" << opt.extra_min << ",extraMax=" << opt.extra_max << ">";
+    line(h, args.str());
+    field(h, "INFO", "ERR", "A", "Float", "Fitted sequencing error rate");
+    field(h, "INFO", "SIG", "A", "Float", "Fitted negative binomial overdispersion");
+    field(h, "INFO", "WARN", "A", "String", "Model flags per alternate allele");
+    field(h, "FORMAT", "QVAL", "A", "Float", "Phred BH-adjusted inclusive upper tail");
+    field(h, "FORMAT", "QVAL_INV", "A", "Float", "Phred BH score for reference in an inverted model");
+}
+
+Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& contigs,
+                   const vector<string>& names) {
+    Header h(bcf_hdr_init("w"), bcf_hdr_destroy);
+    if (!h) throw std::bad_alloc();
+    auto hdr = h.get();
+    check(bcf_hdr_set_version(hdr, "VCFv4.3"), "cannot set VCF version");
+    for (const auto& [name, len] : contigs)
+        line(hdr, "##contig=<ID=" + name + ",length=" + std::to_string(len) + ">");
+    model_header(hdr, o);
+    std::ostringstream args;
+    args.precision(15);
+    args << "##needlestackCall=<minQVAL=" << o.threshold << ",minMAPQ=" << o.mapq
+         << ",minBQ=" << o.baseq << ",maxDepth=" << o.max_depth << ",BAQ=" << o.baq
+         << ",dedupOverlap=" << o.overlaps << ",indels=" << o.indels << ",allSNVs=" << o.all
+         << ",bias=" << o.bias << ",snvLimit=" << o.snv_bias << ",indelLimit=" << o.indel_bias
+         << ",powerAF=" << o.power_af << ",normalSigma=" << o.normal_sigma
+         << ",paired=" << !o.pairs.empty() << ">";
+    line(hdr, args.str());
+    field(hdr, "INFO", "TYPE", "1", "String", "Allele type: snv, ins or del");
+    field(hdr, "INFO", "CONT", "1", "String", "Three flanking bases on each side of the event");
+    field(hdr, "INFO", "NS", "1", "Integer", "Samples with usable bases");
+    field(hdr, "INFO", "AF", "A", "Float",
+          "Fraction of covered samples reaching the model QVAL threshold");
+    for (auto id : {"SRF", "SRR", "SAF", "SAR"})
+        field(hdr, "INFO", id, "1", "Integer",
+              string("Total ") + (id[1] == 'R' ? "reference" : "alternate") + " observations on the " +
+                  (id[2] == 'F' ? "forward" : "reverse") + " strand");
+    for (auto key : {"INFO", "FORMAT"}) {
+        field(hdr, key, "DP", "1", "Integer", "Usable base depth at the anchor");
+        field(hdr, key, "RO", "1", "Integer", "Reference base count at the anchor");
+        field(hdr, key, "AO", "A", "Integer", "Alternate observation count");
+        field(hdr, key, "SOR", "1", "Float", "Symmetric odds ratio (-1 undefined, 99 infinite)");
+        field(hdr, key, "RVSB", "1", "Float", "Relative variant strand bias (-1 undefined)");
+        field(hdr, key, "FS", "1", "Float", "Phred two-sided Fisher strand bias");
+    }
+    field(hdr, "FORMAT", "GT", "1", "String", "Genotype");
+    field(hdr, "FORMAT", "AF", "A", "Float", "Alternate observations divided by depth");
+    field(hdr, "FORMAT", "SB", "4", "Integer", "Strand counts SRF,SRR,SAF,SAR");
+    field(hdr, "FORMAT", "QVAL_minAF", "1", "Float", "Phred power score at the lower first percentile");
+    field(hdr, "FORMAT", "STATUS", "1", "String", "Tumor-normal classification");
+    for (const auto& name : names)
+        check(bcf_hdr_add_sample(hdr, name.c_str()), "cannot add sample " + name);
+    check(bcf_hdr_add_sample(hdr, nullptr), "cannot finish sample header");
+    check(bcf_hdr_sync(hdr), "cannot finalize VCF header");
+    return h;
+}
+
+Pairs read_pairs(const string& file, const vector<string>& names) {
+    Pairs pairs;
+    if (file.empty()) return pairs;
+    std::ifstream in(file);
+    if (!in) throw runtime_error("cannot open pairs file: " + file);
+    bool header = true, swap = false;
+    std::set<int> seen;
+    auto index = [&](const string& name) {
+        if (name == "NA" || name == ".") return -1;
+        auto found = std::find(names.begin(), names.end(), name);
+        if (found == names.end()) throw runtime_error("unknown sample in pairs file: " + name);
+        int i = int(found - names.begin());
+        if (!seen.insert(i).second) throw runtime_error("repeated sample in pairs file: " + name);
+        return i;
+    };
+    string row;
+    while (std::getline(in, row)) {
+        std::istringstream fields(row);
+        string a, b, extra;
+        if (!(fields >> a) || a[0] == '#') continue;
+        if (!(fields >> b) || fields >> extra) throw runtime_error("expected two columns in " + file);
+        if (header) {
+            for (auto* token : {&a, &b})
+                for (char& c : *token) c = std::toupper((unsigned char)c);
+            swap = a == "NORMAL";
+            if (swap) std::swap(a, b);
+            if ((a != "TUMOR" && a != "TUMOUR") || b != "NORMAL")
+                throw runtime_error("expected TUMOR NORMAL header");
+            header = false;
+            continue;
+        }
+        if (swap) std::swap(a, b);
+        Pair p{index(a), index(b)};
+        if (p.tumor < 0 && p.normal < 0) throw runtime_error("empty pair in " + file);
+        pairs.push_back(p);
+    }
+    if (pairs.empty() || !in.eof()) throw runtime_error("invalid pairs file: " + file);
+    return pairs;
+}
+
+string warning(const Fit& fit) {
+    string w;
+    auto add = [&](const char* flag) {
+        if (!w.empty()) w += '/';
+        w += flag;
+    };
+    if (fit.extra) add("EXTRA_ROBUST_GL");
+    if (fit.inverted) add("INV_REF");
+    if (fit.limited) add("ITER_LIMIT");
+    if (!fit) add("NO_FIT");
+    return w.empty() ? "." : w;
+}
+
+Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const Allele& a,
+               const vector<Evidence>& counts, Stats& stats) {
+    Record empty(nullptr, bcf_destroy);
+    const bool all = a.snv() && o.all;
+    const size_t n = counts.size();
+    vector<Observation> obs;
+    obs.reserve(n);
+    for (auto c : counts) obs.push_back({c.depth, c.alt.total(), c.ref.total()});
+    auto m = fit(obs, o);
+    stats.fitted += bool(m);
+    stats.limited += m.limited;
+    if (!m && !all) return empty;
+    double best = m ? *std::max_element(m.q.begin(), m.q.end()) : 0;
+    if (!all && best < o.threshold) return empty;
+
+    int64_t total = 0;
+    for (auto c : counts) total += c.depth;
+    if (total > INT_MAX / 2) throw runtime_error("cohort depth exceeds strand table range");
+    Strand ref, alt;
+    vector<Sample> samples;
+    samples.reserve(n);
+    int covered = 0, passing = 0, called = 0;
+    for (size_t i = 0; i < n; ++i) {
+        auto c = counts[i];
+        ref.merge(c.ref);
+        alt.merge(c.alt);
+        Bias bias(c.ref, c.alt);
+        double score = m ? m.q[i] : 0;
+        bool pass = m && c.depth && score >= o.threshold;
+        bool call = pass && bias.get(o.bias) <= (a.snv() ? o.snv_bias : o.indel_bias);
+        samples.push_back({bias, score, 0, ".", call});
+        covered += c.depth > 0;
+        passing += pass;
+        called += call;
+    }
+    if (!called && !all) return empty;
+    classify(o, pairs, m, counts, h, samples);
+
+    auto rec = record();
+    auto r = rec.get();
+    r->rid = a.rid;
+    r->pos = a.pos;
+    if (m)
+        r->qual = best;
+    else
+        bcf_float_set_missing(r->qual);
+    const char* alleles[] = {a.ref.c_str(), a.alt.c_str()};
+    check(bcf_update_alleles(h, r, alleles, 2), "invalid alleles");
+    if (called) check(bcf_add_filter(h, r, bcf_hdr_id2int(h, BCF_DT_ID, "PASS")), "cannot add PASS");
+    auto info = [&](const char* key, const string& value) {
+        check(bcf_update_info_string(h, r, key, value.c_str()), key);
+    };
+    auto integer = [&](const char* key, int32_t value) {
+        check(bcf_update_info_int32(h, r, key, &value, 1), key);
+    };
+    auto number = [&](const char* key, float value) {
+        check(bcf_update_info_float(h, r, key, &value, 1), key);
+    };
+    info("TYPE", a.snv() ? "snv" : (a.ref.size() > 1 ? "del" : "ins"));
+    integer("NS", covered);
+    number("AF", covered && m ? float(passing) / covered : missing());
+    integer("DP", total);
+    integer("RO", ref.total());
+    integer("AO", alt.total());
+    integer("SRF", ref.plus);
+    integer("SRR", ref.minus);
+    integer("SAF", alt.plus);
+    integer("SAR", alt.minus);
+    Bias bias(ref, alt);
+    number("SOR", bias.sor);
+    number("RVSB", bias.rvsb);
+    number("FS", bias.fs);
+    number("ERR", m ? m.error : missing());
+    number("SIG", m ? m.sigma : missing());
+    info("CONT", a.context);
+    string warn = warning(m);
+    if (warn != ".") info("WARN", warn);
+
+    vector<int32_t> gt(2 * n), dp(n), ro(n), ao(n), sb(4 * n);
+    vector<float> q(n), af(n), sor(n), rvsb(n), fs(n), power(n);
+    vector<const char*> status(n);
+    for (size_t i = 0; i < n; ++i) {
+        auto& s = samples[i];
+        auto c = counts[i];
+        dp[i] = c.depth;
+        ro[i] = c.ref.total();
+        ao[i] = c.alt.total();
+        af[i] = dp[i] ? float(ao[i]) / dp[i] : missing();
+        q[i] = m ? s.score : missing();
+        power[i] = m ? s.power : missing();
+        status[i] = s.status.c_str();
+        sb[4 * i] = c.ref.plus;
+        sb[4 * i + 1] = c.ref.minus;
+        sb[4 * i + 2] = c.alt.plus;
+        sb[4 * i + 3] = c.alt.minus;
+        sor[i] = s.bias.sor;
+        rvsb[i] = s.bias.rvsb;
+        fs[i] = s.bias.fs;
+        int copies = m.inverted ? 2 : 0;
+        if (s.called) copies = (m.inverted ? ro[i] : ao[i]) < .75 * dp[i] ? 1 : 2 - copies;
+        if (!m || !dp[i] || (s.score < o.threshold && s.power < o.threshold)) {
+            gt[2 * i] = gt[2 * i + 1] = bcf_gt_missing;
+        } else {
+            gt[2 * i] = bcf_gt_unphased(copies == 2);
+            gt[2 * i + 1] = bcf_gt_unphased(copies > 0);
+        }
+    }
+    auto ints = [&](const char* key, const vector<int32_t>& v) {
+        check(bcf_update_format_int32(h, r, key, v.data(), v.size()), key);
+    };
+    auto floats = [&](const char* key, const vector<float>& v) {
+        check(bcf_update_format_float(h, r, key, v.data(), v.size()), key);
+    };
+    check(bcf_update_genotypes(h, r, gt.data(), gt.size()), "GT");
+    floats(m.inverted ? "QVAL_INV" : "QVAL", q);
+    ints("DP", dp);
+    ints("RO", ro);
+    ints("AO", ao);
+    floats("AF", af);
+    ints("SB", sb);
+    floats("SOR", sor);
+    floats("RVSB", rvsb);
+    floats("FS", fs);
+    floats("QVAL_minAF", power);
+    check(bcf_update_format_string(h, r, "STATUS", status.data(), n), "STATUS");
+    return rec;
+}
+} // namespace ns

@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "cli.hpp"
+#include <charconv>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <getopt.h>
+#include <htslib/hts.h>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string_view>
+
+namespace ns {
+namespace {
+constexpr auto help = R"(Needlestack )" NS_VERSION R"( | multi-sample variant calling
+
+Usage:
+  needlestack call -f REF.fa [-b LIST] [options] [SAMPLE.bam ...]
+  needlestack annotate [options] INPUT.vcf.gz
+  needlestack --version
+
+Calling (one coordinate-sorted, indexed BAM or CRAM per sample):
+  -f, --reference FILE   Indexed FASTA (.fai, also .gzi if compressed)
+  -b, --bam-list FILE    One path per line, '-' reads the list from stdin
+  -r, --region REGION    Contig or contig:start-end (1-based, inclusive)
+  -L, --bed FILE         BED intervals (0-based, half-open, unioned)
+      --shard I/N        Process part I of N ordered, disjoint target slices
+      --use-file-name    Use file stems instead of read group SM tags
+  -q, --min-mapq INT     Minimum mapping quality [0]
+  -Q, --min-baseq INT    Minimum base quality after BAQ and overlap handling [13]
+  -d, --max-depth INT    Per-sample usable depth limit, 0 for unlimited [50000]
+  -B, --no-baq           Disable base alignment quality adjustment
+  -x, --count-overlaps   Count overlapping mates independently
+      --no-indels        Only consider SNVs
+      --all-snvs         Emit three SNV records at each covered A/C/G/T site
+      --min-qval FLOAT   Minimum Phred BH score for a call [50]
+      --sb-type METHOD   Strand bias metric, SOR, RVSB or FS [SOR]
+      --sb-snv FLOAT     Maximum SNV strand bias [100 or 1000 for FS]
+      --sb-indel FLOAT   Maximum indel strand bias [100 or 1000 for FS]
+      --pairs FILE       Table with TUMOR and NORMAL headers, NA for absent
+      --power-min-af F   Binomial power AF [0.01 for tumors, NB otherwise]
+      --sigma-normal F   Germline power overdispersion [0.1]
+
+Model (both commands, requires at least 10 samples above minimum depth):
+      --min-dp INT       Minimum median depth [30]
+      --min-ao INT       Minimum peak alternative count [3]
+      --min-af FLOAT     Minimum peak allele fraction [0]
+      --extra-robust     Exclude common high-AF samples from the fit
+      --extra-af FLOAT   High-AF cutoff [0.2]
+      --extra-min FLOAT  Lower excluded fraction, exclusive [0.1]
+      --extra-max FLOAT  Upper excluded fraction, exclusive [0.5]
+
+I/O (both commands):
+  -t, --threads INT      Total threads [1]
+  -o, --output FILE      New file, '-' for stdout [stdout]
+  -O, --output-type FMT  v VCF, z BGZF VCF, b BCF, u raw BCF [infer, else v]
+      --quiet            Suppress run summary
+  -h, --help             Show usage
+  -V, --version          Print versions
+
+Annotation reads VCF or BCF with integer FORMAT/DP and FORMAT/AD, including
+multiallelic records. Use '-' for stdin. All samples stay together in each fit.
+)";
+struct Usage : std::invalid_argument {
+    using invalid_argument::invalid_argument;
+};
+int integer(std::string_view s, int low = 0, int high = std::numeric_limits<int>::max()) {
+    int x;
+    auto r = std::from_chars(s.data(), s.data() + s.size(), x);
+    if (r.ec != std::errc{} || r.ptr != s.end() || x < low || x > high)
+        throw Usage("expected an integer in [" + std::to_string(low) + "," + std::to_string(high) +
+                    "], got '" + std::string(s) + "'");
+    return x;
+}
+double number(const char* s, double high = 1) {
+    char* end;
+    double x = std::strtod(s, &end);
+    if (end == s || *end || !std::isfinite(x) || x < 0 || x > high)
+        throw Usage("invalid numeric argument '" + std::string(s) + "'");
+    return x;
+}
+void read_list(Options& o, const char* file) {
+    std::ifstream in;
+    if (std::string_view(file) != "-") {
+        in.open(file);
+        if (!in) throw Usage("cannot open alignment list " + std::string(file));
+    }
+    auto& stream = in.is_open() ? static_cast<std::istream&>(in) : std::cin;
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty() && line.front() != '#') o.files.push_back(line);
+    }
+    if (!stream.eof()) throw Usage("error reading alignment list");
+}
+Options parse(int argc, char** argv, bool ann) {
+    Options o;
+    enum {
+        DP = 256,
+        AO,
+        AF,
+        EXTRA,
+        EAF,
+        EMIN,
+        EMAX,
+        QUIET,
+        NAMES,
+        SNVS,
+        ALL,
+        QVAL,
+        BIAS,
+        SB_SNV,
+        SB_INDEL,
+        PAIRS,
+        POWER,
+        SIGMA,
+        SHARD
+    };
+    const option flags[] = {{"help", 0, nullptr, 'h'},
+                            {"version", 0, nullptr, 'V'},
+                            {"threads", 1, nullptr, 't'},
+                            {"output", 1, nullptr, 'o'},
+                            {"output-type", 1, nullptr, 'O'},
+                            {"quiet", 0, nullptr, QUIET},
+                            {"min-dp", 1, nullptr, DP},
+                            {"min-ao", 1, nullptr, AO},
+                            {"min-af", 1, nullptr, AF},
+                            {"extra-robust", 0, nullptr, EXTRA},
+                            {"extra-af", 1, nullptr, EAF},
+                            {"extra-min", 1, nullptr, EMIN},
+                            {"extra-max", 1, nullptr, EMAX},
+                            {"reference", 1, nullptr, 'f'},
+                            {"bam-list", 1, nullptr, 'b'},
+                            {"region", 1, nullptr, 'r'},
+                            {"bed", 1, nullptr, 'L'},
+                            {"min-mapq", 1, nullptr, 'q'},
+                            {"min-baseq", 1, nullptr, 'Q'},
+                            {"max-depth", 1, nullptr, 'd'},
+                            {"no-baq", 0, nullptr, 'B'},
+                            {"count-overlaps", 0, nullptr, 'x'},
+                            {"use-file-name", 0, nullptr, NAMES},
+                            {"no-indels", 0, nullptr, SNVS},
+                            {"all-snvs", 0, nullptr, ALL},
+                            {"min-qval", 1, nullptr, QVAL},
+                            {"sb-type", 1, nullptr, BIAS},
+                            {"sb-snv", 1, nullptr, SB_SNV},
+                            {"sb-indel", 1, nullptr, SB_INDEL},
+                            {"pairs", 1, nullptr, PAIRS},
+                            {"power-min-af", 1, nullptr, POWER},
+                            {"sigma-normal", 1, nullptr, SIGMA},
+                            {"shard", 1, nullptr, SHARD},
+                            {nullptr, 0, nullptr, 0}};
+    int c;
+    opterr = 0;
+    while ((c = getopt_long(argc, argv, "hVt:o:O:f:b:r:L:q:Q:d:Bx", flags, nullptr)) != -1) {
+        if (ann && (c >= NAMES ||
+                    (c < 256 && std::string_view("fbrLqQdBx").find(char(c)) != std::string_view::npos)))
+            throw Usage("calling option used with annotate");
+        switch (c) {
+        case 'h':
+            std::cout << help;
+            std::exit(0);
+        case 'V':
+            std::cout << "needlestack " NS_VERSION " (HTSlib " << hts_version() << ")\n";
+            std::exit(0);
+        case 't':
+            o.threads = integer(optarg, 1, 1024);
+            break;
+        case 'o':
+            o.output = optarg;
+            break;
+        case 'O':
+            if (std::string_view(optarg).size() != 1 ||
+                std::string_view("vzbu").find(*optarg) == std::string_view::npos)
+                throw Usage("-O must be v, z, b or u");
+            o.format = *optarg;
+            break;
+        case 'f':
+            if (!*optarg) throw Usage("empty reference path");
+            o.reference = optarg;
+            break;
+        case 'b':
+            read_list(o, optarg);
+            break;
+        case 'r':
+            if (!*optarg || !o.region.empty()) throw Usage("expected one nonempty region");
+            o.region = optarg;
+            break;
+        case 'L':
+            if (!*optarg || !o.bed.empty()) throw Usage("specify one BED file");
+            o.bed = optarg;
+            break;
+        case 'q':
+            o.mapq = integer(optarg, 0, 255);
+            break;
+        case 'Q':
+            o.baseq = integer(optarg, 0, 255);
+            break;
+        case 'd':
+            o.max_depth = integer(optarg);
+            break;
+        case 'B':
+            o.baq = false;
+            break;
+        case 'x':
+            o.overlaps = false;
+            break;
+        case NAMES:
+            o.filenames = true;
+            break;
+        case SNVS:
+            o.indels = false;
+            break;
+        case ALL:
+            o.all = true;
+            break;
+        case DP:
+            o.min_dp = integer(optarg);
+            break;
+        case AO:
+            o.min_ao = integer(optarg);
+            break;
+        case AF:
+            o.min_af = number(optarg);
+            break;
+        case EXTRA:
+            o.extra = true;
+            break;
+        case EAF:
+            o.extra_af = number(optarg);
+            break;
+        case EMIN:
+            o.extra_min = number(optarg);
+            break;
+        case EMAX:
+            o.extra_max = number(optarg);
+            break;
+        case QUIET:
+            o.quiet = true;
+            break;
+        case QVAL:
+            o.threshold = number(optarg, 1000);
+            break;
+        case BIAS:
+            o.bias = optarg;
+            break;
+        case SB_SNV:
+            o.snv_bias = number(optarg, 1000);
+            break;
+        case SB_INDEL:
+            o.indel_bias = number(optarg, 1000);
+            break;
+        case PAIRS:
+            if (!*optarg) throw Usage("empty pairs path");
+            o.pairs = optarg;
+            break;
+        case POWER:
+            o.power_af = number(optarg);
+            break;
+        case SIGMA:
+            o.normal_sigma = number(optarg, 1e6);
+            break;
+        case SHARD: {
+            std::string_view s = optarg;
+            size_t slash = s.find('/');
+            if (slash == s.npos) throw Usage("--shard requires I/N");
+            o.shards = integer(s.substr(slash + 1), 1);
+            o.shard = integer(s.substr(0, slash), 1, o.shards);
+            break;
+        }
+        default:
+            throw Usage("unknown or incomplete option " + std::string(argv[optind - 1]));
+        }
+    }
+    for (int i = optind; i < argc; ++i) o.files.emplace_back(argv[i]);
+    if (o.extra_min >= o.extra_max) throw Usage("extra-min must be below extra-max");
+    if (ann) {
+        if (o.files.size() != 1) throw Usage("annotate requires one input VCF/BCF");
+        return o;
+    }
+    if (o.reference.empty() || o.files.empty())
+        throw Usage("call requires -f REF and alignment inputs");
+    if (!o.region.empty() && !o.bed.empty()) throw Usage("choose --region or --bed");
+    if (o.bias != "SOR" && o.bias != "RVSB" && o.bias != "FS")
+        throw Usage("invalid strand bias method");
+    if (o.power_af == 0 || o.normal_sigma == 0)
+        throw Usage("power AF and normal sigma must be positive");
+    if (o.snv_bias < 0) o.snv_bias = o.bias == "FS" ? 1000 : 100;
+    if (o.indel_bias < 0) o.indel_bias = o.bias == "FS" ? 1000 : 100;
+    return o;
+}
+} // namespace
+void check_samples(int n, bool quiet) {
+    if (n < 10) throw Usage("need at least 10 samples for the regression");
+    if (n < 20 && !quiet)
+        std::cerr << "needlestack: warning: fewer than 20 samples for error estimation\n";
+}
+} // namespace ns
+
+int main(int argc, char** argv) {
+    using namespace ns;
+    try {
+        if (argc == 1) {
+            std::cerr << help;
+            return 2;
+        }
+        std::string cmd = argv[1];
+        if (cmd == "-h" || cmd == "--help" || cmd == "help") {
+            std::cout << help;
+            return 0;
+        }
+        if (cmd == "-V" || cmd == "--version") {
+            std::cout << "needlestack " NS_VERSION " (HTSlib " << hts_version() << ")\n";
+            return 0;
+        }
+        if (cmd != "call" && cmd != "annotate") throw Usage("unknown command " + cmd);
+        auto opt = parse(argc - 1, argv + 1, cmd == "annotate");
+        Workers workers(opt.threads);
+        auto s = cmd == "call" ? call(opt, workers) : annotate(opt, workers);
+        if (!opt.quiet)
+            std::cerr << "needlestack: " << s.positions << " sites, " << s.fitted << " fits, "
+                      << s.written << " records, " << s.limited << " fits at iteration limit, "
+                      << s.capped << " sample depths capped\n";
+        return 0;
+    } catch (const Usage& e) {
+        std::cerr << "needlestack: " << e.what() << " (see --help)\n";
+        return 2;
+    } catch (const std::exception& e) {
+        std::cerr << "needlestack: " << e.what() << "\n";
+        return 1;
+    }
+}

@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "model.hpp"
+#include "parallel.hpp"
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace ns {
+struct Options : ModelOptions {
+    std::vector<std::string> files;
+    std::string reference, region, bed, pairs;
+    std::string output = "-", bias = "SOR";
+    char format = 0;
+    int threads = 1, mapq = 0, baseq = 13, max_depth = 50000;
+    int shard = 1, shards = 1;
+    double threshold = 50, snv_bias = -1, indel_bias = -1, power_af = -1, normal_sigma = .1;
+    bool filenames = false, baq = true, overlaps = true, indels = true, all = false, quiet = false;
+};
+struct Stats {
+    uint64_t positions = 0, fitted = 0, limited = 0, capped = 0, written = 0;
+    void add(const Stats& s) {
+        positions += s.positions;
+        fitted += s.fitted;
+        limited += s.limited;
+        capped += s.capped;
+        written += s.written;
+    }
+};
+Stats call(const Options&, Workers&);
+Stats annotate(const Options&, Workers&);
+void check_samples(int n, bool quiet);
+} // namespace ns

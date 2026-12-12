@@ -1,0 +1,163 @@
+"""Time the published calling path and the native executable on identical inputs."""
+
+import argparse
+import math
+import os
+import statistics
+import subprocess
+import tempfile
+from pathlib import Path
+from time import perf_counter
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def vcf(path):
+    records = {}
+    names = []
+    with path.open() as stream:
+        for line in stream:
+            if line.startswith("#CHROM"):
+                names = line.rstrip().split("\t")[9:]
+            if line.startswith("#"):
+                continue
+            fields = line.rstrip().split("\t")
+            key = tuple(fields[i] for i in [0, 1, 3, 4])
+            if key in records or len(fields) != 9 + len(names):
+                raise ValueError(f"Bad or duplicated record at {key}")
+            info = dict(item.split("=", 1) for item in fields[7].split(";"))
+            samples = [dict(zip(fields[8].split(":"), s.split(":"))) for s in fields[9:]]
+            records[key] = (float(fields[5]), info, samples)
+    if not records:
+        raise ValueError(f"No calls in {path}")
+    return names, records
+
+
+def compare(old, new):
+    a, x = vcf(old)
+    b, y = vcf(new)
+    if a != b or set(x) != set(y):
+        raise ValueError(f"Different samples or alleles: {set(x) ^ set(y)}")
+    peak = 0
+    underflows = 0
+    for site, (qual, info, samples) in x.items():
+        new_qual, new_info, new_samples = y[site]
+        if not math.isclose(qual, new_qual, abs_tol=0.01):
+            raise ValueError(f"{site} QUAL: {qual} vs {new_qual}")
+        for field in ("ERR", "SIG"):
+            if not math.isclose(
+                float(info[field]), float(new_info[field]), rel_tol=2e-5, abs_tol=1e-7
+            ):
+                raise ValueError(f"{site} {field}: {info[field]} vs {new_info[field]}")
+        for sample, l, r in zip(a, samples, new_samples):
+            for field in ("GT", "DP", "RO", "AO", "SB", "STATUS"):
+                if l[field] != r[field]:
+                    raise ValueError(f"{site} {sample} {field}: {l[field]} vs {r[field]}")
+            q = "QVAL_INV" if "QVAL_INV" in l else "QVAL"
+            peak = max(peak, abs(float(l[q]) - float(r[q])))
+            for field in (q, "SOR", "RVSB", "FS", "QVAL_minAF"):
+                u, v = float(l[field]), float(r[field])
+                if field == "QVAL_minAF" and math.isinf(u) and math.isfinite(v) and v > 3000:
+                    underflows += 1
+                elif not math.isclose(u, v, rel_tol=1e-5, abs_tol=0.01 if field == q else 1e-5):
+                    raise ValueError(f"{site} {sample} {field}: {u} vs {v}")
+    print(
+        f"{len(a)} samples x {len(x)} alleles agree. Max |delta QVAL| {peak:.6g}. "
+        f"{underflows} infinite legacy power scores now finite."
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("data", type=Path, help="1000G_CEU_TP53 directory or output of deep.py")
+    parser.add_argument("--binary", type=Path, default=ROOT / "build/needlestack")
+    parser.add_argument("--converter", type=Path, required=True, help="compiled mpileup2readcounts")
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument(
+        "--all-fits", action="store_true", help="set min QVAL to zero in both tools"
+    )
+    args = parser.parse_args()
+    if min(args.threads, args.repeats) < 1:
+        parser.error("threads and repeats must be positive")
+    data = args.data.resolve()
+    if (data / "BAM").is_dir():
+        bams = sorted((data / "BAM").glob("*.bam"))
+        ref = data / "17.fasta.gz"
+        region = "17:7572815-7579962"
+    else:
+        bams = sorted(data.glob("*.bam"))
+        ref = data / "ref.fa"
+        region = "panel"
+    threshold = "0" if args.all_fits else "50"
+    old = [
+        [
+            "samtools",
+            "mpileup",
+            "-f",
+            ref,
+            "-r",
+            region,
+            "-Q13",
+            "-q0",
+            "-d50000",
+            "--ignore-RG",
+            *bams,
+        ],
+        [args.converter.resolve(), "0", "-5", "false", "3", "0"],
+        [
+            "Rscript",
+            "--vanilla",
+            ROOT / "bin/needlestack.r",
+            f"--fasta_ref={ref}",
+            "--out_file=legacy.vcf",
+            "--min_coverage=30",
+            "--min_reads=3",
+            "--min_af=0",
+            "--do_plots=NONE",
+            "--pairs_file=FALSE",
+            "--max_prop_extra_rob=0.5",
+            f"--GQ_threshold={threshold}",
+        ],
+    ]
+    cmd = [args.binary.resolve(), "call", "-f", ref, "-r", region, "--min-qval", threshold]
+    threads = sorted({1, args.threads})
+    times = {t: [] for t in [0, *threads]}
+    with tempfile.TemporaryDirectory() as folder:
+        d = Path(folder)
+        (d / "names.txt").write_text("".join(f"{f.stem}\t{f.stem}\n" for f in bams))
+        with (d / "log").open("w") as log:
+            kw = {"cwd": d, "stderr": log, "env": {**os.environ, "LC_ALL": "C"}}
+            for repeat in range(args.repeats):
+                start = perf_counter()
+                with (
+                    subprocess.Popen(old[0], stdout=subprocess.PIPE, **kw) as pile,
+                    subprocess.Popen(
+                        old[1], stdin=pile.stdout, stdout=subprocess.PIPE, **kw
+                    ) as conv,
+                    subprocess.Popen(old[2], stdin=conv.stdout, stdout=log, **kw) as caller,
+                ):
+                    pile.stdout.close()
+                    conv.stdout.close()
+                if any(p.returncode for p in (pile, conv, caller)):
+                    raise RuntimeError((d / "log").read_text()[-1500:])
+                times[0].append(perf_counter() - start)
+                for t in threads:
+                    path = d / f"{repeat}.{t}.vcf"
+                    start = perf_counter()
+                    subprocess.run([*cmd, "-t", str(t), "-o", path, *bams], check=True, **kw)
+                    times[t].append(perf_counter() - start)
+                    if path.read_bytes() != (d / "0.1.vcf").read_bytes():
+                        raise ValueError("Native output differed between runs")
+                compare(d / "legacy.vcf", d / "0.1.vcf")
+        for t, values in times.items():
+            label = {0: "legacy", 1: "1 thread"}.get(t, f"{t} threads")
+            median = statistics.median(values)
+            print(
+                f"{label:>10}  {median:.4f} s median  {statistics.median(times[0]) / median:.1f}x  "
+                f"{[round(v, 4) for v in values]}"
+            )
+
+
+if __name__ == "__main__":
+    main()

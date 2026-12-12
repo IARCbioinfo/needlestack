@@ -1,0 +1,265 @@
+"""Generate deterministic, non-biological alignments with known counts."""
+
+import random
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ns, sam, bcf = sys.argv[1:]
+
+
+def run(*args, stdin=None, ok=True):
+    r = subprocess.run(args, input=stdin, capture_output=True, check=False)
+    assert (r.returncode == 0) == ok, (args, r.returncode, r.stderr.decode())
+    return r.stdout
+
+
+def records(data):
+    return [s.split("\t") for s in data.decode().splitlines() if not s.startswith("#")]
+
+
+def samples(row):
+    return [dict(zip(row[8].split(":"), s.split(":"))) for s in row[9:]]
+
+
+def info(row):
+    return dict(x.split("=", 1) for x in row[7].split(";"))
+
+
+def fixtures(d):
+    rng = random.Random(7)
+    seq = "".join(rng.choices("ACGT", k=90000))
+    ref = d / "ref.fa"
+    ref.write_text(">chr1\n" + seq + "\n")
+    run(sam, "faidx", ref)
+    files = []
+    for i in range(20):
+        name = f"S{i:02}"
+        header = f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:{len(seq)}\n@RG\tID:r\tSM:{name}\n"
+        reads = []
+
+        def read(pos, bases, cigar, flag, mapq=60, q="I", paired="*\t0\t0", id_=None, reads=reads):
+            rid = id_ or f"r{len(reads)}"
+            reads.append(
+                f"{rid}\t{flag}\tchr1\t{pos}\t{mapq}\t{cigar}\t{paired}\t{bases}\t{q * len(bases)}\tRG:Z:r\n"
+            )
+
+        for j in range(100):
+            flag = (j % 2) * 16
+            b = list(seq[:80])
+            if i == 0 and j < 16:
+                b[9] = other(seq[9])
+            if i in (0, 1) and j < 20:
+                b[19] = other(seq[19])
+            if i == 1 and j < 18:
+                b[29] = other(seq[29])
+            if i != 0 or j >= 16:
+                b[39] = other(seq[39])
+            if i == 0 and j < 20:
+                read(1, "".join(b[:50]) + "GA" + "".join(b[50:]), "50M2I30M", flag)
+            elif i == 2 and j < 18:
+                read(1, "".join(b[:50]) + "T" + "".join(b[50:]), "50M1I30M", flag)
+            elif i == 0 and j < 40:
+                read(1, "".join(b[:60] + b[62:]), "60M2D18M", flag)
+            else:
+                read(1, "".join(b), "80M", flag)
+        for mask in [4, 256, 512, 1024, 1]:
+            read(1, seq[:80], "80M", mask)
+        read(1, seq[:80], "80M", 0, q="!")
+        read(1, seq[:80], "80M", 0, mapq=1)
+        read(1, "N" * 80, "80M", 0)
+        read(101, seq[100:150], "50M", 99, paired="=\t121\t70", id_="pair")
+        read(121, seq[120:170], "50M", 147, paired="=\t101\t-70", id_="pair")
+        read(201, "A" + seq[200:220] + seq[230:240], "1S20M10N10M", 0)
+        # Proper pairs with unequal lengths. An overlapping right mate can
+        # start farther from the left start than its own length.
+        read(260, seq[259:329], "70M", 99, paired="=\t310\t70", id_="nested")
+        read(310, seq[309:329], "20M", 147, paired="=\t260\t-70", id_="nested")
+        read(350, seq[349:369], "20M", 99, paired="=\t370\t40", id_="abutting")
+        read(370, seq[369:389], "20M", 147, paired="=\t350\t-40", id_="abutting")
+        # Cross the native tile boundary and include the final base.
+        read(65520, seq[65519:65590], "71M", 0)
+        read(89991, seq[-10:], "10M", 0)
+        f = d / f"{name}.bam"
+        run(sam, "view", "-b", "-o", f, "-", stdin=(header + "".join(reads)).encode())
+        run(sam, "index", f)
+        files.append(f)
+    return ref, seq, files
+
+
+def other(base):
+    return "ACGT"[("ACGT".index(base) + 1) % 4]
+
+
+def test_call(d):
+    ref, seq, files = fixtures(d)
+    args = [ns, "call", "-f", ref, "-B", "-q", "10"]
+    pairs = d / "pairs.tsv"
+    pairs.write_text("normal\ttumour\nS01\tS00\n")
+    result = run(*args, "--pairs", pairs, *files)
+    rows = records(result)
+    assert result == run(*args, "--pairs", pairs, "-t", "4", *files)
+    assert [(int(r[1]), r[3], r[4]) for r in rows] == [
+        *((p, seq[p - 1], other(seq[p - 1])) for p in (10, 20, 30, 40)),
+        (50, seq[49], seq[49] + "GA"),
+        (50, seq[49], seq[49] + "T"),
+        (60, seq[59:62], seq[59]),
+    ], [r[:6] for r in rows]
+    assert [samples(r)[0]["STATUS"] for r in rows[:3]] == [
+        "SOMATIC",
+        "GERMLINE_CONFIRMED",
+        "GERMLINE_UNCONFIRMED",
+    ]
+    # Only a tumour whose own normal was called uses germline power.
+    # At DP 100 the binomial first percentile for AF 0.01 is zero.
+    pairs.write_text("TUMOR NORMAL\nS00 S01\nS03 S02\n")
+    joint = records(run(*args, "--pairs", pairs, *files))
+    at30 = samples(joint[2])
+    assert float(at30[0]["QVAL_minAF"]) > 50 and at30[0]["GT"] == "0/0"
+    assert float(at30[3]["QVAL_minAF"]) == 0 and at30[3]["GT"] == "./."
+    pairs.write_text("TUMOR NORMAL\nS00 S02\nS03 S01\n")
+    at20 = samples(records(run(*args, "--pairs", pairs, *files))[1])
+    assert at20[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S01_S03"
+    pairs.write_text("TUMOR NORMAL\nS00 S01\nS03 S01\n")
+    run(*args, "--pairs", pairs, *files, ok=False)
+    assert samples(rows[0])[0]["SB"] == "42,42,8,8"
+    assert samples(rows[0])[0]["DP"] == "100"
+    assert samples(rows[3])[0]["RO"] == "16" and "QVAL_INV" in samples(rows[3])[0]
+    assert info(rows[3])["WARN"] == "INV_REF"
+    for r in rows[4:]:
+        assert info(r)["DP"] == "2000"
+    assert samples(rows[4])[0]["AO"] == "20" and samples(rows[5])[2]["AO"] == "18"
+    assert samples(rows[6])[0]["SB"] == "50,50,10,10"
+    assert len(records(run(*args, "--no-indels", *files))) == 4
+    assert len(records(run(*args, "--min-ao", "21", *files))) == 0
+    assert len(records(run(*args, "--min-af", ".21", *files))) == 0
+    assert len(records(run(*args, "--sb-indel", "0.001", *files))) == 4
+    assert len(records(run(*args, "--sb-type", "FS", "--sb-snv", "0.01", *files))) == 7
+
+    bed = d / "targets.bed"
+    bed.write_text("track name=example\nchr1\t49\t60\nchr1\t0\t20\nchr1\t9\t50\n")
+    manifest = "".join(str(p) + "\n" for p in files).encode()
+    full = records(run(*args, "-L", bed, "-b", "-", stdin=manifest))
+    pieces = [records(run(*args, "-L", bed, "--shard", f"{i}/7", *files)) for i in range(1, 8)]
+    assert [row for part in pieces for row in part] == full == records(run(*args, *files))
+    assert [r[1] for r in records(run(*args, "-r", "chr1:20-20", *files))] == ["20"]
+    for flag, depth in [([], 1), (["-x"], 2)]:
+        overlap = records(run(*args, *flag, "-r", "chr1:130-130", "--all-snvs", *files))
+        assert len(overlap) == 3 and samples(overlap[0])[0]["DP"] == str(depth)
+        assert info(overlap[0])["WARN"] == "NO_FIT" and samples(overlap[0])[0]["GT"] == "./."
+    capped = records(run(*args, "--all-snvs", "-d", "40", "-r", "chr1:1-1", *files))
+    assert samples(capped[0])[0]["DP"] == "40" and info(capped[0])["CONT"].startswith("NNNx")
+    # Mixed simple/indel reads must respect file order when capped.
+    limited = records(run(*args, "-d", "40", "-r", "chr1:10-10", *files))
+    assert samples(limited[0])[0]["AO"] == "16"
+    # BAQ on reads without cached BQ tags. Validate against samtools at this site.
+    mp = (
+        run(sam, "mpileup", "-f", ref, "-q", "10", "-r", "chr1:10-10", files[0])
+        .decode()
+        .split("\t")
+    )
+    adjustment = [ns, "call", "-f", ref, "-q", "10", "--all-snvs", "-r", "chr1:10-10"]
+    serial = run(*adjustment, *files)
+    assert serial == run(*adjustment, "-t", "4", *files)
+    baq = records(serial)
+    alt = next(row for row in baq if row[4] == other(seq[9]))
+    assert samples(alt)[0]["DP"] == str(int(mp[3]) - mp[4].upper().count("N"))
+    assert samples(alt)[0]["AO"] == str(mp[4].upper().count(alt[4]))
+    pairsites = records(run(*args, "--all-snvs", "-r", "chr1:260-389", *files))
+    assert len(pairsites) == 3 * (70 + 40)
+    assert all(samples(r)[0]["DP"] == "1" for r in pairsites)
+    tail = records(run(*args, "--all-snvs", "-r", "chr1:90000-90000", *files))
+    assert info(tail[0])["CONT"].endswith("xNNN")
+    assert not records(run(*args, "--all-snvs", "-r", "chr1:221-230", *files))
+    assert len(records(run(*args, "--all-snvs", "-r", "chr1:231-240", *files))) == 30
+    crosses = records(run(*args, "--all-snvs", "--no-indels", *files))
+    assert len([r for r in crosses if 65520 <= int(r[1]) <= 65590]) == 71 * 3
+
+    for out in (d / "out.bcf", d / "out.vcf.gz"):
+        run(*args, "-o", out, *files)
+        run(bcf, "index", out)
+        assert records(run(bcf, "view", "-H", out)) == full
+        before = out.read_bytes()
+        run(*args, "-o", out, *files, ok=False)
+        assert out.read_bytes() == before
+    assert records(run(bcf, "view", "-H", "-", stdin=run(*args, "-Ou", *files))) == full
+    cram = d / "S00.cram"
+    run(sam, "view", "-C", "-T", ref, "-o", cram, files[0])
+    run(sam, "index", cram)
+    assert records(run(*args, cram, *files[1:])) == full
+    for flags in [
+        ["-r", "chr1:0-20"],
+        ["-r", "bad"],
+        ["--shard", "0/2"],
+        ["-t", "-2"],
+        ["--min-af", "nan"],
+    ]:
+        run(*args, *flags, *files, ok=False)
+    run(*args, *files[:9], ok=False)
+    run(*args, *files, files[0], ok=False)
+    bad = d / "bad.bed"
+    bad.write_text("chr1\t0\t95000\n")
+    run(*args, "-L", bad, *files, ok=False)
+    # Force a failure after the writer opens.
+    badref = d / "bad.fa"
+    badref.write_text(">chr1\n" + "A" * 200 + "\n")
+    run(sam, "faidx", badref)
+    run(ns, "call", "-f", badref, "-o", d / "bad.vcf", *files, ok=False)
+    assert not list(d.glob("bad.vcf*"))
+
+
+def test_annotation(d):
+    header = (
+        "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=90000>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="counts">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t"
+        + "\t".join(f"S{i:02}" for i in range(20))
+        + "\n"
+    )
+    s = ["100:100,0,0"] * 17 + ["100:80,20,0", "100:86,0,14", ".:."]
+    row = "chr1\t1\t.\tA\tG,C\t.\tPASS\t.\tDP:AD\t" + "\t".join(s) + "\n"
+    inv = (
+        "chr1\t2\t.\tT\tC,G\t.\tPASS\t.\tDP:AD\t"
+        + "\t".join(["100:0,100,0"] * 19 + ["100:20,60,20"])
+        + "\n"
+    )
+    data = (header + row + inv).encode()
+    args = [ns, "annotate", "-t", "2"]
+    out = records(run(*args, "-", stdin=data))
+    assert len(out) == 2 and out[0][4] == "G,C"
+    assert all(float(x) > 0 for x in info(out[0])["ERR"].split(","))
+    assert float(samples(out[0])[17]["QVAL"].split(",")[0]) > 50
+    assert float(samples(out[0])[18]["QVAL"].split(",")[1]) > 50
+    assert info(out[1])["WARN"] == "INV_REF,."
+    assert samples(out[1])[0]["QVAL"].startswith(".,")
+    assert samples(out[1])[0]["QVAL_INV"].endswith(",.")
+    # Missing AD in every sample is stored as Number=1, including in BCF.
+    empty = "chr1\t3\t.\tA\tG,T\t.\tPASS\t.\tDP:AD\t" + "\t".join([".:.", "0:."] * 10) + "\n"
+    no_dp = (header + empty).encode()
+    for uncov in [no_dp, run(bcf, "view", "-Ob", "-", stdin=no_dp)]:
+        site = records(run(*args, "-", stdin=uncov))[0]
+        assert info(site)["WARN"] == "NO_FIT,NO_FIT"
+        assert samples(site)[0]["QVAL"] == ".,."
+    # Exercise buffer reuse and deterministic ordering in a second batch.
+    many = (header + row * 1024 + inv).encode()
+    assert run(*args, "-", stdin=many) == run(ns, "annotate", "-", stdin=many)
+    raw = run(bcf, "view", "-Ob", "-", stdin=data)
+    assert records(run(bcf, "view", "-H", "-", stdin=run(*args, "-Ob", "-", stdin=raw))) == out
+    for bad in (
+        row.replace("100:80,20,0", "100:80,42,0"),
+        row.replace("100:80,20,0", "100:."),
+        row.replace("DP:AD", "DP:XY"),
+        empty.replace("0:.", "1:."),
+        empty.replace("0:.", "0:0"),
+    ):
+        run(*args, "-o", d / "broken.bcf", "-", stdin=(header + bad).encode(), ok=False)
+        assert not list(d.glob("broken.bcf*"))
+    run(*args, "-", stdin=run(*args, "-", stdin=data), ok=False)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="needle test ") as folder:
+        test_call(Path(folder))
+        test_annotation(Path(folder))
