@@ -314,7 +314,8 @@ Writer::Writer(const Options& opt, bcf_hdr_t* h, const BgzfPool& io)
         }
     }
     if (!stream) throw runtime_error("cannot open output: " + path);
-    if (io.attach_output(stream.get()) < 0 || bcf_hdr_write(stream.get(), h) < 0) {
+    // Writing the header identifies VCF. HTSlib 1.19 routes generic text through the SAM pool.
+    if (bcf_hdr_write(stream.get(), h) < 0 || io.attach_output(stream.get()) < 0) {
         stream.reset();
         if (!tmp.empty()) unlink(tmp.c_str());
         throw runtime_error("cannot write header: " + path);
@@ -645,8 +646,9 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     number("SOR", bias.sor);
     number("RVSB", bias.rvsb);
     number("FS", bias.fs);
-    number("ERR", m ? m.error : missing());
-    number("SIG", m ? m.sigma : missing());
+    // Promoting HTSlib's missing float to double can change its reserved NaN bits.
+    number("ERR", m ? float(m.error) : missing());
+    number("SIG", m ? float(m.sigma) : missing());
     info("FIT", fit_status(m));
     if (m.status == FitStatus::Compat) {
         number("SLOPE_RES", m.slope_residual);
@@ -667,8 +669,8 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
         ro[i] = c.ref.total();
         ao[i] = c.alt.total();
         af[i] = dp[i] ? float(ao[i]) / dp[i] : missing();
-        q[i] = m ? s.score : missing();
-        power[i] = m ? s.power : missing();
+        q[i] = m ? float(s.score) : missing();
+        power[i] = m ? float(s.power) : missing();
         status[i] = s.status.c_str();
         filters[i] = filter(s.state);
         sb[4 * i] = c.ref.plus;

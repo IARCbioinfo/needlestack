@@ -682,6 +682,9 @@ def test_fit_states(d):
     assert c[5:7] == [".", "NoFit"] and info(c)["FIT"] == "NO_BACKGROUND"
     assert info(c)["ERR"] == info(c)["SIG"] == info(c)["NS_CALL_FRAC"] == "."
     assert all(x["QVAL"] == x["QVAL_minAF"] == "." and x["GT"] == "./." for x in samples(c))
+    # The reserved missing float must survive binary encoding, including sample scores.
+    no_fit = run(*args, "--solver", "profile", "--extra-robust", "-Ob", "-r", "m:45-45", *paths)
+    assert records(run(bcf, "view", "-H", "-", stdin=no_fit)) == [c]
     # V1's cycling estimate stays available for comparison.
     old = records(run(*args, "--legacy-model", "-r", "m:5-5", *paths))[0]
     assert info(old)["FIT"] == "LEGACY" and info(old)["WARN"] == "ITER_LIMIT"
