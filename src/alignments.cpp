@@ -5,6 +5,7 @@
 #include <cctype>
 #include <charconv>
 #include <climits>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <htslib/faidx.h>
@@ -12,7 +13,9 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <tuple>
+#include <unordered_map>
 
 namespace ns {
 namespace {
@@ -251,6 +254,21 @@ struct Reader {
         if (!itr) throw runtime_error("cannot query " + s.path);
     }
 
+    bool needs_reference(const bam1_t* b) const {
+        // HTSlib applies stored tags before checking skips. An invalid BQ
+        // can trigger recomputation even without -E, so check the type/length.
+        if (bam_aux_get(b, "ZQ")) return false;
+        if (!opt.redo_baq) {
+            auto* tag = bam_aux_get(b, "BQ");
+            if (tag && *tag == 'Z' && std::strlen(bam_aux2Z(tag)) == size_t(b->core.l_qseq))
+                return false;
+        }
+        auto* cigar = bam_get_cigar(b);
+        for (uint32_t i = 0; i < b->core.n_cigar; ++i)
+            if (bam_cigar_op(cigar[i]) == BAM_CREF_SKIP) return false;
+        return true;
+    }
+
     void realign(bam1_t* b) const {
         // BAQ operates on read coordinates relative to the reference pointer.
         // Include enough flanking sequence even for clipped and long reads.
@@ -259,13 +277,16 @@ struct Reader {
         Pos left = tile.left;
         const string* ref = &tile.seq;
         string extra;
-        if ((left > 0 && start - pad < left) || (tile.right < tile.size && end + pad > tile.right)) {
+        if (((left > 0 && start - pad < left) || (tile.right < tile.size && end + pad > tile.right)) &&
+            needs_reference(b)) {
             left = std::max<Pos>(0, start - pad);
             extra = tile.ref.get(tile.rid, left, std::min(tile.size, end + pad));
             ref = &extra;
         }
         b->core.pos -= left;
-        int rc = sam_prob_realn(b, ref->c_str(), ref->size(), BAQ_APPLY | BAQ_EXTEND);
+        int flags = BAQ_APPLY | BAQ_EXTEND;
+        if (opt.redo_baq) flags |= BAQ_REDO;
+        int rc = sam_prob_realn(b, ref->c_str(), ref->size(), flags);
         b->core.pos = start;
         if (rc == -4) throw runtime_error("BAQ failed for " + sample.path);
     }
@@ -402,6 +423,7 @@ struct Reader {
         int rc, tid, n;
         Pos pos;
         const bam_pileup1_t* reads;
+        std::unordered_map<std::string_view, int> mates;
         while ((rc = bam_mplp64_auto(pile.get(), &tid, &pos, &n, &reads)) > 0) {
             if (pos >= tile.end) break;
             if (pos < tile.begin) continue;
@@ -409,10 +431,27 @@ struct Reader {
             int ref = tile.bases[off];
             if (ref >= 4) continue;
             auto& row = sample.rows[off];
+            // HTSlib marks the discarded mate with Q0. At -Q0 distinguish
+            // an actual overlap from a genuine zero-quality singleton.
+            if (opt.overlaps && !opt.baseq) {
+                mates.clear();
+                for (int i = 0; i < n; ++i) {
+                    const auto& p = reads[i];
+                    if (!(p.b->core.flag & BAM_FPROPER_PAIR) || p.is_del || p.is_refskip ||
+                        p.qpos < 0 || p.qpos >= p.b->core.l_qseq)
+                        continue;
+                    auto [it, first] = mates.emplace(bam_get_qname(p.b), i);
+                    if (!first && bam_get_qual(p.b)[p.qpos] > 0) it->second = i;
+                }
+            }
             for (int i = 0; i < n; ++i) {
                 const auto& p = reads[i];
                 if (p.is_del || p.is_refskip || p.qpos < 0 || p.qpos >= p.b->core.l_qseq) continue;
-                if (bam_get_qual(p.b)[p.qpos] < opt.baseq) continue;
+                auto q = bam_get_qual(p.b)[p.qpos];
+                if (q < opt.baseq) continue;
+                if (!q && opt.overlaps && (p.b->core.flag & BAM_FPROPER_PAIR) &&
+                    mates.at(bam_get_qname(p.b)) != i)
+                    continue;
                 int nt = bam_seqi(bam_get_seq(p.b), p.qpos);
                 int base = nt ? seq_nt16_int[nt] : ref;
                 if (base >= 4) continue;

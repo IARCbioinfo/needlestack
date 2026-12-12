@@ -192,6 +192,11 @@ def test_call(d):
         assert len(overlap) == 3 and samples(overlap[0])[0]["DP"] == str(depth)
         assert info(overlap[0])["WARN"] == "NO_FIT" and samples(overlap[0])[0]["GT"] == "./."
         assert samples(overlap[0])[0]["FT"] == "NoFit"
+        zero = records(run(*args, "-Q", "0", *flag, "-r", "chr1:130-130", "--all-snvs", *files))
+        assert samples(zero[0])[0]["DP"] == str(depth)
+    # A real zero-quality observation outside an overlap must still count.
+    qzero = records(run(*args, "--all-snvs", "-Q", "0", "-r", "chr1:1-1", *files))
+    assert samples(qzero[0])[0]["DP"] == "101"
     capped = records(run(*args, "--all-snvs", "-d", "40", "-r", "chr1:1-1", *files))
     assert samples(capped[0])[0]["DP"] == "40" and info(capped[0])["CONT"].startswith("NNNx")
     # Crossing the former default limit must retain the last observation.
@@ -220,6 +225,26 @@ def test_call(d):
     alt = next(row for row in baq if row[4] == other(seq[9]))
     assert samples(alt)[0]["DP"] == str(int(mp[3]) - mp[4].upper().count("N"))
     assert samples(alt)[0]["AO"] == str(mp[4].upper().count(alt[4]))
+    # A stale BQ tag suppresses evidence until -E. HTSlib applies it even on
+    # a spliced read, for which there is no BAQ HMM calculation on recompute.
+    tagged = d / "tagged.bam"
+    reads = []
+    for pos, cigar, bases in [(1, "80M", seq[:80]),
+                              (201, "20M70000N20M", seq[200:220] + seq[70220:70240])]:
+        reads.append(f"r{pos}\t0\tchr1\t{pos}\t60\t{cigar}\t*\t0\t0\t{bases}\t"
+                     + "I"*len(bases) + "\tRG:Z:r\tBQ:Z:" + "h"*len(bases) + "\n")
+    run(sam, "view", "-b", "-o", tagged, "-", stdin=header + "".join(reads).encode())
+    run(sam, "index", tagged)
+    for position in [40, 211]:
+        region = f"chr1:{position}-{position}"
+        opts = [ns, "call", "-f", ref, "--all-snvs", "-r", region]
+        assert samples(records(run(*opts, tagged, *files[1:]))[0])[0]["DP"] == "0"
+        fresh = run(*opts, "-E", tagged, *files[1:])
+        assert b"redoBAQ=1" in fresh and fresh == run(*opts, "--redo-baq", tagged, *files[1:])
+        assert samples(records(fresh)[0])[0]["DP"] == "1"
+        assert run(sam, "mpileup", "-E", "-f", ref, "-r", region, tagged).split(b"\t")[3] == b"1"
+    run(*args, "-E", *files, ok=False)
+    run(ns, "annotate", "-E", "-", ok=False)
     pairsites = records(run(*args, "--all-snvs", "-r", "chr1:260-389", *files))
     assert len(pairsites) == 3 * (70 + 40)
     assert all(samples(r)[0]["DP"] == "1" for r in pairsites)

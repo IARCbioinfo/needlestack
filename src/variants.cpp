@@ -239,10 +239,10 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     args.precision(15);
     args << "##needlestackCall=<minQVAL=" << o.threshold << ",minMAPQ=" << o.mapq
          << ",minBQ=" << o.baseq << ",maxDepth=" << o.max_depth << ",BAQ=" << o.baq
-         << ",dedupOverlap=" << o.overlaps << ",indels=" << o.indels << ",allSNVs=" << o.all
-         << ",bias=" << o.bias << ",snvLimit=" << o.snv_bias << ",indelLimit=" << o.indel_bias
-         << ",powerAF=" << o.power_af << ",normalSigma=" << o.normal_sigma
-         << ",paired=" << !o.pairs.empty() << ">";
+         << ",redoBAQ=" << o.redo_baq << ",dedupOverlap=" << o.overlaps << ",indels=" << o.indels
+         << ",allSNVs=" << o.all << ",bias=" << o.bias << ",snvLimit=" << o.snv_bias
+         << ",indelLimit=" << o.indel_bias << ",powerAF=" << o.power_af
+         << ",normalSigma=" << o.normal_sigma << ",paired=" << !o.pairs.empty() << ">";
     line(hdr, args.str());
     field(hdr, "INFO", "TYPE", "1", "String", "Allele type: snv, ins or del");
     field(hdr, "INFO", "CONT", "1", "String", "Three flanking bases on each side of the event");

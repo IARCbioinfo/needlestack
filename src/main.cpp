@@ -31,6 +31,7 @@ Calling (one coordinate-sorted, indexed BAM or CRAM per sample):
   -Q, --min-baseq INT    Minimum base quality after BAQ and overlap handling [13]
   -d, --max-depth INT    Per-sample usable depth limit [0, unlimited]
   -B, --no-baq           Disable base alignment quality adjustment
+  -E, --redo-baq         Recompute BAQ ignoring stored BQ tags (incompatible with -B)
   -x, --count-overlaps   Count overlapping mates independently
       --no-indels        Only consider SNVs
       --all-snvs         Emit three SNV records at each covered A/C/G/T site
@@ -148,6 +149,7 @@ Options parse(int argc, char** argv, bool ann) {
                             {"min-baseq", 1, nullptr, 'Q'},
                             {"max-depth", 1, nullptr, 'd'},
                             {"no-baq", 0, nullptr, 'B'},
+                            {"redo-baq", 0, nullptr, 'E'},
                             {"count-overlaps", 0, nullptr, 'x'},
                             {"use-file-name", 0, nullptr, NAMES},
                             {"no-indels", 0, nullptr, SNVS},
@@ -164,9 +166,9 @@ Options parse(int argc, char** argv, bool ann) {
     int c;
     bool solver_set = false;
     opterr = 0;
-    while ((c = getopt_long(argc, argv, "hVt:o:O:f:b:r:L:q:Q:d:Bx", flags, nullptr)) != -1) {
-        if (ann && (c >= NAMES ||
-                    (c < 256 && std::string_view("fbrLqQdBx").find(char(c)) != std::string_view::npos)))
+    while ((c = getopt_long(argc, argv, "hVt:o:O:f:b:r:L:q:Q:d:BEx", flags, nullptr)) != -1) {
+        if (ann && (c >= NAMES || (c < 256 && std::string_view("fbrLqQdBEx").find(char(c)) !=
+                                                  std::string_view::npos)))
             throw Usage("calling option used with annotate");
         switch (c) {
         case 'h':
@@ -213,6 +215,9 @@ Options parse(int argc, char** argv, bool ann) {
             break;
         case 'B':
             o.baq = false;
+            break;
+        case 'E':
+            o.redo_baq = true;
             break;
         case 'x':
             o.overlaps = false;
@@ -305,6 +310,7 @@ Options parse(int argc, char** argv, bool ann) {
         if (o.files.size() != 1) throw Usage("annotate requires one input VCF/BCF");
         return o;
     }
+    if (!o.baq && o.redo_baq) throw Usage("choose --redo-baq or --no-baq");
     if (o.reference.empty() || o.files.empty())
         throw Usage("call requires -f REF and alignment inputs");
     if (!o.region.empty() && !o.bed.empty()) throw Usage("choose --region or --bed");
