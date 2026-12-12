@@ -111,14 +111,14 @@ def compare_profile(old, new):
     legacy, _ = decisions(x)
     profile, conflicts = decisions(y)
     print(
-        f"At QVAL 50: {len(legacy)} legacy positives, {len(profile)} profile positives, "
+        f"At QVAL 50: {len(legacy)} compat positives, {len(profile)} profile positives, "
         f"{len(conflicts)} conflicts. {len(profile - legacy)} gained, "
         f"{len(legacy - profile - conflicts)} below threshold, "
         f"{len(legacy & conflicts)} withheld after disagreement."
     )
     if x.keys() != y.keys():
         print(
-            f"Only legacy: {sorted(x.keys() - y.keys())}, only profile: {sorted(y.keys() - x.keys())}"
+            f"Only compat: {sorted(x.keys() - y.keys())}, only profile: {sorted(y.keys() - x.keys())}"
         )
 
 
@@ -204,12 +204,11 @@ def main():
                     times[t].append(perf_counter() - start)
                     if path.read_bytes() != (d / "0.1.vcf").read_bytes():
                         raise ValueError("Native output differed between runs")
-            # Isolate v1 numerical compatibility from changes to the default
-            # solver. No timing includes this additional comparison.
-            historical = d / "historical.vcf"
-            subprocess.run([*cmd, "--legacy-model", "-o", historical, *bams], check=True, **kw)
-            compare(d / "legacy.vcf", historical)
-            compare_profile(historical, d / "0.1.vcf")
+            compare(d / "legacy.vcf", d / "0.1.vcf")
+            # The optional profile comparison is outside the timings.
+            profile = d / "profile.vcf"
+            subprocess.run([*cmd, "--solver", "profile", "-o", profile, *bams], check=True, **kw)
+            compare_profile(d / "0.1.vcf", profile)
         for t, values in times.items():
             label = {0: "legacy", 1: "1 thread"}.get(t, f"{t} threads")
             median = statistics.median(values)

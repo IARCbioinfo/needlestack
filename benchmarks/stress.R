@@ -46,10 +46,12 @@ for (group in groups) {
         records
     }
     old <- run("--legacy-model")
-    new <- run()
+    current <- run()
+    new <- run(c("--solver", "profile"))
     for (j in seq_along(group)) {
         i <- group[j]
-        stopifnot(as.integer(old[[j]][2]) == i, as.integer(new[[j]][2]) == i)
+        stopifnot(as.integer(old[[j]][2]) == i, as.integer(current[[j]][2]) == i,
+                  as.integer(new[[j]][2]) == i)
         x <- cases[[i]]
         inv <- sum(x$ao > .8*x$dp) > n/2
         y <- if (inv) x$dp-x$ao else x$ao
@@ -60,8 +62,34 @@ for (group in groups) {
                   info(old[[j]], "FIT") == "LEGACY", all((q >= 50) == (legacy$GQ >= 50)))
         checked <- check_fit(new[[j]], x$dp, y, key, legacy)
         if (i == 68) stopifnot(checked["conflicts"] == 1, checked["solutions"] == 2)
+        # Audit the default independently, including signed residuals and
+        # zero-information fits where copying v1's score would be unsafe.
+        rec <- current[[j]]
+        keep <- x$dp > 0
+        if (isTRUE(legacy$extra_rob)) keep <- keep & y <= .2 * x$dp
+        empty <- all(y[keep] == 0)
+        diff <- c(0, 0)
+        if (empty) {
+            stopifnot(info(rec, "FIT") == "NO_BACKGROUND", all(is.na(values(rec, key))),
+                      info(rec, "SLOPE_RES") == ".", info(rec, "DISP_RES") == ".")
+        } else {
+            stopifnot(info(rec, "FIT") == "COMPAT", identical(q, values(rec, key)),
+                      identical(info(rec, "ERR"), info(old[[j]], "ERR")),
+                      identical(info(rec, "SIG"), info(old[[j]], "SIG")),
+                      grepl("SINGLE_SUPPORT", rec[8]) == (sum(y[keep] > 0) == 1))
+            actual <- as.numeric(c(info(rec, "SLOPE_RES"), info(rec, "DISP_RES")))
+            expected <- residuals_nb(x$dp[keep], y[keep], as.numeric(info(rec, "ERR")),
+                                     as.numeric(info(rec, "SIG")), profile = FALSE)
+            stopifnot(all(is.finite(actual)),
+                      grepl("SLOPE_RESIDUAL", rec[8]) == (abs(actual[1]) > 1e-6),
+                      grepl("DISPERSION_RESIDUAL", rec[8]) == (abs(actual[2]) > 1e-6))
+            diff <- abs(actual - expected)
+        }
         results[[i]] <- c(samples = n, positive = sum(legacy$GQ >= 50),
                           limited = grepl("ITER_LIMIT", old[[j]][8]),
+                          empty = empty, compat_positive = sum(values(rec, key) >= 50, na.rm = TRUE),
+                          residual = grepl("RESIDUAL", rec[8]), single = grepl("SINGLE_SUPPORT", rec[8]),
+                          slope_diff = unname(diff[1]), dispersion_diff = unname(diff[2]),
                           delta = max(abs(q - legacy$GQ)), checked)
     }
 }
@@ -70,11 +98,23 @@ tab <- as.data.frame(do.call(rbind, results))
 cat("Legacy solver versus R\n")
 print(aggregate(delta ~ limited, tab, max))
 cat(sum(tab$limited), "iteration limits in", nrow(tab), "fits\n")
+cat("Default versus historical scores and independent residuals\n")
+print(aggregate(cbind(samples, positive, compat_positive, residual, single) ~ empty, tab, sum))
+print(table(limited = tab$limited, residual = tab$residual))
+print(sapply(tab[, c("slope_diff", "dispersion_diff")], max))
 cat("Profile solver versus direct summation from printed VCF parameters\n")
 print(sapply(tab[, c("slope", "dispersion", "tails")], max))
 print(aggregate(cbind(samples, positive, conflicts, gained, lost, withheld) ~ solutions, tab, sum))
 print(table(tab$solutions))
+cat("Case 68, historical QVAL at different iteration limits\n")
+x <- cases[[68]]
+limits <- c(30, 60, 100, 200)
+print(setNames(vapply(limits, function(limit) {
+    glmrob.nb(x$ao, x$dp, min_coverage = 1, min_reads = 1, extra_rob = FALSE,
+              maxit = limit)$GQ[1]
+}, 0), limits))
 # Printed VCF parameters have six significant digits.
 stopifnot(nrow(tab) == length(cases), max(tab$delta[!tab$limited]) < .02,
+          max(tab$slope_diff) < 1e-4, max(tab$dispersion_diff) < 1e-3,
           max(tab$delta) < 1, max(tab$slope) < 1e-4, max(tab$dispersion) < 1e-3,
           max(tab$tails) < .02)

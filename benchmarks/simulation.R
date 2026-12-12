@@ -2,7 +2,9 @@
 # A separate low-frequency challenge. Scores use the annotation path, so this
 # evaluates the count model without alignment, BAQ, strand or pairing effects.
 args <- commandArgs(trailingOnly = TRUE)
-stopifnot(length(args) == 1)
+stopifnot(length(args) == 1 || (length(args) == 2 && args[2] == "--high-dispersion"))
+high <- length(args) == 2
+seeds <- if (high) 43001:43005 else 42001:42005
 binary <- normalizePath(args[1], mustWork = TRUE)
 source("benchmarks/equations.R")
 options(width = 160)
@@ -19,7 +21,7 @@ make_cohort <- function(seed) {
     lapply(seq_len(nrow(design)), function(i) {
         dp <- round(runif(n, .6, 1.4) * design$depth[i])
         rate <- 10^runif(1, -5, -2)
-        dispersion <- 10^runif(1, -3, 0)
+        dispersion <- if (high) 10^runif(1, 0, 1) else 10^runif(1, -3, 0)
         y <- pmin(dp, rnbinom(n, mu = dp * rate, size = 1 / dispersion))
         y[1] <- y[1] + rbinom(1, dp[1] - y[1], design$af[i])
         cells <- paste0(dp, ":", dp - y, ",", y)
@@ -34,7 +36,7 @@ make_cohort <- function(seed) {
 input <- tempfile(fileext = ".vcf")
 run <- function(mode) {
     out <- tempfile(fileext = ".vcf")
-    status <- system2(binary, c("annotate", "-t", 4, if (mode == "legacy") "--legacy-model",
+    status <- system2(binary, c("annotate", "-t", 4, "--solver", mode,
                                 shQuote(input)), stdout = out)
     stopifnot(status == 0L)
     raw <- readLines(out)
@@ -50,42 +52,54 @@ run <- function(mode) {
             hi <- values(fields, "QVAL_HI")
         }
         fit <- info(fields, "FIT")
-        stopifnot(length(q) == n, isTRUE(fit %in% c("SKIPPED", "LEGACY", "INTERIOR",
+        stopifnot(length(q) == n, isTRUE(fit %in% c("SKIPPED", "LEGACY", "COMPAT", "INTERIOR",
                   "SIG_MIN", "SIG_MAX", "UNRESOLVED")), !grepl("INV_REF", fields[8]),
                   all(is.na(q) == (fit %in% c("SKIPPED", "UNRESOLVED"))),
                   all(is.na(q) | (lo <= q & q <= hi)))
         list(hit = !is.na(lo) & lo >= 50, conflict = !is.na(lo) & lo < 50 & hi >= 50,
-             primary = !is.na(q) & q >= 50, fit = fit)
+             primary = !is.na(q) & q >= 50, fit = fit, q = q)
     })
 }
-results <- do.call(rbind, lapply(42001:42005, function(seed) {
+results <- do.call(rbind, lapply(seeds, function(seed) {
     cohort <- make_cohort(seed)
     writeLines(c(header, vapply(cohort, "[[", "", "row")), input)
     legacy <- run("legacy")
+    compat <- run("compat")
     profile <- run("profile")
     counts <- vapply(seq_along(cohort), function(i) {
         signal <- design$af[i] > 0
         null <- seq_len(n) > as.integer(signal)
-        a <- legacy[[i]]
+        a <- compat[[i]]
         b <- profile[[i]]
+        # No exclusions in this experiment. Compatibility diagnostics must
+        # preserve the historical numerical scores for all samples.
+        stopifnot(identical(a$q, legacy[[i]]$q))
         known <- cohort[[i]]$known
         lost <- signal && a$hit[1] && !b$hit[1]
         stopifnot((a$fit == "SKIPPED") == (b$fit == "SKIPPED"))
-        c(targets = signal, legacy = signal && a$hit[1], profile = signal && b$hit[1],
+        c(targets = signal, compat = signal && a$hit[1], profile = signal && b$hit[1],
           primary = signal && b$primary[1], known = signal && known[1],
           withheld = signal && b$conflict[1], lost = lost, lost_conflict = lost && b$conflict[1],
           lost_known = lost && known[1], lost_upper = lost && b$fit == "SIG_MAX",
           lost_no_reads = lost && cohort[[i]]$background_reads == 0,
           gained = signal && !a$hit[1] && b$hit[1],
-          negatives = sum(null), fp_legacy = sum(null & a$hit), fp_profile = sum(null & b$hit),
+          negatives = sum(null), fp_compat = sum(null & a$hit), fp_profile = sum(null & b$hit),
           fp_primary = sum(null & b$primary), fp_known = sum(null & known),
           null_conflict = sum(null & b$conflict), unresolved = b$fit == "UNRESOLVED",
           skipped = b$fit == "SKIPPED")
     }, numeric(20))
-    data.frame(seed = seed, depth = design$depth, af = design$af, t(counts))
+    background <- cut(vapply(cohort, "[[", 0, "background_reads"), c(-1, 0, 4, 19, Inf),
+                      labels = c("0", "1-4", "5-19", "20+"))
+    data.frame(seed = seed, depth = design$depth, af = design$af, background, t(counts))
 }))
 unlink(input)
-counts <- results[, 4:ncol(results)]
+counts <- results[, 5:ncol(results)]
 print(aggregate(counts, results[c("depth", "af")], sum))
 print(aggregate(counts, results["seed"], sum))
+print(aggregate(counts[c("targets", "compat", "primary", "profile", "lost", "gained")],
+                results["background"], sum))
+cat("Pure null cohorts\n")
+print(colSums(counts[results$af == 0, c("negatives", "fp_compat", "fp_primary",
+                                       "fp_profile", "fp_known")]))
+cat("All cohorts\n")
 print(colSums(counts))

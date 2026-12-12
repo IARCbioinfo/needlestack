@@ -139,8 +139,10 @@ def main():
         covered = panel_sites(panel, samples, cmd, bams, Path(tmp))
         for mode, flags in [
             ("legacy", ["--legacy-model"]),
-            ("profile", []),
-            ("profile_extra", ["--extra-robust"]),
+            ("compat", []),
+            ("compat_extra", ["--extra-robust"]),
+            ("profile", ["--solver", "profile"]),
+            ("profile_extra", ["--solver", "profile", "--extra-robust"]),
         ]:
             path = Path(tmp) / (mode + ".vcf")
             subprocess.run([*cmd, "-r", region, "-o", path, *flags, *bams], check=True)

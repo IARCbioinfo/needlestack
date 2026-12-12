@@ -1,6 +1,6 @@
 # Numerical reference for stress.R. Evaluate the original estimating equations
 # directly, without splines, recurrence, quadrature or a root finder.
-residuals_nb <- function(dp, y, error, sigma) {
+residuals_nb <- function(dp, y, error, sigma, profile = TRUE) {
     mu <- dp * error
     r <- 1 / sigma
     expected <- function(m) {
@@ -19,7 +19,7 @@ residuals_nb <- function(dp, y, error, sigma) {
     scale <- 1 + sigma * mu
     sd <- sqrt(mu * scale)
     w <- pmax(0, 1 - (d / (5 * sd))^2)^2
-    stopifnot(sum(w > 0) > length(y) / 2)
+    if (profile) stopifnot(sum(w > 0) > length(y) / 2)
     slope <- sum((w * d - ex[1, ]) / scale) / sum(ex[2, ] / scale^2)
     v <- pmax(0, 1 - (d / (3 * sd))^2)^2
     psi <- digamma(y + r) - digamma(r) - log1p(mu / r) - d / (mu + r)
@@ -27,7 +27,7 @@ residuals_nb <- function(dp, y, error, sigma) {
     # The dispersion score differentiates with respect to size = 1/sigma.
     if (sigma == .001) score <- min(0, score)
     if (sigma == 10) score <- max(0, score)
-    c(slope = abs(slope), dispersion = abs(score))
+    c(slope = slope, dispersion = score)
 }
 
 info <- function(fields, key) {
@@ -67,7 +67,7 @@ check_fit <- function(fields, dp, y, key, legacy) {
     }
     stopifnot(all(models[, 1] > 0 & models[, 1] <= 1),
               all(models[, 2] >= .001 & models[, 2] <= 10))
-    residuals <- apply(models, 1, function(m) residuals_nb(dp[keep], y[keep], m[1], m[2]))
+    residuals <- abs(apply(models, 1, function(m) residuals_nb(dp[keep], y[keep], m[1], m[2])))
     scores <- apply(models, 1, function(m) {
         p <- pnbinom(y - 1, mu = dp * m[1], size = 1 / m[2], lower.tail = FALSE)
         -10 * log10(pmax(1e-100, p.adjust(p, "BH")))
