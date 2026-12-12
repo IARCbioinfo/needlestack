@@ -219,7 +219,6 @@ std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observati
     constexpr double eps = 1e-10;
     double prev = 0, lo = 0;
     bool near_flat = groups.size() > 1;
-    double lower_rate = 0;
     if (flat > 0) {
         try {
             lo = profile(flat);
@@ -239,21 +238,22 @@ std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observati
             prev = 0;
             continue;
         }
-        // Unequal depths can weakly identify dispersion. Require a negligible
-        // score and only zero in the widest slope window at every grid point.
+        // Track the initial run of weakly identified dispersions. Keep its
+        // endpoints as soon as two grid points qualify, then scan beyond it.
         if (near_flat) {
             double mu = groups.back().mu;
             near_flat = std::abs(hi) <= tol && mu + 5 * std::sqrt(mu * (1 + sigma * mu)) <= 1;
-            if (i == 0) lower_rate = std::exp(beta);
-            if (near_flat && i == steps) {
-                size_t active = std::count_if(data.begin(), data.end(), [](auto o) { return !o.ao; });
-                if (2 * active <= data.size()) return {};
-                flat_profile = true;
-                return {{lower_rate, min_sigma, {}, {}}, {std::exp(beta), max_sigma, {}, {}}};
+            if (near_flat && i == 1) {
+                size_t zeros = std::count_if(data.begin(), data.end(), [](auto o) { return !o.ao; });
+                near_flat = 2 * zeros > data.size();
             }
         }
-        if ((i == 0 && hi >= -eps) || (i == steps && hi <= eps)) accept(sigma);
-        if (prev && lo < -eps && hi >= 0 && !(i == steps && hi <= eps)) {
+        if (near_flat && i > 0) {
+            flat_profile = true;
+            found = {{std::exp(grid[0].beta), min_sigma, {}, {}}, {std::exp(beta), sigma, {}, {}}};
+        } else if ((i == 0 && hi >= -eps) || (i == steps && hi <= eps)) {
+            accept(sigma);
+        } else if (prev && lo < -eps && hi >= 0) {
             try {
                 auto f = [&](double t) { return profile(std::exp(t)); };
                 double s = std::exp(root(f, std::log(prev), std::log(sigma), lo, hi));

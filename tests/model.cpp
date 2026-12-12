@@ -92,6 +92,21 @@ int main() {
         near(weak.range(0).second, 132.77, .01);
     }
 
+    // A one-read depth change must not collapse a partial interval to one fit.
+    std::vector<Observation> controls(60, {500, 0, 500});
+    controls[0] = controls[1] = {500, 8, 492};
+    for (int dp : {499, 500, 501}) {
+        controls.back() = {dp, 0, dp};
+        auto weak = fit(controls, opt);
+        expect(weak.flat && weak.status == FitStatus::Lower &&
+                   weak.alternatives.size() == (dp == 501 ? 2u : 1u),
+               "retain partial interval with near-tied depths");
+        near(weak.range(0).second, 148.88, .01);
+        near(weak.alternatives.front().sigma, dp == 500 ? 1.84904 : 1.46780, .00001);
+        if (dp == 501)
+            expect(weak.alternatives.back().sigma > 1.85, "continue search after partial interval");
+    }
+
     // The fitted rate can reach its upper bound before dispersion is solved.
     std::vector<Observation> boundary(20, {10000, 0, 10000});
     for (int i = 0; i < 10; ++i) boundary[i] = {31, 31, 0};

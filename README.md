@@ -144,7 +144,7 @@ Full-cohort ALT count and frequency thresholds apply before inversion or extra-r
 | `DISPERSION_RESIDUAL` | The absolute normalized inverse-dispersion score (`DISP_RES`) exceeds 10⁻⁶ after accounting for the bounds. |
 | `ZERO_BACKGROUND` | After high-AF exclusion the remaining counts are all zero. The historical fit starts at 0.1 divided by mean depth. Its score can be extreme and the data cannot identify dispersion. |
 | `SINGLE_SUPPORT` | Exactly one sample retained for fitting has nonzero support for the tested allele, REF for an inverted fit. |
-| `FLAT_PROFILE` | At equal depth the equations admit an interval of dispersions. In profile mode this flag also marks unequal depths when only zero has positive slope weight and the normalized dispersion score stays within 10⁻⁶ of zero across the grid. |
+| `FLAT_PROFILE` | At equal depth the equations admit an interval of dispersions. For unequal depths, profile mode also flags an interval starting at the lower bound if only zero has positive slope weight and the normalized dispersion score stays within 10⁻⁶ of zero for at least two consecutive grid points. |
 
 **High dispersion can produce misleading PASS calls.** If the dispersion scores at 0.001 and 10 have the same nonzero sign, `compat` preserves the v1 fallback to 0.001. This can happen when the relevant root lies above 10. Underestimating variability can inflate QVAL and yield both `FILTER=PASS` and `FT=PASS`. Inspect `INFO/WARN` for `DISPERSION_RESIDUAL` and review low-bound fits before interpreting these calls. The flag measures the residual at the returned estimate and cannot diagnose the true dispersion.
 
