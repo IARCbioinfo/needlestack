@@ -871,8 +871,19 @@ def test_descriptors(d, target):
         with sink.open("wb") as stream:
             send(stream)
         assert sink.read_bytes() == expected
+        sink.write_bytes(b"x" * (len(expected) + 200))
         with sink.open("r+b") as stream:
             assert b"already exists" in send(stream, ok=False)
+            send(stream, "--force")
+        assert sink.read_bytes() == expected
+        sink.write_bytes(b"head" + b"x" * (len(expected) + 200))
+        with sink.open("r+b") as stream:
+            stream.seek(4)
+            send(stream, "--force")
+        assert sink.read_bytes() == b"head" + expected
+        with sink.open("ab") as stream:
+            send(stream, "--force")
+        assert sink.read_bytes() == b"head" + expected * 2
         with target.open("r+b") as stream:
             assert b"would replace input" in send(stream, "--force", ok=False)
         reader, writer = socket.socketpair()

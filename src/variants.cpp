@@ -294,8 +294,12 @@ Writer::Writer(const Options& opt, bcf_hdr_t* h, const BgzfPool& io)
         if (fstat(source, &s) != 0) throw runtime_error("cannot inspect descriptor: " + path);
         if (S_ISREG(s.st_mode)) {
             protect_inputs(opt, s);
-            if (source != STDOUT_FILENO && s.st_size && !force)
-                throw runtime_error("output already exists: " + path);
+            if (source != STDOUT_FILENO && s.st_size) {
+                if (!force) throw runtime_error("output already exists: " + path);
+                int flags = fcntl(source, F_GETFL);
+                if (flags < 0) throw runtime_error("cannot inspect descriptor: " + path);
+                if (!(flags & O_APPEND)) truncate_fd = source;
+            }
         }
     }
     if (source == STDOUT_FILENO)
@@ -330,6 +334,11 @@ void Writer::write(bcf1_t* record) {
 }
 void Writer::finish() {
     check(hts_close(stream.release()), "cannot close " + path);
+    if (truncate_fd >= 0) {
+        off_t end = lseek(truncate_fd, 0, SEEK_CUR);
+        if (end < 0 || ftruncate(truncate_fd, end) < 0)
+            throw runtime_error("cannot truncate " + path + ": " + strerror(errno));
+    }
     if (tmp.empty()) return;
     // The file is complete. Even if publication fails, keep it for recovery.
     auto finished = std::exchange(tmp, {});

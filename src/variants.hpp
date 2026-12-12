@@ -76,6 +76,7 @@ class BgzfPool {
 class Writer {
     std::string path, tmp;
     bool force;
+    int truncate_fd = -1; // borrowed descriptor sharing the output offset
     File stream{nullptr, hts_close};
     bcf_hdr_t* header;
 
