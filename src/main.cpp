@@ -65,7 +65,8 @@ I/O (both commands):
   -V, --version          Print versions
 
 Annotation reads VCF or BCF with integer FORMAT/DP and FORMAT/AD, including
-multiallelic records. Use '-' for stdin. All samples stay together in each fit.
+multiallelic records. Model depth is sum(AD), reference support is AD[0].
+Use '-' for stdin. All samples stay together in each fit.
 )";
 struct Usage : std::invalid_argument {
     using invalid_argument::invalid_argument;
@@ -356,7 +357,10 @@ int main(int argc, char** argv) {
             if (opt.solver != Solver::Legacy)
                 std::cerr << ", " << s.single << " with single-sample support, " << s.flat
                           << " with flat dispersion profiles";
-            std::cerr << ", " << s.capped << " sample depths capped\n";
+            if (cmd == "annotate")
+                std::cerr << ", " << s.ad_above << " sum(AD)>DP, " << s.ad_below << " sum(AD)<DP\n";
+            else
+                std::cerr << ", " << s.capped << " sample depths capped\n";
         }
         return 0;
     } catch (const Usage& e) {

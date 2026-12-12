@@ -138,6 +138,11 @@ def test_call(d):
         assert observed[1]["SB"] == "30,50,20,0" and float(observed[1]["QVAL"]) > 50
     pairs.write_text("TUMOR NORMAL\nS00 NA\n")
     assert samples(records(run(*args, "--pairs", pairs, *files))[0])[0]["STATUS"] == "UNKNOWN"
+    # A positive sample with no entry in the pairing table is also a possible source.
+    pairs.write_text("TUMOR NORMAL\nS00 S02\n")
+    at20 = samples(records(run(*args, "--pairs", pairs, *files))[1])
+    assert at20[1]["FT"] == "PASS" and at20[1]["STATUS"] == "."
+    assert at20[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S01"
     pairs.write_text("TUMOR NORMAL\nS00 S02\nS03 S01\n")
     at20 = samples(records(run(*args, "--pairs", pairs, *files))[1])
     # S01 carries the allele. Its negative partner S03 has no ALT evidence.
@@ -319,6 +324,35 @@ def test_junctions(d):
     assert info(inv)["RO"] == "20"
     assert float(samples(inv)[0]["QVAL_INV"]) > 50
     assert samples(inv)[1]["RO"] == "0"
+
+
+def test_strand_limits(d):
+    ref = d / "strand.fa"
+    ref.write_text(">m\n" + "A" * 60 + "\n")
+    run(sam, "faidx", ref)
+    files = []
+    # Opposite strands in both directions, all ALT, one strand, asymmetric ALT.
+    tables = [(80, 0, 0, 20), (0, 80, 20, 0), (0, 0, 50, 50), (80, 0, 20, 0),
+              (80, 0, 1, 19), (0, 80, 19, 1)]
+    for i in range(20):
+        bam = d / f"B{i}.bam"
+        lines = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:60\n@RG\tID:r\tSM:B{i}\n"]
+        for j, table in enumerate(tables):
+            for k, count in enumerate(table if i == 0 else (50, 50, 0, 0)):
+                seq = "AAAATAAAAA" if k >= 2 else "A" * 10
+                for _ in range(count):
+                    lines.append(
+                        f"r{len(lines)}\t{16*(k%2)}\tm\t{10*j+1}\t60\t10M\t*\t0\t0\t{seq}\tIIIIIIIIII\tRG:Z:r\n"
+                    )
+        run(sam, "view", "-b", "-o", bam, "-", stdin="".join(lines).encode())
+        run(sam, "index", bam)
+        files.append(bam)
+    args = [ns, "call", "-f", ref, "-B", "--sb-type", "SOR", "--sb-snv", "4"]
+    scored = [samples(r)[0] for r in records(run(*args, "--all-snvs", *files)) if int(info(r)["AO"])]
+    assert [s["FT"] for s in scored] == ["StrandBias"]*2 + ["PASS"]*2 + ["StrandBias"]*2
+    assert [float(s["SOR"]) for s in scored[:4]] == [99, 99, -1, -1]
+    assert scored[2]["GT"] == "1/1" and scored[0]["GT"] == "./."
+    assert [r[1] for r in records(run(*args, *files))] == ["25", "35"]
 
 
 def test_fit_states(d):
@@ -516,8 +550,22 @@ def test_annotation(d):
     assert run(*args, "-", stdin=many) == run(ns, "annotate", "-", stdin=many)
     raw = run(bcf, "view", "-Ob", "-", stdin=data)
     assert records(run(bcf, "view", "-H", "-", stdin=run(*args, "-Ob", "-", stdin=raw))) == out
+    # Non-informative depth cannot be assigned to REF. Correct only the model input.
+    def score(data):
+        line = "chr1\t2\t.\tT\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(data) + "\n"
+        return records(run(*args, "-", stdin=(header + line).encode()))[0]
+
+    test = score(["100:0,90"] * 19 + ["100:15,85"])
+    assert samples(test)[0]["DP"] == "100"
+    assert abs(float(samples(test)[-1]["QVAL_INV"]) - 331.177) < .01
+    greater = score(["100:100,0"] * 19 + ["25:12,15"])
+    matched = score(["100:100,0"] * 19 + ["27:12,15"])
+    assert samples(greater)[-1]["QVAL"] == samples(matched)[-1]["QVAL"] != "."
+    assert samples(greater)[-1]["DP"] == "25" and samples(greater)[-1]["AD"] == "12,15"
     for bad in (
-        row.replace("100:80,20,0", "100:80,42,0"),
+        row.replace("100:80,20,0", "100:2147483647,42,0"),
+        row.replace("100:80,20,0", "100:-1,1,0"),
+        row.replace("100:80,20,0", "-1:80,20,0"),
         row.replace("100:80,20,0", "100:."),
         row.replace("DP:AD", "DP:XY"),
         empty.replace("0:.", "1:."),
@@ -533,5 +581,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="needle test ") as folder:
         test_call(Path(folder))
         test_junctions(Path(folder))
+        test_strand_limits(Path(folder))
         test_fit_states(Path(folder))
         test_annotation(Path(folder))

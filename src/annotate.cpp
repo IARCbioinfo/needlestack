@@ -45,15 +45,23 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
         }
         auto* counts = ad.data + i * (k + 1);
         int64_t sum = 0;
+        bool missing_ad = false;
         for (int j = 0; j <= k; ++j) {
-            if (!depth && (counts[j] == bcf_int32_missing || counts[j] == bcf_int32_vector_end))
+            if (!depth && (counts[j] == bcf_int32_missing || counts[j] == bcf_int32_vector_end)) {
+                missing_ad = true;
                 counts[j] = 0;
+            }
             if (counts[j] < 0) throw runtime_error("negative or missing AD with nonzero depth");
             sum += counts[j];
         }
-        if (sum > depth) throw runtime_error("sum of AD exceeds DP");
-        // Preserve the annotation script's inverted model (DP - all ALT).
-        obs[i] = {depth, 0, int(depth - sum + counts[0])};
+        if (sum > INT_MAX) throw runtime_error("sum of AD exceeds integer range");
+        if (missing_ad && sum) throw runtime_error("incomplete AD with informative reads");
+        // Keep the numerator and denominator on the same set of allele-assigned reads.
+        if (dp.data[i] != bcf_int32_missing) {
+            stats.ad_above += sum > depth;
+            stats.ad_below += sum < depth;
+        }
+        obs[i] = {int(sum), 0, counts[0]};
     }
     vector<float> err(k, missing()), sigma(k, missing()), q(n * k, missing()), inv(n * k, missing());
     vector<float> lo, hi;
@@ -136,6 +144,8 @@ Stats annotate(const Options& opt, Workers& workers) {
             throw runtime_error("annotation field already defined: " + string(tag));
     }
     model_header(h.get(), opt);
+    check(bcf_hdr_append(h.get(), "##needlestackAnnotation=<depth=SUM_AD,reference=AD0>"),
+          "cannot add annotation settings");
     check(bcf_hdr_sync(h.get()), "cannot finalize VCF header");
     Writer out(opt, h.get());
     Stats total;

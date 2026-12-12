@@ -60,6 +60,11 @@ struct Bias {
                                (std::max(c, d) / std::min(c, d)));
             } else
                 sor = 99;
+        } else if ((a && d) || (b && c)) {
+            // With REF on one strand, the zero-cell limit is twice the log
+            // of the opposing/same-strand ALT ratio when that ratio exceeds one.
+            double same = a ? c : d, opposite = a ? d : c;
+            sor = same ? 2 * std::log(std::max(1., opposite / same)) : 99;
         }
         fs = fisher_phred(ref.plus, ref.minus, alt.plus, alt.minus);
     }
@@ -140,8 +145,7 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
     // A negative or unobserved partner is not a potential donor.
     for (size_t i = 0; i < s.size(); ++i)
         if (s[i].state == State::StrandBias || s[i].state == State::ModelConflict ||
-            (s[i].state == State::Positive &&
-             (s[i].status == "UNKNOWN" || s[i].status.find("GERMLINE") == 0)))
+            (s[i].state == State::Positive && s[i].status != "SOMATIC"))
             others += "_" + string(h->samples[i]);
     if (!others.empty())
         for (auto& sample : s)

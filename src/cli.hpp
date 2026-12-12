@@ -19,6 +19,7 @@ struct Options : ModelOptions {
 };
 struct Stats {
     uint64_t positions = 0, fitted = 0, limited = 0, capped = 0, written = 0;
+    uint64_t ad_above = 0, ad_below = 0;
     uint64_t zero_background = 0, multiple = 0, failed = 0, residual = 0, single = 0, flat = 0;
     void observe(const Fit& m) {
         fitted += bool(m);
@@ -37,6 +38,8 @@ struct Stats {
         failed += s.failed;
         multiple += s.multiple;
         residual += s.residual;
+        ad_above += s.ad_above;
+        ad_below += s.ad_below;
         zero_background += s.zero_background;
         single += s.single;
         flat += s.flat;
