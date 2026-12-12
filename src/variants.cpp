@@ -110,11 +110,14 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
     powers.emplace_back(fit);
     for (auto& alternative : fit.alternatives) powers.emplace_back(alternative);
     vector<double> af(s.size(), o.power_af);
+    vector<int> matched(s.size(), -1);
     for (auto [t, n] : pairs) {
         if (n >= 0) af[n] = -1;
-        if (t >= 0)
+        if (t >= 0) {
+            matched[t] = n;
             af[t] =
                 (n >= 0 && s[n].state == State::Positive) ? -1 : (o.power_af < 0 ? .01 : o.power_af);
+        }
     }
     std::map<std::pair<int, double>, double> cache;
     for (size_t i = 0; i < s.size(); ++i) {
@@ -132,10 +135,14 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
         bool normal = n >= 0 && s[n].state == State::Positive;
         if (!tumor && !normal) continue;
         if (normal) {
-            s[n].status = tumor ? "GERMLINE_CONFIRMED"
-                                : (t >= 0 && s[t].state == State::Negative ? "GERMLINE_UNCONFIRMED"
-                                                                           : "GERMLINE_UNCONFIRMABLE");
-            if (t >= 0) s[t].status = s[n].status;
+            bool negative = t >= 0 && s[t].state == State::Negative;
+            const char* status = tumor      ? "GERMLINE_CONFIRMED"
+                                 : negative ? "GERMLINE_UNCONFIRMED"
+                                            : "GERMLINE_UNCONFIRMABLE";
+            if (t >= 0) s[t].status = status;
+            // Each tumour retains its own result. Report the strongest evidence on the normal.
+            if (tumor || s[n].status == "." || (negative && s[n].status == "GERMLINE_UNCONFIRMABLE"))
+                s[n].status = status;
         } else if (n >= 0 && s[n].state == State::Negative)
             s[t].status = "SOMATIC";
         else {
@@ -143,16 +150,18 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
             if (n >= 0) s[n].status = "UNKNOWN";
         }
     }
-    string others;
-    // Keep the cohort warning independent of pair-specific detection power.
-    // A negative or unobserved partner is not a potential donor.
+    vector<size_t> donors;
     for (size_t i = 0; i < s.size(); ++i)
         if (s[i].state == State::StrandBias || s[i].state == State::ModelConflict ||
             (s[i].state == State::Positive && s[i].status != "SOMATIC"))
-            others += "_" + string(h->samples[i]);
-    if (!others.empty())
-        for (auto& sample : s)
-            if (sample.status == "SOMATIC") sample.status = "POSSIBLE_CONTAMINATION_FROM" + others;
+            donors.push_back(i);
+    for (auto [t, n] : pairs) {
+        if (t < 0 || s[t].status != "SOMATIC") continue;
+        string others;
+        for (auto i : donors)
+            if (matched[i] != n) others += "_" + string(h->samples[i]);
+        if (!others.empty()) s[t].status = "POSSIBLE_CONTAMINATION_FROM" + others;
+    }
 }
 // Check aliases too, including a symlink used for the input.
 void protect_inputs(const Options& opt, const struct stat& output) {
@@ -381,14 +390,13 @@ Pairs read_pairs(const string& file, const vector<string>& names) {
     std::ifstream in(file);
     if (!in) throw runtime_error("cannot open pairs file: " + file);
     bool header = true, swap = false;
-    std::set<int> seen;
+    enum class Role { Unused, Tumor, Normal, Alone };
+    vector<Role> roles(names.size());
     auto index = [&](const string& name) {
         if (name == "NA" || name == ".") return -1;
         auto found = std::find(names.begin(), names.end(), name);
         if (found == names.end()) throw runtime_error("unknown sample in pairs file: " + name);
-        int i = int(found - names.begin());
-        if (!seen.insert(i).second) throw runtime_error("repeated sample in pairs file: " + name);
-        return i;
+        return int(found - names.begin());
     };
     string row;
     while (std::getline(in, row)) {
@@ -409,6 +417,17 @@ Pairs read_pairs(const string& file, const vector<string>& names) {
         if (swap) std::swap(a, b);
         Pair p{index(a), index(b)};
         if (p.tumor < 0 && p.normal < 0) throw runtime_error("empty pair in " + file);
+        if (p.tumor >= 0) {
+            if (roles[p.tumor] != Role::Unused)
+                throw runtime_error("repeated or conflicting tumor: " + a);
+            roles[p.tumor] = Role::Tumor;
+        }
+        if (p.normal >= 0) {
+            auto& role = roles[p.normal];
+            if (role != Role::Unused && (role != Role::Normal || p.tumor < 0))
+                throw runtime_error("repeated or conflicting normal: " + b);
+            role = p.tumor < 0 ? Role::Alone : Role::Normal;
+        }
         pairs.push_back(p);
     }
     if (pairs.empty() || !in.eof()) throw runtime_error("invalid pairs file: " + file);
@@ -484,6 +503,9 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     int64_t total = 0;
     for (auto c : counts) total += c.depth;
     if (total > INT_MAX / 2) throw runtime_error("cohort depth exceeds strand table range");
+    auto strand_bias = [&](Strand ref, Strand alt) {
+        return m.inverted ? Bias(alt, ref) : Bias(ref, alt);
+    };
     Strand ref, alt;
     vector<Sample> samples;
     samples.reserve(n);
@@ -492,7 +514,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
         auto c = counts[i];
         ref.merge(c.ref);
         alt.merge(c.alt);
-        Bias bias(c.ref, c.alt);
+        auto bias = strand_bias(c.ref, c.alt);
         double score = m ? m.q[i] : 0;
         auto [lo, hi] = m ? m.range(i) : std::pair{0., 0.};
         bool pass = m && c.depth && lo >= o.threshold;
@@ -549,7 +571,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     integer("SRR", ref.minus);
     integer("SAF", alt.plus);
     integer("SAR", alt.minus);
-    Bias bias(ref, alt);
+    auto bias = strand_bias(ref, alt);
     number("SOR", bias.sor);
     number("RVSB", bias.rvsb);
     number("FS", bias.fs);

@@ -153,8 +153,23 @@ def test_call(d):
     at20 = samples(records(run(*restricted, *files))[0])
     assert at20[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S01"
     assert at20[3]["STATUS"] == "."
-    pairs.write_text("TUMOR NORMAL\nS00 S01\nS03 S01\n")
-    run(*args, "--pairs", pairs, *files, ok=False)
+    # S00 primary and S01 relapse share S02 blood. A filtered relapse is not a foreign donor.
+    pairs.write_text("TUMOR NORMAL\nS00 S02\nS01 S02\n")
+    shared = samples(records(run(*args, "--pairs", pairs, *files))[1])
+    assert [s["STATUS"] for s in shared[:3]] == ["SOMATIC", "SOMATIC", "."]
+    shared = samples(records(run(*restricted, *files))[0])
+    assert shared[1]["FT"] == "StrandBias" and shared[0]["STATUS"] == "SOMATIC"
+    for order in ["S00 S01\nS03 S01", "S03 S01\nS00 S01"]:
+        pairs.write_text("TUMOR NORMAL\n" + order + "\n")
+        s = samples(records(run(*args, "--pairs", pairs, *files))[1])
+        assert s[0]["STATUS"] == s[1]["STATUS"] == "GERMLINE_CONFIRMED"
+        assert s[3]["STATUS"] == "GERMLINE_UNCONFIRMED"
+        s = samples(records(run(*restricted, *files))[0])
+        assert s[0]["STATUS"] == s[1]["STATUS"] == "UNKNOWN"
+    for invalid in ("S00 S01\nS00 S02", "S00 S01\nS01 S02", "S00 S01\nS02 S00",
+                    "S00 S00", "NA S01\nNA S01", "S00 S01\nNA S01", "NA S01\nS00 S01"):
+        pairs.write_text("TUMOR NORMAL\n" + invalid + "\n")
+        run(*args, "--pairs", pairs, *files, ok=False)
     assert samples(rows[0])[0]["SB"] == "42,42,8,8"
     assert samples(rows[0])[0]["DP"] == "100"
     assert samples(rows[3])[0]["RO"] == "16" and "QVAL_INV" in samples(rows[3])[0]
@@ -386,17 +401,18 @@ def test_junctions(d):
 
 def test_strand_limits(d):
     ref = d / "strand.fa"
-    ref.write_text(">m\n" + "A" * 60 + "\n")
+    ref.write_text(">m\n" + "A" * 80 + "\n")
     run(sam, "faidx", ref)
     files = []
     # Opposite strands in both directions, all ALT, one strand, asymmetric ALT.
     tables = [(80, 0, 0, 20), (0, 80, 20, 0), (0, 0, 50, 50), (80, 0, 20, 0),
-              (80, 0, 1, 19), (0, 80, 19, 1)]
+              (80, 0, 1, 19), (0, 80, 19, 1), (20, 0, 40, 40), (45, 45, 1, 0)]
     for i in range(20):
         bam = d / f"B{i}.bam"
-        lines = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:60\n@RG\tID:r\tSM:B{i}\n"]
+        lines = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:80\n@RG\tID:r\tSM:B{i}\n"]
         for j, table in enumerate(tables):
-            for k, count in enumerate(table if i == 0 else (50, 50, 0, 0)):
+            background = (0, 0, 50, 50) if j >= 6 else (50, 50, 0, 0)
+            for k, count in enumerate(table if i == 0 else background):
                 seq = "AAAATAAAAA" if k >= 2 else "A" * 10
                 for _ in range(count):
                     lines.append(
@@ -405,12 +421,22 @@ def test_strand_limits(d):
         run(sam, "view", "-b", "-o", bam, "-", stdin="".join(lines).encode())
         run(sam, "index", bam)
         files.append(bam)
-    args = [ns, "call", "-f", ref, "-B", "--sb-type", "SOR", "--sb-snv", "4"]
-    scored = [samples(r)[0] for r in records(run(*args, "--all-snvs", *files)) if int(info(r)["AO"])]
-    assert [s["FT"] for s in scored] == ["StrandBias"]*2 + ["PASS"]*2 + ["StrandBias"]*2
-    assert [float(s["SOR"]) for s in scored[:4]] == [99, 99, -1, -1]
-    assert scored[2]["GT"] == "1/1" and scored[0]["GT"] == "./."
-    assert [r[1] for r in records(run(*args, *files))] == ["25", "35"]
+    args = [ns, "call", "-f", ref, "-B"]
+    for metric, threshold in (("SOR", "4"), ("RVSB", "0.85")):
+        flags = [*args, "--sb-type", metric, "--sb-snv", threshold]
+        rows = [r for r in records(run(*flags, "--all-snvs", *files)) if int(info(r)["AO"])]
+        scored = [samples(r)[0] for r in rows]
+        bad, good = scored[-2:]
+        assert bad["SB"] == "20,0,40,40" and float(bad["QVAL_INV"]) > 50
+        assert bad["FT"] == "StrandBias" and bad["GT"] == "./."
+        assert good["SB"] == "45,45,1,0" and good["FT"] == "PASS" and good["GT"] == "0/0"
+        assert info(rows[-2])[metric] == bad[metric] == ("99" if metric == "SOR" else "1")
+        assert [info(rows[-2])[k] for k in ("SRF", "SRR", "SAF", "SAR")] == ["20", "0", "990", "990"]
+        if metric == "SOR":
+            assert [s["FT"] for s in scored[:6]] == ["StrandBias"]*2 + ["PASS"]*2 + ["StrandBias"]*2
+            assert [float(s["SOR"]) for s in scored[:4]] == [99, 99, -1, -1]
+            assert scored[2]["GT"] == "1/1" and scored[0]["GT"] == "./."
+            assert [r[1] for r in records(run(*flags, *files))] == ["25", "35", "75"]
 
 
 def test_fit_states(d):
