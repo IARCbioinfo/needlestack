@@ -523,17 +523,20 @@ def test_junctions(d):
 
 def test_strand_limits(d):
     ref = d / "strand.fa"
-    ref.write_text(">m\n" + "A" * 80 + "\n")
+    ref.write_text(">m\n" + "A" * 90 + "\n")
     run(sam, "faidx", ref)
     files = []
     # Opposite strands in both directions, all ALT, one strand, asymmetric ALT.
     tables = [(80, 0, 0, 20), (0, 80, 20, 0), (0, 0, 50, 50), (80, 0, 20, 0),
-              (80, 0, 1, 19), (0, 80, 19, 1), (20, 0, 40, 40), (45, 45, 1, 0)]
+              (80, 0, 1, 19), (0, 80, 19, 1), (20, 0, 40, 40), (45, 45, 1, 0),
+              (20, 20, 60, 0)]
     for i in range(20):
         bam = d / f"B{i}.bam"
-        lines = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:80\n@RG\tID:r\tSM:B{i}\n"]
+        lines = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:90\n@RG\tID:r\tSM:B{i}\n"]
         for j, table in enumerate(tables):
-            background = (0, 0, 50, 50) if j >= 6 else (50, 50, 0, 0)
+            background = (0, 0, 50, 50) if j in (6, 7) else (50, 50, 0, 0)
+            if j == 8 and i == 1:
+                background = (48, 48, 2, 2)
             for k, count in enumerate(table if i == 0 else background):
                 seq = "AAAATAAAAA" if k >= 2 else "A" * 10
                 for _ in range(count):
@@ -548,17 +551,24 @@ def test_strand_limits(d):
         flags = [*args, "--sb-type", metric, "--sb-snv", threshold]
         rows = [r for r in records(run(*flags, "--all-snvs", *files)) if int(info(r)["AO"])]
         scored = [samples(r)[0] for r in rows]
-        bad, good = scored[-2:]
+        bad, good = scored[6:8]
         assert bad["SB"] == "20,0,40,40" and float(bad["QVAL_INV"]) > 50
         assert bad["FT"] == "StrandBias" and bad["GT"] == "./."
         assert good["SB"] == "45,45,1,0" and good["FT"] == "PASS" and good["GT"] == "0/0"
-        assert info(rows[-2])[metric] == bad[metric] == ("99" if metric == "SOR" else "1")
-        assert [info(rows[-2])[k] for k in ("SRF", "SRR", "SAF", "SAR")] == ["20", "0", "990", "990"]
+        assert info(rows[6])[metric] == bad[metric] == ("99" if metric == "SOR" else "1")
+        assert [info(rows[6])[k] for k in ("SRF", "SRR", "SAF", "SAR")] == ["20", "0", "990", "990"]
         if metric == "SOR":
             assert [s["FT"] for s in scored[:6]] == ["StrandBias"]*2 + ["PASS"]*2 + ["StrandBias"]*2
             assert [float(s["SOR"]) for s in scored[:4]] == [99, 99, -1, -1]
             assert scored[2]["GT"] == "1/1" and scored[0]["GT"] == "./."
-            assert [r[1] for r in records(run(*flags, *files))] == ["25", "35", "75"]
+            calls = records(run(*flags, *files))
+            assert [r[1] for r in calls] == ["25", "35", "75", "85"]
+            rejected, carrier = samples(calls[-1])[:2]
+            assert rejected["FT"] == "StrandBias" and rejected["QVAL"] == "1000"
+            assert carrier["FT"] == "PASS" and 50 <= float(carrier["QVAL"]) < 80
+            assert calls[-1][5:7] == [carrier["QVAL"], "PASS"]
+            assert float(info(calls[-1])["AF"]) == .05
+            assert float(info(rows[6])["AF"]) == 0 and float(info(rows[7])["AF"]) == .05
 
 
 def test_fit_states(d):
@@ -604,6 +614,7 @@ def test_fit_states(d):
     assert abs(float(normal["QVAL_LO"]) - 21.37677) < 0.0001
     assert abs(float(normal["QVAL_HI"]) - 71.669) < 0.001
     assert tumor["STATUS"] == "UNKNOWN" and tumor["FT"] == "PASS"
+    assert float(a[5]) == max(float(s["QVAL_LO"]) for s in samples(a) if s["FT"] == "PASS")
     assert samples(a)[-1]["FT"] == "NoDepth"
     assert b[6] == "ModelConflict" and samples(b)[0]["GT"] == "./."
     assert c[5:7] == [".", "NoFit"] and info(c)["FIT"] == "NO_BACKGROUND"

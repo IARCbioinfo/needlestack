@@ -380,7 +380,7 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     field(hdr, "INFO", "CONT", "1", "String", "Three flanking bases on each side of the event");
     field(hdr, "INFO", "NS", "1", "Integer", "Samples with usable bases");
     field(hdr, "INFO", "AF", "A", "Float",
-          "Fraction of covered samples reaching the QVAL threshold under all detected solutions");
+          "Fraction of covered samples called after all filters (tested ALT, or REF for INV_REF)");
     for (auto id : {"SRF", "SRR", "SAF", "SAR"})
         field(hdr, "INFO", id, "1", "Integer",
               string("Total ") + (id[1] == 'R' ? "reference" : "alternate") + " observations on the " +
@@ -538,7 +538,8 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     Strand ref, alt;
     vector<Sample> samples;
     samples.reserve(n);
-    int covered = 0, passing = 0, called = 0, conflicts = 0;
+    int covered = 0, called = 0, conflicts = 0;
+    double best_call = 0;
     for (size_t i = 0; i < n; ++i) {
         auto c = counts[i];
         ref.merge(c.ref);
@@ -561,8 +562,10 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
         }
         samples.push_back({bias, score, 0, ".", state});
         covered += c.depth > 0;
-        passing += pass;
-        called += call;
+        if (call) {
+            ++called;
+            best_call = std::max(best_call, lo);
+        }
     }
     if (!called && !all && !conflicts && !m.failed()) return empty;
     classify(o, pairs, m, counts, h, samples);
@@ -572,7 +575,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     r->rid = a.rid;
     r->pos = a.pos;
     if (m)
-        r->qual = best;
+        r->qual = called ? best_call : best;
     else
         bcf_float_set_missing(r->qual);
     const char* alleles[] = {a.ref.c_str(), a.alt.c_str()};
@@ -592,7 +595,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     };
     info("TYPE", a.snv() ? "snv" : (a.ref.size() > 1 ? "del" : "ins"));
     integer("NS", covered);
-    number("AF", covered && m ? float(passing) / covered : missing());
+    number("AF", covered && m ? float(called) / covered : missing());
     integer("DP", total);
     integer("RO", ref.total());
     integer("AO", alt.total());
