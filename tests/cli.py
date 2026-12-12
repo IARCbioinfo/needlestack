@@ -3,6 +3,7 @@
 import os
 import random
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -405,9 +406,6 @@ def test_call(d):
     null_link.symlink_to(os.devnull)
     run(*args, "-o", null_link, *files)
     assert null_link.is_symlink()
-    for stream_path in ("/dev/stdout", "/dev/fd/1"):
-        if os.path.exists(stream_path):
-            assert records(run(*args, "-o", stream_path, *files)) == full
     for mask, mode in ((0o022, 0o644), (0o002, 0o664), (0o077, 0o600)):
         output = d / f"mode-{mask}.vcf"
         subprocess.run([*args, "-o", output, *files], umask=mask, check=True, capture_output=True)
@@ -768,6 +766,49 @@ def test_split_depth():
     run(ns, "annotate", "-", stdin=data.replace(b"DP,Number=1,Type=Integer", b"DP,Number=1,Type=Float"), ok=False)
 
 
+def test_descriptors(d, target):
+    args = [ns, "annotate", target]
+    expected = run(*args)
+    sink = d / "redirected.vcf"
+    original = target.read_bytes()
+    for alias in ("-", "/dev/stdout", "/dev/fd/1", "/proc/self/fd/1"):
+        cmd = [ns, "annotate", "-o", alias, target]
+        assert run(*cmd) == expected  # pipe
+        with sink.open("wb") as stream:
+            subprocess.run(cmd, stdout=stream, stderr=subprocess.PIPE, check=True)
+        assert sink.read_bytes() == expected
+        with target.open("r+b") as stream:
+            r = subprocess.run(cmd, stdout=stream, stderr=subprocess.PIPE)
+            assert r.returncode and b"would replace input" in r.stderr
+    reader, writer = socket.socketpair()
+    with reader, writer:
+        subprocess.run([ns, "annotate", "-o", "/dev/stdout", target], stdout=writer,
+                       stderr=subprocess.PIPE, check=True)
+        writer.close()
+        assert reader.makefile("rb").read() == expected
+    for prefix in ("/dev/fd/", "/proc/self/fd/"):
+        def send(stream, *flags, ok=True):
+            fd = stream.fileno()
+            r = subprocess.run([ns, "annotate", *flags, "-o", prefix + str(fd), target],
+                               pass_fds=(fd,), capture_output=True)
+            assert (r.returncode == 0) == ok, r.stderr
+            return r.stderr
+
+        with sink.open("wb") as stream:
+            send(stream)
+        assert sink.read_bytes() == expected
+        with sink.open("r+b") as stream:
+            assert b"already exists" in send(stream, ok=False)
+        with target.open("r+b") as stream:
+            assert b"would replace input" in send(stream, "--force", ok=False)
+        reader, writer = socket.socketpair()
+        with reader, writer:
+            send(writer)
+            writer.close()
+            assert reader.makefile("rb").read() == expected
+    assert target.read_bytes() == original
+
+
 def test_annotation(d):
     header = (
         "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=90000>\n"
@@ -790,6 +831,7 @@ def test_annotation(d):
     run(*args, "-o", os.devnull, "-", stdin=data)
     target = d / "scored.vcf"
     target.write_bytes(data)
+    test_descriptors(d, target)
     run(*args, "--force", "-o", target, target, ok=False)
     broken = data.replace(b"100:80,20,0", b"100:80,-1,0")
     run(*args, "--force", "-o", target, "-", stdin=broken, ok=False)

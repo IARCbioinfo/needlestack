@@ -17,6 +17,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -164,12 +165,31 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
         if (!others.empty()) s[t].status = "POSSIBLE_CONTAMINATION_FROM" + others;
     }
 }
+// Descriptor paths denote inherited streams, independent of the filesystem's
+// representation of /dev/fd (and even when /proc is unavailable).
+int descriptor(const string& path) {
+    if (path == "/dev/stdout") return STDOUT_FILENO;
+    if (path == "/dev/stdin") return STDIN_FILENO;
+    for (std::string_view prefix : {"/dev/fd/", "/proc/self/fd/"}) {
+        if (path.compare(0, prefix.size(), prefix) != 0) continue;
+        int fd;
+        auto end = path.data() + path.size();
+        auto r = std::from_chars(path.data() + prefix.size(), end, fd);
+        if (r.ec != std::errc{} || r.ptr != end || fd < 0)
+            throw runtime_error("invalid file descriptor: " + path);
+        return fd;
+    }
+    return -1;
+}
+
 // Check aliases too, including a symlink used for the input.
 void protect_inputs(const Options& opt, const struct stat& output) {
     auto protect = [&](const string& name) {
+        if (name.empty()) return;
         struct stat input;
-        if (!name.empty() && name != "-" && stat(name.c_str(), &input) == 0 &&
-            output.st_dev == input.st_dev && output.st_ino == input.st_ino)
+        int fd = name == "-" ? STDIN_FILENO : descriptor(name);
+        int rc = fd >= 0 ? fstat(fd, &input) : stat(name.c_str(), &input);
+        if (!rc && output.st_dev == input.st_dev && output.st_ino == input.st_ino)
             throw runtime_error("output would replace input: " + name);
     };
     for (auto& f : opt.files) protect(f);
@@ -187,23 +207,7 @@ int open_output(const Options& opt, string& tmp) {
         if (symlink && stat(path.c_str(), &s) != 0)
             throw runtime_error("cannot resolve " + path + ": " + strerror(errno));
         if (S_ISCHR(s.st_mode) || S_ISFIFO(s.st_mode)) {
-            int fd;
-#ifdef __APPLE__
-            // Darwin's /dev/fd entries report synthetic inodes. Check the actual
-            // descriptor and duplicate it, including for shell process substitution.
-            if (path == "/dev/stdout" || path.compare(0, 8, "/dev/fd/") == 0) {
-                int source = STDOUT_FILENO;
-                if (path != "/dev/stdout") {
-                    const char* end = path.data() + path.size();
-                    auto r = std::from_chars(path.data() + 8, end, source);
-                    if (r.ec != std::errc{} || r.ptr != end)
-                        throw runtime_error("invalid output descriptor: " + path);
-                }
-                if (fstat(source, &s) != 0) throw runtime_error("cannot inspect descriptor: " + path);
-                fd = dup(source);
-            } else
-#endif
-                fd = open(path.c_str(), O_WRONLY | (symlink ? 0 : O_NOFOLLOW));
+            int fd = open(path.c_str(), O_WRONLY | (symlink ? 0 : O_NOFOLLOW));
             if (fd < 0) throw runtime_error("cannot open " + path + ": " + strerror(errno));
             struct stat actual;
             if (fstat(fd, &actual) != 0 || (!S_ISCHR(actual.st_mode) && !S_ISFIFO(actual.st_mode)) ||
@@ -274,10 +278,21 @@ int BgzfPool::attach_output(htsFile* output) const {
 Writer::Writer(const Options& opt, bcf_hdr_t* h, const BgzfPool& io)
     : path(opt.output), force(opt.force), header(h) {
     auto m = mode(opt);
-    if (path == "-")
+    int source = path == "-" ? STDOUT_FILENO : descriptor(path);
+    if (source >= 0) {
+        struct stat s;
+        if (fstat(source, &s) != 0) throw runtime_error("cannot inspect descriptor: " + path);
+        if (S_ISREG(s.st_mode)) {
+            protect_inputs(opt, s);
+            if (source != STDOUT_FILENO && s.st_size && !force)
+                throw runtime_error("output already exists: " + path);
+        }
+    }
+    if (source == STDOUT_FILENO)
         stream.reset(hts_open("-", m.c_str()));
     else {
-        int fd = open_output(opt, tmp);
+        int fd = source >= 0 ? dup(source) : open_output(opt, tmp);
+        if (fd < 0) throw runtime_error("cannot duplicate " + path + ": " + strerror(errno));
         hFILE* fp = hdopen(fd, "w");
         if (fp) stream.reset(hts_hopen(fp, path.c_str(), m.c_str()));
         if (!stream) {
