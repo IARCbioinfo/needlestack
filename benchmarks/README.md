@@ -2,7 +2,7 @@
 
 These tests compare the native **calling path** with the original samtools → mpileup2readcounts → R path. Both process the same alignment files in the same order with the same target coordinates. The baseline uses the original scripts from [8883a4a](https://github.com/IARCbioinfo/needlestack/tree/8883a4ad65bb231f96f3e6e26095ec1b48be0842), with plotting disabled. Both timings include process startup and writing plain VCF. They exclude input generation, indexing, preparing the legacy names file, Nextflow, containers and plot generation. The original Unix pipeline can use several cores concurrently.
 
-## Measured results
+## Baseline measurements at 8b11b8c
 
 Median elapsed seconds over five local runs per configuration on an Apple M5 with 24 GiB RAM, macOS arm64, Apple Clang 21 Release build, HTSlib and samtools 1.25, R 4.5.2. Inputs were local and repeatedly read, with no attempt to flush the filesystem cache.
 
@@ -21,6 +21,8 @@ In separate four-thread runs, macOS `/usr/bin/time -l` reported maximum resident
 **Agreement.** At QVAL 50 both paths called the same 11 TP53 alleles and three synthetic alleles. Across those calls, sample order, GT, DP, RO, AO, SB and STATUS agreed. The maximum absolute QVAL difference in the printed files was 0.0005 Phred. Setting the threshold to zero also matched all 66 TP53 candidates (65 SNVs and a deletion) and 450 synthetic candidates on the cached panel. The native one- and four-thread VCF files were byte identical. The target split into three Nextflow tasks and the synthetic reference split into four tasks produced the same records as the respective unsharded runs.
 
 **Numerical stress test.** The [R comparison](stress.R) generates 350 cohorts of 16 to 65 samples. It varies coverage, overdispersion, high-fraction outliers, zero depth and extra-robust mode. It calls the native annotation command and compares each sample with `glmrob.nb`. None of the 14,119 decisions at 50 Phred changed. For the 333 fits without an iteration warning, the largest printed QVAL difference was 0.0094 Phred. For the 17 flagged fits it was 0.9561 Phred (rounded up). On TP53, the flagged G>T at 17:7579259 scored 3.83 in both callers. Treat `ITER_LIMIT` and scores close to a decision threshold as review points. Sensitivity, specificity and clinical suitability require independent validation.
+
+**Indel check after the baseline.** The TP53 deletion at 17:7579643 has 4,012 usable anchor bases. The v1 INFO/DP was 5,167 after adding the 1,155 ALT reads a second time. Counting junctions excludes 71 reads ending at the anchor and six mismatches. The resulting DP is 3,935, with 1,006 forward and 1,774 reverse reference reads, and 299 forward and 856 reverse ALT reads. These counts can be checked directly in the mpileup bases column. The CLI test also covers competing events, reference skips, complex replacements, strand bias and an inverted insertion.
 
 ## Run locally
 

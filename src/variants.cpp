@@ -221,8 +221,8 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
               string("Total ") + (id[1] == 'R' ? "reference" : "alternate") + " observations on the " +
                   (id[2] == 'F' ? "forward" : "reverse") + " strand");
     for (auto key : {"INFO", "FORMAT"}) {
-        field(hdr, key, "DP", "1", "Integer", "Usable base depth at the anchor");
-        field(hdr, key, "RO", "1", "Integer", "Reference base count at the anchor");
+        field(hdr, key, "DP", "1", "Integer", "Usable base depth or informative indel junction depth");
+        field(hdr, key, "RO", "1", "Integer", "Reference bases or uninterrupted indel junctions");
         field(hdr, key, "AO", "A", "Integer", "Alternate observation count");
         field(hdr, key, "SOR", "1", "Float", "Symmetric odds ratio (-1 undefined, 99 infinite)");
         field(hdr, key, "RVSB", "1", "Float", "Relative variant strand bias (-1 undefined)");

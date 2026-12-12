@@ -82,10 +82,16 @@ The caller excludes unmapped, secondary, QC-failed and duplicate reads, and impr
 For each allele, the fitted mean is `ERR × DP` and variance is `mean + SIG × mean²`. A fit requires median depth at least 30, at least ten samples strictly above 30, and peak alternate count at least 3. Change these gates with `--min-dp`, `--min-ao` and `--min-af`. The gates apply to the cohort, so a lower-depth sample can still have a score.
 
 - `QVAL` is the Phred-scaled Benjamini–Hochberg correction of inclusive upper-tail probabilities **across samples for one allele**, capped at 1,000. QUAL is the largest sample score. A record normally requires a sample with QVAL at least 50 passing its strand filter. Choose SOR, RVSB or FS with `--sb-type` and set `--sb-snv` and `--sb-indel`. Default limits are permissive.
-- `FORMAT/AF` is AO/DP. `INFO/AF` follows Needlestack's convention of reporting the fraction of covered samples reaching the model threshold before strand filtering. `SB` lists forward and reverse reference and alternate counts. For indels, RO counts matching anchor bases, which can also carry the indel. Do not sum RO and AO to derive DP.
+- `FORMAT/AF` is AO/DP. `INFO/AF` follows Needlestack's convention of reporting the fraction of covered samples reaching the model threshold before strand filtering. `SB` lists forward and reverse reference and alternate counts.
 - When more than half the cohort has ALT fraction above 0.8, the model tests reference support and reports `QVAL_INV` and `WARN=INV_REF`. Annotation uses DP minus total alternate counts for this test. `--extra-robust` excludes samples above 0.2 AF when their fraction is strictly between 0.1 and 0.5 and more than ten samples remain. It then scores the full cohort.
 - `--all-snvs --min-ao 0 --min-dp 1` requests all three substitutions at each covered canonical base. `NO_FIT` indicates an ineligible model with missing scores. `ITER_LIMIT` marks a fit that reached an iteration limit. Treat scores from iteration-limited fits as provisional even when far from a threshold. They can depend on the iteration limit.
 - On emitted records `FORMAT/FT` is `PASS` for a positive call or an adequately powered negative. `StrandBias`, `LowPower`, `NoDepth` and `NoFit` give a missing genotype. A significant observation that fails the strand limit retains its score and counts. By default a record needs at least one passing call.
+
+### Indel evidence
+
+For an indel, DP counts informative junctions immediately after a usable, reference-matching anchor. RO counts reads continuing directly across that junction. AO counts a specific simple insertion or deletion followed by an aligned base. The strand tests use these disjoint observations. A different simple indel at the same anchor contributes to DP alone, so RO + AO may be smaller than DP. An inverted indel fit tests RO.
+
+Read ends at the anchor, reference skips, adjacent insertion/deletion replacements, mismatched anchors and ambiguous insertions give no evidence for a simple junction. Quality filtering uses the anchor base. A positive depth cap applies to the usable bases before this junction check. Only the anchor needs to lie inside the target. Counts describe the local CIGAR junction and do not require a read to cover an entire reference haplotype.
 
 ### Tumour and normal pairs
 

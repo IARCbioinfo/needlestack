@@ -151,7 +151,11 @@ def test_call(d):
     for r in rows[4:]:
         assert info(r)["DP"] == "2000"
     assert samples(rows[4])[0]["AO"] == "20" and samples(rows[5])[2]["AO"] == "18"
-    assert samples(rows[6])[0]["SB"] == "50,50,10,10"
+    assert samples(rows[6])[0]["SB"] == "40,40,10,10"
+    assert samples(rows[4])[0]["SB"] == "40,40,10,10"
+    assert samples(rows[4])[2]["SB"] == "41,41,0,0"
+    assert info(rows[4])["RO"] == info(rows[5])["RO"] == "1962"
+    assert info(rows[6])["RO"] == "1980"
     # The SNV threshold must not override the indel threshold during genotyping.
     indels = records(run(*args, "--sb-snv", "0.1", "--sb-indel", "1", *files))
     assert [(r[1], samples(r)[0]["GT"]) for r in indels if r[1] in ("50", "60")] == [
@@ -250,6 +254,68 @@ def test_call(d):
     assert not list(d.glob("bad.vcf*"))
 
 
+def test_junctions(d):
+    # A single targeted anchor. The right flank is outside the BED interval.
+    ref = d / "junction.fa"
+    ref.write_text(">j\n" + "A" * 100 + "\n")
+    run(sam, "faidx", ref)
+    bed = d / "one.bed"
+    bed.write_text("j\t9\t10\n")
+    files = []
+    for i in range(20):
+        bam = d / f"J{i}.bam"
+        header = f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:j\tLN:100\n@RG\tID:r\tSM:J{i}\n"
+        reads = []
+
+        def add(cigar, seq, number=1, flag=0, pos=1):
+            for _ in range(number):
+                reads.append(
+                    f"r{len(reads)}\t{flag}\tj\t{pos}\t60\t{cigar}\t*\t0\t0\t{seq}\t{'I' * len(seq)}\tRG:Z:r\n"
+                )
+
+        if i == 0:
+            add("20M", "A" * 20, 42)
+            add("10=10M", "A" * 20, 28, 16)
+            add("10M1I10M", "A" * 10 + "C" + "A" * 10, 4)
+            add("10M1I10M", "A" * 10 + "C" + "A" * 10, 16, 16)
+            add("10M1D10M", "A" * 20, 10)
+            # None of these is informative for the simple event at j:10.
+            add("10M", "A" * 10)
+            add("10M5S", "A" * 15)
+            add("10M2N10M", "A" * 20)
+            add("10M1I", "A" * 10 + "C")
+            add("10M1D", "A" * 10)
+            add("10M1I1D10M", "A" * 10 + "C" + "A" * 10)
+            add("10M1D1I10M", "A" * 10 + "C" + "A" * 10)
+            add("10M1I10M", "A" * 10 + "N" + "A" * 10)
+            add("10M1I10M", "A" * 9 + "TC" + "A" * 10)
+        else:
+            add("20M", "A" * 20, 100)
+        # A separate insertion with a majority of ALT samples exercises inversion.
+        n = 20 if i == 0 else 0
+        add("10M1I10M", "A" * 10 + "T" + "A" * 10, 100 - n, pos=31)
+        add("20M", "A" * 20, n, pos=31)
+        run(sam, "view", "-b", "-o", bam, "-", stdin=(header + "".join(reads)).encode())
+        run(sam, "index", bam)
+        files.append(bam)
+    args = [ns, "call", "-f", ref, "-B"]
+    rows = records(run(*args, "-L", bed, *files))
+    assert len(rows) == 2
+    by_alt = {r[4]: samples(r)[0] for r in rows}
+    assert by_alt["AC"]["SB"] == "42,28,4,16"
+    # Independent R fisher.test on the table above, Phred transformed.
+    assert abs(float(by_alt["AC"]["FS"]) - 26.83822) < 0.0001
+    assert by_alt["A"]["SB"] == "42,28,10,0"
+    assert all(r["DP"] == "100" and r["RO"] == "70" for r in by_alt.values())
+    assert all(info(r)["DP"] == "2000" and info(r)["RO"] == "1970" for r in rows)
+    snv = records(run(*args, "-L", bed, "--all-snvs", "--no-indels", *files))[0]
+    assert samples(snv)[0]["DP"] == "109" and samples(snv)[0]["RO"] == "108"
+    inv = records(run(*args, "-r", "j:40-40", *files))[0]
+    assert info(inv)["WARN"] == "INV_REF" and info(inv)["RO"] == "20"
+    assert float(samples(inv)[0]["QVAL_INV"]) > 50
+    assert samples(inv)[1]["RO"] == "0"
+
+
 def test_annotation(d):
     header = (
         "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=90000>\n"
@@ -303,4 +369,5 @@ def test_annotation(d):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="needle test ") as folder:
         test_call(Path(folder))
+        test_junctions(Path(folder))
         test_annotation(Path(folder))

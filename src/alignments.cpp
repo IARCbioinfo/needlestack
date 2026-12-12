@@ -174,6 +174,11 @@ struct Tile {
 struct Row {
     Strand bases[4];
     int depth = 0;
+    // At a junction, a read supports either uninterrupted alignment or one
+    // simple event. Other events contribute to depth but never to RO.
+    Strand uninterrupted;
+    int events = 0;
+    int junction_depth() const { return uninterrupted.total() + events; }
 };
 struct Indel {
     Pos pos;
@@ -312,6 +317,8 @@ struct Reader {
             }
             ++row.depth;
             row.bases[k].add(reverse);
+            if (opt.indels && k == tile.bases[j] && j + 1 < origin + len)
+                row.uninterrupted.add(reverse);
         }
         return true;
     }
@@ -342,21 +349,47 @@ struct Reader {
             return -2;
         }
     }
-    void indel(const bam_pileup1_t& p, Pos pos, bool reverse) {
+    void junction(const bam_pileup1_t& p, Pos pos, bool reverse, Row& row) {
+        if (p.is_tail) return;
+        auto* cigar = bam_get_cigar(p.b);
+        unsigned next = p.cigar_ind + 1, n = p.b->core.n_cigar;
+        if (!p.indel) {
+            // A reference skip is not support for a continuous junction.
+            // Check the query boundary only on blocks followed by a skip or pad.
+            if (next < n &&
+                (bam_cigar_op(cigar[next]) == BAM_CREF_SKIP || bam_cigar_op(cigar[next]) == BAM_CPAD)) {
+                int64_t end = 0;
+                for (unsigned i = 0; i < next; ++i)
+                    if (bam_cigar_type(bam_cigar_op(cigar[i])) & 1) end += bam_cigar_oplen(cigar[i]);
+                if (p.qpos + 1 == end) return;
+            }
+            row.uninterrupted.add(reverse);
+            return;
+        }
+        // Require an aligned base after the event. In particular neither I+D
+        // nor D+I is evidence for a simple insertion or deletion.
+        const unsigned op = p.indel < 0 ? BAM_CDEL : BAM_CINS;
+        if (next >= n || bam_cigar_op(cigar[next]) != op) return;
+        int64_t length = 0;
+        while (next < n && bam_cigar_op(cigar[next]) == op) length += bam_cigar_oplen(cigar[next++]);
+        if (next == n || bam_cigar_type(bam_cigar_op(cigar[next])) != 3) return;
+        if (!length || length > INT_MAX) throw runtime_error("invalid indel length in " + sample.path);
         Indel key{pos, 0, {}};
         if (p.indel < 0)
-            key.deletion = -p.indel;
+            key.deletion = int(length);
         else {
-            kstring_t ins = KS_INITIALIZE;
-            int del = 0;
-            int n = bam_plp_insertion(&p, &ins, &del);
-            std::unique_ptr<char, decltype(&std::free)> mem(ins.s, std::free);
-            if (n < 0) throw runtime_error("malformed insertion in " + sample.path);
-            if (del || !n) return; // complex replacements are not simple indels
-            key.insertion.assign(ins.s, ins.l);
-            if (key.insertion.find_first_not_of("ACGTN") != string::npos) return;
+            if (p.qpos + length + 1 >= p.b->core.l_qseq)
+                throw runtime_error("malformed insertion in " + sample.path);
+            auto* seq = bam_get_seq(p.b);
+            key.insertion.reserve(length);
+            for (int q = p.qpos + 1; q <= p.qpos + length; ++q) {
+                int base = seq_nt16_int[bam_seqi(seq, q)];
+                if (base >= 4) return;
+                key.insertion += "ACGT"[base];
+            }
         }
         sample.indels[std::move(key)].add(reverse);
+        ++row.events;
     }
     void count() {
         size_t len = tile.bases.size();
@@ -396,7 +429,7 @@ struct Reader {
                 ++row.depth;
                 bool reverse = bam_is_rev(p.b);
                 row.bases[base].add(reverse);
-                if (p.indel && opt.indels) indel(p, pos, reverse);
+                if (opt.indels && base == ref) junction(p, pos, reverse, row);
             }
         }
         if (error) std::rethrow_exception(error);
@@ -435,7 +468,7 @@ void process(const Tile& t, const Options& opt, vector<Sample>& samples, const P
         for (size_t j = 0; j < masks.size(); ++j) masks[j] |= s.masks[j];
         for (const auto& [key, v] : s.indels) {
             auto j = key.pos - t.begin;
-            if (candidate(v.total(), s.rows[j].depth, opt)) {
+            if (candidate(v.total(), s.rows[j].junction_depth(), opt)) {
                 events.insert(key);
                 masks[j] |= INDEL;
             }
@@ -484,7 +517,9 @@ void process(const Tile& t, const Options& opt, vector<Sample>& samples, const P
                     for (size_t i = 0; i < samples.size(); ++i) {
                         const auto& indels = samples[i].indels;
                         auto hit = indels.find(*it);
-                        counts[i].alt = hit == indels.end() ? Strand{} : hit->second;
+                        const auto& row = samples[i].rows[j];
+                        counts[i] = {row.junction_depth(), row.uninterrupted,
+                                     hit == indels.end() ? Strand{} : hit->second};
                     }
                     emit(t.allele(pos, it->deletion, it->insertion));
                 }

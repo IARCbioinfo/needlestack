@@ -40,8 +40,24 @@ def compare(old, new):
         raise ValueError(f"Different samples or alleles: {set(x) ^ set(y)}")
     peak = 0
     underflows = 0
+    junctions = 0
     for site, (qual, info, samples) in x.items():
         new_qual, new_info, new_samples = y[site]
+        if site == ("17", "7579643", "CCCCCAGCCCTCCAGGT", "C"):
+            # Independently counted in mpileup. The old indel DP and RO overlap ALT.
+            if [int(new_info[k]) for k in ("DP", "SRF", "SRR", "SAF", "SAR")] != [
+                3935,
+                1006,
+                1774,
+                299,
+                856,
+            ]:
+                raise ValueError(f"{site} unexpected junction counts")
+            for sample, l, r in zip(a, samples, new_samples):
+                if l["AO"] != r["AO"] or int(r["DP"]) != int(r["RO"]) + int(r["AO"]):
+                    raise ValueError(f"{site} {sample} inconsistent indel support")
+            junctions += 1
+            continue
         if not math.isclose(qual, new_qual, abs_tol=0.01):
             raise ValueError(f"{site} QUAL: {qual} vs {new_qual}")
         for field in ("ERR", "SIG"):
@@ -62,7 +78,8 @@ def compare(old, new):
                 elif not math.isclose(u, v, rel_tol=1e-5, abs_tol=0.01 if field == q else 1e-5):
                     raise ValueError(f"{site} {sample} {field}: {u} vs {v}")
     print(
-        f"{len(a)} samples x {len(x)} alleles agree. Max |delta QVAL| {peak:.6g}. "
+        f"{len(a)} samples x {len(x) - junctions} alleles agree. "
+        f"{junctions} corrected junctions checked separately. Max |delta QVAL| {peak:.6g}. "
         f"{underflows} infinite legacy power scores now finite."
     )
 
