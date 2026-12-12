@@ -29,7 +29,8 @@ struct Model {
 enum class FitStatus { Skipped, Interior, Lower, Upper, NoBackground, Unresolved, Compat, Legacy };
 
 struct Fit : Model {
-    bool inverted = false, extra = false, limited = false, single_support = false, flat = false;
+    bool inverted = false, extra = false, limited = false;
+    bool zero_background = false, single_support = false, flat = false;
     double slope_residual = 0, dispersion_residual = 0;
     static constexpr double tolerance = 1e-6;
     bool slope_warning() const { return std::abs(slope_residual) > tolerance; }

@@ -380,8 +380,15 @@ def test_fit_states(d):
     assert current[5:7] == old[5:7]
     assert "ITER_LIMIT" in info(current)["WARN"] and "RESIDUAL" in info(current)["WARN"]
     assert "OTHER_FITS" not in info(current)
-    guard = records(run(*args, "--extra-robust", "-r", "m:45-45", *paths))[0]
-    assert guard[5:7] == [".", "NoFit"] and info(guard)["FIT"] == "NO_BACKGROUND"
+    clean = [*args, "--extra-robust", "-r", "m:45-45"]
+    guard = records(run(*clean, *paths))[0]
+    historic = records(run(*clean, "--solver", "legacy", *paths))[0]
+    assert guard[5:7] == ["1000", "PASS"] and guard[8:] == historic[8:]
+    assert "ZERO_BACKGROUND" in info(guard)["WARN"] and "ZERO_BACKGROUND" not in info(historic)["WARN"]
+    for flag, limit in [("--min-ao", "51"), ("--min-af", ".51")]:
+        assert not records(run(*clean, flag, limit, *paths))
+        all_sites = records(run(*clean, flag, limit, "--all-snvs", *paths))
+        assert len(all_sites) == 3 and all(info(x)["FIT"] == "SKIPPED" for x in all_sites)
 
     # Annotation is per ALT. Preserve input genotypes and filters, even when
     # one ALT has conflicting fits and the other has no remaining background.
@@ -407,14 +414,14 @@ def test_fit_states(d):
         assert samples(row)[0][key] == samples(b)[0][key] + ",."
     raw = run(*ann, "-", stdin=(header + line).encode())
     row = records(run(bcf, "view", "-H", "-", stdin=raw))[0]
-    assert info(row)["FIT"] == "COMPAT,NO_BACKGROUND"
+    assert info(row)["FIT"] == "COMPAT,COMPAT"
     # This v1 fit stops early even though neither equation is satisfied.
     for key in ["SLOPE_RES", "DISP_RES"]:
-        value, absent = info(row)[key].split(",")
-        assert float(value) < -1e-6 and absent == "."
-    assert info(row)["WARN"] == (
-        "SLOPE_RESIDUAL/DISPERSION_RESIDUAL/SINGLE_SUPPORT/FLAT_PROFILE,EXTRA_ROBUST_GL/NO_FIT"
-    )
+        value, clean_value = info(row)[key].split(",")
+        assert float(value) < -1e-6 and clean_value != "."
+    first, second = info(row)["WARN"].split(",")
+    assert first == "SLOPE_RESIDUAL/DISPERSION_RESIDUAL/SINGLE_SUPPORT/FLAT_PROFILE"
+    assert {"ZERO_BACKGROUND", "EXTRA_ROBUST_GL"} <= set(second.split("/"))
 
 
 def test_sparse():
@@ -480,6 +487,23 @@ def test_annotation(d):
     assert "SINGLE_SUPPORT" in other_flags and "INV_REF" not in other_flags
     assert samples(out[1])[0]["QVAL"].startswith(".,")
     assert samples(out[1])[0]["QVAL_INV"].endswith(",.")
+    # Forty samples with and without a single background error, in both orientations.
+    wide = header.rstrip() + "\t" + "\t".join(f"S{i}" for i in range(20, 40)) + "\n"
+    for inverted in (False, True):
+        for noise in (0, 1):
+            counts = [50] * 8 + [noise] + [0] * 31
+            if inverted:
+                counts = [100 - k for k in counts]
+            cells = "\t".join(f"100:{100-k},{k}" for k in counts)
+            site = f"chr1\t2\t.\tT\tC\t.\tPASS\t.\tDP:AD\t{cells}\n"
+            opts = [*args, "--extra-robust"]
+            scored = records(run(*opts, "-", stdin=(wide + site).encode()))[0]
+            key = "QVAL_INV" if inverted else "QVAL"
+            assert all(float(s[key]) >= 50 for s in samples(scored)[:8])
+            assert ("ZERO_BACKGROUND" in info(scored)["WARN"]) == (noise == 0)
+            if not noise:
+                failed = records(run(*opts, "--solver", "profile", "-", stdin=(wide + site).encode()))[0]
+                assert info(failed)["FIT"] == "NO_BACKGROUND"
     # Missing AD in every sample is stored as Number=1, including in BCF.
     empty = "chr1\t3\t.\tA\tG,T\t.\tPASS\t.\tDP:AD\t" + "\t".join([".:.", "0:."] * 10) + "\n"
     no_dp = (header + empty).encode()

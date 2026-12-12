@@ -201,7 +201,9 @@ void model_header(bcf_hdr_t* h, const Options& opt) {
     line(h, args.str());
     field(h, "INFO", "ERR", "A", "Float", "Fitted sequencing error rate");
     field(h, "INFO", "SIG", "A", "Float", "Fitted negative binomial overdispersion");
-    field(h, "INFO", "WARN", "A", "String", "Model flags per allele separated by / (advisory)");
+    field(h, "INFO", "WARN", "A", "String",
+          "Advisory flags per allele separated by / (ZERO_BACKGROUND: all tested counts zero after "
+          "exclusion)");
     if (opt.solver == Solver::Compat) {
         field(h, "INFO", "SLOPE_RES", "A", "Float",
               "Discrete log-error update at reported fit (warn if absolute value exceeds 1e-6)");
@@ -359,6 +361,7 @@ string warning(const Fit& fit) {
     if (fit.limited) add("ITER_LIMIT");
     if (fit.slope_warning()) add("SLOPE_RESIDUAL");
     if (fit.dispersion_warning()) add("DISPERSION_RESIDUAL");
+    if (fit.zero_background) add("ZERO_BACKGROUND");
     if (fit.single_support) add("SINGLE_SUPPORT");
     if (fit.flat) add("FLAT_PROFILE");
     if (!fit.alternatives.empty()) add("MULTIPLE_FITS");

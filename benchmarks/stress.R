@@ -62,29 +62,23 @@ for (group in groups) {
                   info(old[[j]], "FIT") == "LEGACY", all((q >= 50) == (legacy$GQ >= 50)))
         checked <- check_fit(new[[j]], x$dp, y, key, legacy)
         if (i == 68) stopifnot(checked["conflicts"] == 1, checked["solutions"] == 2)
-        # Audit the default independently, including signed residuals and
-        # zero-information fits where copying v1's score would be unsafe.
+        # Verify the advisory flag independently of compatibility scores.
         rec <- current[[j]]
         keep <- x$dp > 0
         if (isTRUE(legacy$extra_rob)) keep <- keep & y <= .2 * x$dp
         empty <- all(y[keep] == 0)
-        diff <- c(0, 0)
-        if (empty) {
-            stopifnot(info(rec, "FIT") == "NO_BACKGROUND", all(is.na(values(rec, key))),
-                      info(rec, "SLOPE_RES") == ".", info(rec, "DISP_RES") == ".")
-        } else {
-            stopifnot(info(rec, "FIT") == "COMPAT", identical(q, values(rec, key)),
-                      identical(info(rec, "ERR"), info(old[[j]], "ERR")),
-                      identical(info(rec, "SIG"), info(old[[j]], "SIG")),
-                      grepl("SINGLE_SUPPORT", rec[8]) == (sum(y[keep] > 0) == 1))
-            actual <- as.numeric(c(info(rec, "SLOPE_RES"), info(rec, "DISP_RES")))
-            expected <- residuals_nb(x$dp[keep], y[keep], as.numeric(info(rec, "ERR")),
-                                     as.numeric(info(rec, "SIG")), profile = FALSE)
-            stopifnot(all(is.finite(actual)),
-                      grepl("SLOPE_RESIDUAL", rec[8]) == (abs(actual[1]) > 1e-6),
-                      grepl("DISPERSION_RESIDUAL", rec[8]) == (abs(actual[2]) > 1e-6))
-            diff <- abs(actual - expected)
-        }
+        stopifnot(grepl("ZERO_BACKGROUND", rec[8]) == empty)
+        stopifnot(info(rec, "FIT") == "COMPAT", identical(q, values(rec, key)),
+                  identical(info(rec, "ERR"), info(old[[j]], "ERR")),
+                  identical(info(rec, "SIG"), info(old[[j]], "SIG")),
+                  grepl("SINGLE_SUPPORT", rec[8]) == (sum(y[keep] > 0) == 1))
+        actual <- as.numeric(c(info(rec, "SLOPE_RES"), info(rec, "DISP_RES")))
+        expected <- residuals_nb(x$dp[keep], y[keep], as.numeric(info(rec, "ERR")),
+                                 as.numeric(info(rec, "SIG")), profile = FALSE)
+        stopifnot(all(is.finite(actual)),
+                  grepl("SLOPE_RESIDUAL", rec[8]) == (abs(actual[1]) > 1e-6),
+                  grepl("DISPERSION_RESIDUAL", rec[8]) == (abs(actual[2]) > 1e-6))
+        diff <- abs(actual - expected)
         results[[i]] <- c(samples = n, positive = sum(legacy$GQ >= 50),
                           limited = grepl("ITER_LIMIT", old[[j]][8]),
                           empty = empty, compat_positive = sum(values(rec, key) >= 50, na.rm = TRUE),

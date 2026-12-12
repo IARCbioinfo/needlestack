@@ -98,6 +98,20 @@ int main() {
     opt.extra_min = .2;
     expect(!fit(data, opt).extra, "exclusive extra cutoff");
 
+    // The full cohort must qualify before high-AF samples can be excluded.
+    ModelOptions gates;
+    gates.extra = true;
+    std::vector<Observation> below(20, {40, 0, 40});
+    for (int i = 0; i < 3; ++i) below[i] = {4, 1, 3};
+    expect(fit(below, gates).status == FitStatus::Skipped, "peak ALT count");
+    gates.min_ao = 1;
+    gates.min_af = .3;
+    expect(fit(below, gates).status == FitStatus::Skipped, "peak ALT fraction");
+    gates.min_ao = 3;
+    gates.min_af = .25;
+    below.back() = {40, 3, 37};
+    expect(bool(fit(below, gates)), "different samples can meet peak thresholds");
+
     // Wide support invokes the 100-point natural spline path.
     int counts[] = {350, 400, 582, 370, 541, 590, 593, 656, 810, 620,
                     730, 700, 795, 762, 878, 900, 930, 855, 862, 1700};

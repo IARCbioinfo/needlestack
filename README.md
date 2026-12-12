@@ -99,7 +99,7 @@ For each allele, the fitted mean is `ERR × DP` and variance is `mean + SIG × m
 | `--solver profile` (experimental) | Search for alternative solutions. Require agreement across the solutions found. This can change which records and genotypes appear. |
 | `--solver legacy` (alias `--legacy-model`) | Reproduce v1 fitting for comparison, including the estimate when exclusion leaves only zeros. The native counting, interval, strand and pairing rules still apply. |
 
-In `compat` and `profile`, `FIT=NO_BACKGROUND` means only zero tested counts remained after extra-robust exclusion. `FIT=UNRESOLVED` means the fitting procedure could not return a usable estimate. The caller retains counts in a `FILTER=NoFit` record with missing scores and genotypes. Annotation always preserves the input GT, QUAL and FILTER.
+Full-cohort ALT count and frequency thresholds apply before inversion or extra-robust exclusion. Different samples can satisfy them. When exclusion leaves only zero tested counts, `compat` uses the historical estimate and flags `ZERO_BACKGROUND`. The experimental `profile` solver reports `FIT=NO_BACKGROUND`. `FIT=UNRESOLVED` means the fitting procedure could not return a usable estimate. The caller retains counts in a `FILTER=NoFit` record with missing scores and genotypes. Annotation always preserves the input GT, QUAL and FILTER.
 
 **Reading the default output.** A scored allele has `FIT=COMPAT`. Flags in `WARN` are separated by `/` within each allele and by commas between ALTs. The run summary counts all candidate fits, including those omitted from the VCF. Warning categories can overlap.
 
@@ -108,6 +108,7 @@ In `compat` and `profile`, `FIT=NO_BACKGROUND` means only zero tested counts rem
 | `ITER_LIMIT` | A v1 iteration loop reached its cap. The estimate is provisional. |
 | `SLOPE_RESIDUAL` | The absolute log-rate update (`SLOPE_RES`) exceeds 10⁻⁶. |
 | `DISPERSION_RESIDUAL` | The absolute normalized inverse-dispersion score (`DISP_RES`) exceeds 10⁻⁶ after accounting for the bounds. |
+| `ZERO_BACKGROUND` | After high-AF exclusion the remaining counts are all zero. The historical fit starts at 0.1 divided by mean depth. Its score can be extreme and the data cannot identify dispersion. |
 | `SINGLE_SUPPORT` | Exactly one sample retained for fitting has nonzero support for the tested allele, REF for an inverted fit. |
 | `FLAT_PROFILE` | With equal positive depths the two equations admit an interval of dispersions. Even tiny residuals can occur throughout that interval. |
 

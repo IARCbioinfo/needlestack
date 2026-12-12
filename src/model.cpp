@@ -320,13 +320,18 @@ void estimate(const std::vector<Observation>& data, int max_dp, Fit& result, Sol
 Fit fit(const std::vector<Observation>& obs, const ModelOptions& opt) {
     Fit result;
     size_t n = obs.size(), high = 0;
-    int max_dp = 0;
+    int max_dp = 0, peak_ao = 0;
+    double peak_af = 0;
     for (auto o : obs) {
         if (o.dp < 0 || o.ao < 0 || o.ro < 0 || o.ao > o.dp || o.ro > o.dp)
             throw std::runtime_error("invalid depth or allele count");
+        peak_ao = std::max(peak_ao, o.ao);
+        if (o.dp) peak_af = std::max(peak_af, double(o.ao) / o.dp);
         high += o.ao > .8 * o.dp;
         max_dp = std::max(max_dp, o.dp);
     }
+    // Gate on the original ALT before inversion or excluding high-AF carriers.
+    if (peak_ao < opt.min_ao || peak_af < opt.min_af) return result;
     result.inverted = high > n / 2;
     auto count = [&](Observation o) { return result.inverted ? o.ro : o.ao; };
     if (opt.extra) {
@@ -357,10 +362,11 @@ Fit fit(const std::vector<Observation>& obs, const ModelOptions& opt) {
     size_t k = data.size();
     if (0.5 * (double(data[(k - 1) / 2].dp) + data[k / 2].dp) < opt.min_dp) return result;
     data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](auto o) { return o.dp > 0; }));
-    if (opt.solver != Solver::Legacy && !max_ao) {
+    if (opt.solver == Solver::Profile && !max_ao) {
         result.status = FitStatus::NoBackground;
         return result;
     }
+    result.zero_background = !max_ao && opt.solver == Solver::Compat;
     result.single_support = support == 1 && opt.solver != Solver::Legacy;
     try {
         estimate(data, max_dp, result, opt.solver);

@@ -23,11 +23,6 @@ using Pos = hts_pos_t;
 // Bits 0-3 mark A,C,G,T candidates. CAP is used only while counting.
 constexpr uint8_t SNVS = 0x0f, COVERED = 0x10, INDEL = 0x20, CAP = 0x80;
 
-bool candidate(int ao, int dp, const Options& opt) {
-    // Peak AO need not be reached by the same sample as peak AF. High AF
-    // can trigger reference inversion or a fit with selected samples removed.
-    return ao && (ao >= opt.min_ao || ao > .8 * dp || (opt.extra && double(ao) / dp > opt.extra_af));
-}
 struct Interval {
     int rid;
     Pos begin, end;
@@ -450,7 +445,7 @@ struct Reader {
             uint8_t mask = COVERED;
             for (int k = 0; k < 4; ++k) {
                 int ao = row.bases[k].total();
-                if (k != tile.bases[off] && (opt.all || candidate(ao, row.depth, opt))) mask |= 1 << k;
+                if (k != tile.bases[off] && (opt.all || (ao && ao >= opt.min_ao))) mask |= 1 << k;
             }
             sample.masks[off] = mask;
         }
@@ -468,7 +463,7 @@ void process(const Tile& t, const Options& opt, vector<Sample>& samples, const P
         for (size_t j = 0; j < masks.size(); ++j) masks[j] |= s.masks[j];
         for (const auto& [key, v] : s.indels) {
             auto j = key.pos - t.begin;
-            if (candidate(v.total(), s.rows[j].junction_depth(), opt)) {
+            if (v.total() >= opt.min_ao) {
                 events.insert(key);
                 masks[j] |= INDEL;
             }

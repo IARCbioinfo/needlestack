@@ -351,7 +351,8 @@ int main(int argc, char** argv) {
             else
                 std::cerr << ", " << s.limited << " at iteration limit";
             if (opt.solver == Solver::Compat)
-                std::cerr << ", " << s.residual << " above residual tolerance";
+                std::cerr << ", " << s.residual << " above residual tolerance, " << s.zero_background
+                          << " with zero background";
             if (opt.solver != Solver::Legacy)
                 std::cerr << ", " << s.single << " with single-sample support, " << s.flat
                           << " with flat dispersion profiles";

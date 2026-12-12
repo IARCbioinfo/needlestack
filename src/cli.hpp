@@ -19,13 +19,14 @@ struct Options : ModelOptions {
 };
 struct Stats {
     uint64_t positions = 0, fitted = 0, limited = 0, capped = 0, written = 0;
-    uint64_t multiple = 0, failed = 0, residual = 0, single = 0, flat = 0;
+    uint64_t zero_background = 0, multiple = 0, failed = 0, residual = 0, single = 0, flat = 0;
     void observe(const Fit& m) {
         fitted += bool(m);
         limited += m.limited;
         failed += m.failed();
         multiple += !m.alternatives.empty();
         residual += m.slope_warning() || m.dispersion_warning();
+        zero_background += m.zero_background;
         single += m.single_support;
         flat += m.flat;
     }
@@ -36,6 +37,7 @@ struct Stats {
         failed += s.failed;
         multiple += s.multiple;
         residual += s.residual;
+        zero_background += s.zero_background;
         single += s.single;
         flat += s.flat;
         capped += s.capped;
