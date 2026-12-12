@@ -14,10 +14,10 @@ The experimental `--solver profile` keeps the negative binomial mean, the Tukey 
 
 For each trial dispersion, solve for the log error rate in the direction of the slope score. The slope score divided by the weighted second moment is the regression step. Search for changes from negative to positive in the dispersion score after fitting that conditional slope. The score differentiates with respect to the inverse dispersion, so a positive value at the lower limit or a negative one at the upper limit supports a constrained solution. Both can occur at one site.
 
-- The scan uses 25 logarithmically spaced dispersions and refines brackets with TOMS 748. An interior rate requires an absolute slope step below 10⁻⁷. At rate 1 the solver also accepts a positive step pointing outside the feasible interval. An interior dispersion requires a normalized residual below 10⁻⁷. The latter divides the score by the sum of absolute contributions from observations and expected values. The slope window must include more than half the observations used for fitting. When the initial search fails, retry from the median allele fraction with the same starting floor of 0.1 expected counts at mean depth.
-- At equal depth with only zero inside the slope window, both equations reduce to matching the observed fraction of zeros. The solver checks both ends of this interval and starts the next bracket at its upper edge. More generally, a finite scan can miss narrow crossings and different conditional slope roots. The score range describes the solutions found. It is not a confidence interval.
+- The scan uses 25 logarithmically spaced dispersions and refines brackets with TOMS 748. An interior rate requires an absolute slope step below 10⁻⁷. At rate 1 the solver also accepts a positive step pointing outside the feasible interval. An interior dispersion requires a normalized residual below 10⁻⁷. The latter divides the score by the sum of absolute contributions from observations and expected values. The slope window must include more than half the observations used for fitting. Search from both the filtered mean and the median allele fraction when they differ, with the same starting floor of 0.1 expected counts at mean depth. If the second search brackets the first conditional root, it reuses that grid point. A pair of fits is considered identical only if both rate and dispersion agree to 10⁻⁷ relative tolerance.
+- At equal depth with only zero inside the slope window, both equations reduce to matching the observed fraction of zeros. The solver checks both ends of this interval and starts the next bracket at its upper edge. For unequal depths, the solver retains both limits when only zero lies inside every slope window and the absolute normalized dispersion score is at most 10⁻⁶ at all 25 grid points. This numerical criterion uses the existing residual tolerance. A finite scan can still miss narrow crossings and other slope roots. The score range describes the fits found and has no confidence level.
 - Short supports use probability and digamma recurrences. Above 512 counts of support the slope calculation uses truncated moments through order six, derived from the negative binomial mass recurrence. Above 1,024 counts of support the dispersion calculation sums the low counts directly, then uses Gauss–Legendre quadrature and Gregory endpoint corrections for the rest. The [model tests](../tests/model.cpp) include independent R sums for means up to 150,000.
-- The lowest-dispersion solution supplies the primary parameters and scores. For each additional solution, the caller recomputes all sample probabilities, BH scores and hypothetical Holm power scores. A positive call or a powered negative requires agreement across solutions. Read `FORMAT/FT` before using a sample's genotype. `annotate` leaves input genotypes intact.
+- The lowest-dispersion solution supplies the primary parameters and sample scores, with ties broken by lower error rate. PASS quality is the largest lower score among positive calls. For each additional solution, the caller recomputes all sample probabilities, BH scores and hypothetical Holm power scores. A positive call or a powered negative requires agreement across solutions. Read `FORMAT/FT` before using a sample's genotype. `annotate` leaves input genotypes intact.
 
 ### Regression against R
 
@@ -25,9 +25,9 @@ For each trial dispersion, solve for the log error rate in the direction of the 
 
 - **Historical comparison.** `--solver legacy` reproduced every R threshold decision. The maximum absolute QVAL difference was 0.0094 Phred in 333 fits below the iteration limit and 0.9561 in the 17 that reached it.
 - **Default.** All 14,119 printed scores matched `legacy`, including 1,942 positives. In three cohorts (92 samples, 18 historical positives) exclusion left only zeros. These carry `ZERO_BACKGROUND` and residual warnings. Overall, 125 of 350 fits exceeded the residual tolerance, including all 17 that reached the iteration cap and 108 that stopped earlier. Recomputing residuals from six-significant-digit VCF parameters gave maximum absolute differences of 0.000013 for slope and 0.000021 for dispersion. Use the flags computed before rounding when judging the 10⁻⁶ cutoff.
-- **Profile.** The search found 319 single solutions and 28 pairs. Across all 375 solutions the largest absolute slope step was 0.000012 and the largest normalized dispersion residual was 0.000021 when recomputed from rounded VCF parameters. The maximum absolute QVAL difference from those parameters was 0.0049 Phred.
+- **Profile.** The search found 318 single solutions and 29 pairs. Across all 376 solutions the largest absolute slope step was 0.000012 and the largest normalized dispersion residual was 0.000021 when recomputed from rounded VCF parameters. The maximum absolute QVAL difference from those parameters was 0.0049 Phred.
 
-Of 1,942 positives in the R calculation, 20 fell below 50 under all detected profile solutions, 55 straddled 50 and 18 had no remaining background. The profile rule gained eight positive samples and reported 1,857 positives overall. In total 88 sample decisions were ambiguous, including 33 that R placed below threshold. In case 68, 4 ALT reads at 47× scored 21.38 and 71.67 at the two dispersion limits. With 30, 60, 100 and 200 iterations, R gave 21.49, 69.85, 21.88 and 21.61. The default retains the 30-iteration result with warnings. Profile mode assigns `FT=ModelConflict`.
+Of 1,942 positives in the R calculation, 20 fell below 50 under all detected profile solutions, 55 straddled 50 and 18 had no remaining background. The profile rule gained eight positive samples and reported 1,857 positives overall. In total 97 sample decisions were ambiguous, including 42 that R placed below threshold. In case 68, 4 ALT reads at 47× scored 21.38 and 71.67 at the two dispersion limits. With 30, 60, 100 and 200 iterations, R gave 21.49, 69.85, 21.88 and 21.61. The default retains the 30-iteration result with warnings. Profile mode assigns `FT=ModelConflict`.
 
 ### Sparse backgrounds
 
@@ -40,6 +40,10 @@ Of 1,942 positives in the R calculation, 20 fell below 50 under all detected pro
 | 101 | 44.08 | 31.81 at the upper bound |
 
 At equal depth, only the count zero has nonzero weight under both Tukey windows. Both equations then reduce to P(Y = 0) = 39/40. For every dispersion σ in [0.001, 10], the mean μ = ((40/39)^σ − 1)/σ satisfies them. The default reports `FLAT_PROFILE` and all three examples carry `SINGLE_SUPPORT`. At 99× and 101× the normalized dispersion score is about +3 × 10⁻⁶ and −3 × 10⁻⁶ respectively across 1,001 logarithmically spaced dispersions. A small change in another sample can select opposite bounds. A single solution can still be poorly determined.
+
+The same [independent calculation](sparse.R) with 7 ALT reads at 500× and one control at 499×, 500× or 501× gives absolute normalized dispersion scores below 6.5 × 10⁻⁷ throughout the grid. All three profiles retain both limits. At 501× the scores span 46.07 to 132.77 Phred and the call is withheld at 50.
+
+The [model tests](../tests/model.cpp) also cover 40 samples at 1,000× with ALT counts of 15 in one sample, 6 in 18, 1 in one and 0 in 20. The filtered mean and median find distinct solutions. For the sample with 15 ALT reads, the scores are 3.20 at dispersion 2.9871 and 234.12 at dispersion 0.001. Both fits are retained.
 
 ### Low-frequency simulation
 
@@ -54,8 +58,8 @@ Each regime has 40,000 sites. The minimum count gate skipped 11,203 and 9,561 re
 | | Profile, agreement | 14,812 | 21 | 5 |
 | | Known parameters | 15,926 | 0 | 0 |
 | 1–10 | Default | 11,393 | 8,722 | 2,329 |
-| | Profile, primary only | 11,685 | 16,388 | 4,578 |
-| | Profile, agreement | 10,019 | 2,550 | 781 |
+| | Profile, primary only | 11,751 | 17,135 | 4,788 |
+| | Profile, agreement | 10,018 | 2,528 | 769 |
 | | Known parameters | 9,374 | 1 | 0 |
 
 At dispersion 0.001–1, agreement lost 554 targets relative to the default and gained eight. Of the 554 losses, 214 had conflicting fits, 295 had primary dispersion 10 and 309 had zero ALT reads across the other 39 samples. These groups can overlap. With the true parameters, 502 of the 554 reached threshold. The two largest net losses were at 5% near 100× (905 versus 1,196 detections in 2,500 targets) and 1% near 500× (588 versus 778 in 2,500).
@@ -94,6 +98,12 @@ python3 -B benchmarks/panel.py "$scratch/data/1000G_CEU_TP53" "$scratch/chr17.vc
 ```
 
 This small germline comparison identifies a sensitivity cost of rejecting discordant fits. Independent truth sets are still needed for low-frequency somatic variants, paired calls and difficult indels. [Issue 201](https://github.com/IARCbioinfo/needlestack/issues/201) tracks this work.
+
+## Third review checks
+
+On the same Mac at `80bfc00`, the 62 kb BAQ fixture took 0.1155 seconds with one capped position versus 0.1142 seconds uncapped, a ratio of 1.01 over five measured runs. In the 131,072-base test, two shards split the region immediately after the insertion anchor. Three shards place the insertion and adjacent SNV in one tile. Both layouts reproduced the whole-contig records with and without a depth cap.
+
+For 4,000 fitted sites in 40 samples, four workers annotated plain VCF in 34 ms in `compat` both before and after the changes. Median `profile` time increased from 44 to 51 ms over three measured runs. Across 3,000 synthetic cohorts with clustered counts, the cached search reproduced the printed scores and warnings of two independent searches. These local timings depend on the input and hardware.
 
 ## Second review checks
 

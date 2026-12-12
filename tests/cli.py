@@ -794,6 +794,9 @@ def test_descriptors(d, target):
             assert (r.returncode == 0) == ok, r.stderr
             return r.stderr
 
+        with sink.open("wb") as stream, subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=stream) as pipe:
+            send(pipe.stdin)
+        assert pipe.returncode == 0 and sink.read_bytes() == expected
         with sink.open("wb") as stream:
             send(stream)
         assert sink.read_bytes() == expected
