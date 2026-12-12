@@ -345,10 +345,10 @@ void model_header(bcf_hdr_t* h, const Options& opt) {
     const char* solver = opt.solver == Solver::Compat    ? "compat"
                          : opt.solver == Solver::Profile ? "profile"
                                                          : "legacy";
-    args << "##needlestackModel=<minDP=" << opt.min_dp << ",minAO=" << opt.min_ao
-         << ",minAF=" << opt.min_af << ",extraRobust=" << opt.extra << ",extraAF=" << opt.extra_af
-         << ",extraMin=" << opt.extra_min << ",extraMax=" << opt.extra_max << ",solver=" << solver
-         << ">";
+    args << "##needlestackModel=<ID=needlestack,minDP=\"" << opt.min_dp << "\",minAO=\"" << opt.min_ao
+         << "\",minAF=\"" << opt.min_af << "\",extraRobust=\"" << opt.extra << "\",extraAF=\""
+         << opt.extra_af << "\",extraMin=\"" << opt.extra_min << "\",extraMax=\"" << opt.extra_max
+         << "\",solver=\"" << solver << "\">";
     line(h, args.str());
     field(h, "INFO", "ERR", "A", "Float", "Fitted sequencing error rate");
     field(h, "INFO", "SIG", "A", "Float", "Fitted negative binomial overdispersion");
@@ -384,12 +384,12 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     model_header(hdr, o);
     std::ostringstream args;
     args.precision(15);
-    args << "##needlestackCall=<minQVAL=" << o.threshold << ",minMAPQ=" << o.mapq
-         << ",minBQ=" << o.baseq << ",maxDepth=" << o.max_depth << ",BAQ=" << o.baq
-         << ",redoBAQ=" << o.redo_baq << ",dedupOverlap=" << o.overlaps << ",indels=" << o.indels
-         << ",allSNVs=" << o.all << ",bias=" << o.bias << ",snvLimit=" << o.snv_bias
-         << ",indelLimit=" << o.indel_bias << ",powerAF=" << o.power_af
-         << ",normalSigma=" << o.normal_sigma << ",paired=" << !o.pairs.empty() << ">";
+    args << "##needlestackCall=<ID=needlestack,minQVAL=\"" << o.threshold << "\",minMAPQ=\"" << o.mapq
+         << "\",minBQ=\"" << o.baseq << "\",maxDepth=\"" << o.max_depth << "\",BAQ=\"" << o.baq
+         << "\",redoBAQ=\"" << o.redo_baq << "\",dedupOverlap=\"" << o.overlaps << "\",indels=\""
+         << o.indels << "\",allSNVs=\"" << o.all << "\",bias=\"" << o.bias << "\",snvLimit=\""
+         << o.snv_bias << "\",indelLimit=\"" << o.indel_bias << "\",powerAF=\"" << o.power_af
+         << "\",normalSigma=\"" << o.normal_sigma << "\",paired=\"" << !o.pairs.empty() << "\">";
     line(hdr, args.str());
     field(hdr, "INFO", "TYPE", "1", "String", "Allele type: snv, ins or del");
     field(hdr, "INFO", "CONT", "1", "String", "Three flanking bases on each side of the event");

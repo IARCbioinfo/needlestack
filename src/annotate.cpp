@@ -142,8 +142,13 @@ Stats annotate(const Options& opt) {
         if (bcf_hdr_idinfo_exists(h.get(), tag[0] == 'Q' ? BCF_HL_FMT : BCF_HL_INFO, id))
             throw runtime_error("annotation field already defined: " + string(tag));
     }
+    // HTSlib silently keeps the first settings line with a given ID.
+    for (auto key : {"needlestackModel", "needlestackAnnotation"})
+        if (bcf_hdr_get_hrec(h.get(), BCF_HL_STR, "ID", "needlestack", key))
+            throw runtime_error("annotation settings already defined: " + string(key));
     model_header(h.get(), opt);
-    check(bcf_hdr_printf(h.get(), "##needlestackAnnotation=<depth=%s,reference=AD0>",
+    check(bcf_hdr_printf(h.get(),
+                         "##needlestackAnnotation=<ID=needlestack,depth=\"%s\",reference=\"AD0\">",
                          opt.ad_depth ? "SUM_AD" : "MAX_DP_AD"),
           "cannot add annotation settings");
     check(bcf_hdr_sync(h.get()), "cannot finalize VCF header");

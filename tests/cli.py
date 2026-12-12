@@ -170,7 +170,9 @@ def test_call(d):
     pairs.write_text("normal\ttumour\nS01\tS00\n")
     result = run(*args, "--pairs", pairs, *files)
     rows = records(result)
-    assert b",solver=compat>" in result
+    assert b'##needlestackModel=<ID=needlestack,minDP="30",' in result
+    assert b',solver="compat">' in result
+    assert b'##needlestackCall=<ID=needlestack,minQVAL="50",' in result
     assert b"##INFO=<ID=AF," not in result
     for kind, key, number, dtype in [
         ("INFO", "NS_CALL_FRAC", "A", "Float"), ("INFO", "NS_QVAL", "A", "Float"),
@@ -397,7 +399,7 @@ def test_call(d):
         opts = [ns, "call", "-f", ref, "--all-snvs", "-r", region]
         assert samples(records(run(*opts, tagged, *files[1:]))[0])[0]["DP"] == "0"
         fresh = run(*opts, "-E", tagged, *files[1:])
-        assert b"redoBAQ=1" in fresh and fresh == run(*opts, "--redo-baq", tagged, *files[1:])
+        assert b'redoBAQ="1"' in fresh and fresh == run(*opts, "--redo-baq", tagged, *files[1:])
         assert samples(records(fresh)[0])[0]["DP"] == "1"
         assert run(sam, "mpileup", "-E", "-f", ref, "-r", region, tagged).split(b"\t")[3] == b"1"
     run(*args, "-E", *files, ok=False)
@@ -771,14 +773,14 @@ def test_split_depth():
         args = [ns, "annotate", "--solver", mode, "-"]
         unsplit = records(run(*args, stdin=vcf))
         output = run(*args, stdin=split)
-        assert b"depth=MAX_DP_AD,reference=AD0" in output
+        assert b'##needlestackAnnotation=<ID=needlestack,depth="MAX_DP_AD",reference="AD0">' in output
         t = [r for r in records(output) if r[4] == "T"]
         assert len(t) == 2 and float(samples(t[0])[0]["QVAL"]) < 10
         for row, single in zip(unsplit, t):
             assert info(single)["FIT"] == info(row)["FIT"].split(",")[1] != "SKIPPED"
             assert [s["QVAL"].split(",")[1] for s in samples(row)] == [s["QVAL"] for s in samples(single)]
     ad_only = run(ns, "annotate", "--ad-depth", "-", stdin=split)
-    assert b"depth=SUM_AD,reference=AD0" in ad_only
+    assert b'depth="SUM_AD",reference="AD0"' in ad_only
     t = [r for r in records(ad_only) if r[4] == "T"]
     assert float(samples(t[0])[0]["QVAL"]) > 70 and info(t[1])["FIT"] == "SKIPPED"
 
@@ -869,6 +871,10 @@ def test_annotation(d):
     data = (header + row + inv).encode()
     args = [ns, "annotate", "-t", "2"]
     out = records(run(*args, "-", stdin=data))
+    # Removing a previous run's annotation tags can leave its metadata behind.
+    for key in ("needlestackModel", "needlestackAnnotation"):
+        stale = f'##{key}=<ID=needlestack,solver="profile">\n'.encode()
+        run(*args, "-", stdin=data.replace(b"#CHROM", stale + b"#CHROM"), ok=False)
     run(*args, "-o", os.devnull, "-", stdin=data)
     target = d / "scored.vcf"
     target.write_bytes(data)

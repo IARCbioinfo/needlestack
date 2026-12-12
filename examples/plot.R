@@ -16,7 +16,7 @@ plot_calls <- function(path) {
     pages <- 0L
     while (length(line <- readLines(input, n=1L, warn=FALSE))) {
         if (startsWith(line, "##needlestackCall="))
-            threshold <- as.numeric(sub(".*minQVAL=([^,]+),.*", "\\1", line))
+            threshold <- as.numeric(sub('.*minQVAL="?([^",]+)"?,.*', "\\1", line))
         if (startsWith(line, "##")) next
         f <- strsplit(line, "\t")[[1]]
         if (f[1]=="#CHROM") {
