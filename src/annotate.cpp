@@ -29,39 +29,34 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
         throw runtime_error("invalid sample or allele count");
     Integers dp, ad;
     int nad = ad.get(h, r, "AD");
-    // When every AD is '.', HTSlib returns a single missing value per
-    // sample even for Number=R. Accept that compact form only at zero depth.
-    bool compact = nad == n;
-    if (dp.get(h, r, "DP") != n || (!compact && nad != n * (k + 1)))
-        throw runtime_error("expected integer FORMAT/DP and one FORMAT/AD count per allele");
+    int ndp = bcf_get_fmt(h, r, "DP") ? dp.get(h, r, "DP") : 0;
+    if ((ndp && ndp != n) || nad <= 0 || nad % n || nad > n * (k + 1))
+        throw runtime_error("expected scalar DP and one AD count per allele");
+    int width = nad / n;
     vector<Observation> obs(n);
     for (int i = 0; i < n; ++i) {
-        int depth = dp.data[i] == bcf_int32_missing ? 0 : dp.data[i];
+        bool has_dp = ndp && dp.data[i] != bcf_int32_missing;
+        int depth = has_dp ? dp.data[i] : 0;
         if (depth < 0) throw runtime_error("negative DP");
-        if (compact) {
-            if (depth || ad.data[i] != bcf_int32_missing)
-                throw runtime_error("expected one FORMAT/AD count per allele");
-            continue;
-        }
-        auto* counts = ad.data + i * (k + 1);
+        auto* counts = ad.data + i * width;
         int64_t sum = 0;
-        bool missing_ad = false;
-        for (int j = 0; j <= k; ++j) {
-            if (!depth && (counts[j] == bcf_int32_missing || counts[j] == bcf_int32_vector_end)) {
-                missing_ad = true;
-                counts[j] = 0;
-            }
-            if (counts[j] < 0) throw runtime_error("negative or missing AD with nonzero depth");
+        int present = 0;
+        for (int j = 0; j < width; ++j) {
+            if (counts[j] == bcf_int32_missing || counts[j] == bcf_int32_vector_end) continue;
+            if (counts[j] < 0) throw runtime_error("negative AD");
+            ++present;
             sum += counts[j];
         }
+        // A no-call can have raw depth but no allele observations, even in compact BCF.
+        if (!present) continue;
+        if (present != k + 1) throw runtime_error("incomplete AD");
         if (sum > INT_MAX) throw runtime_error("sum of AD exceeds integer range");
-        if (missing_ad && sum) throw runtime_error("incomplete AD with informative reads");
-        // Keep the numerator and denominator on the same set of allele-assigned reads.
-        if (dp.data[i] != bcf_int32_missing) {
+        if (has_dp) {
             stats.ad_above += sum > depth;
             stats.ad_below += sum < depth;
         }
-        obs[i] = {int(sum), 0, counts[0]};
+        // Splitting multiallelic records can drop competing alleles from AD.
+        obs[i] = {o.ad_depth ? int(sum) : std::max(depth, int(sum)), 0, counts[0]};
     }
     vector<float> err(k, missing()), sigma(k, missing()), q(n * k, missing()), inv(n * k, missing());
     vector<float> lo, hi;
@@ -72,8 +67,8 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
     }
     string warnings, statuses, others;
     for (int j = 0; j < k; ++j) {
-        if (!compact)
-            for (int i = 0; i < n; ++i) obs[i].ao = ad.data[i * (k + 1) + j + 1];
+        for (int i = 0; i < n; ++i)
+            if (obs[i].dp) obs[i].ao = ad.data[i * width + j + 1];
         auto m = fit(obs, o);
         stats.observe(m);
         if (j) {
@@ -133,12 +128,14 @@ Stats annotate(const Options& opt) {
     if (!h) throw runtime_error("cannot read VCF/BCF header");
     int n = bcf_hdr_nsamples(h.get());
     check_samples(n, opt.quiet);
-    for (auto tag : {"DP", "AD"}) {
-        int id = bcf_hdr_id2int(h.get(), BCF_DT_ID, tag);
-        if (!bcf_hdr_idinfo_exists(h.get(), BCF_HL_FMT, id) ||
-            bcf_hdr_id2type(h.get(), BCF_HL_FMT, id) != BCF_HT_INT)
-            throw runtime_error("missing integer FORMAT/" + string(tag));
-    }
+    int ad = bcf_hdr_id2int(h.get(), BCF_DT_ID, "AD");
+    int dp = bcf_hdr_id2int(h.get(), BCF_DT_ID, "DP");
+    if (!bcf_hdr_idinfo_exists(h.get(), BCF_HL_FMT, ad) ||
+        bcf_hdr_id2type(h.get(), BCF_HL_FMT, ad) != BCF_HT_INT)
+        throw runtime_error("missing integer FORMAT/AD");
+    if (bcf_hdr_idinfo_exists(h.get(), BCF_HL_FMT, dp) &&
+        bcf_hdr_id2type(h.get(), BCF_HL_FMT, dp) != BCF_HT_INT)
+        throw runtime_error("expected integer FORMAT/DP");
     for (auto tag : {"ERR", "SIG", "WARN", "FIT", "OTHER_FITS", "SLOPE_RES", "DISP_RES", "QVAL",
                      "QVAL_INV", "QVAL_LO", "QVAL_HI"}) {
         int id = bcf_hdr_id2int(h.get(), BCF_DT_ID, tag);
@@ -146,7 +143,8 @@ Stats annotate(const Options& opt) {
             throw runtime_error("annotation field already defined: " + string(tag));
     }
     model_header(h.get(), opt);
-    check(bcf_hdr_append(h.get(), "##needlestackAnnotation=<depth=SUM_AD,reference=AD0>"),
+    check(bcf_hdr_printf(h.get(), "##needlestackAnnotation=<depth=%s,reference=AD0>",
+                         opt.ad_depth ? "SUM_AD" : "MAX_DP_AD"),
           "cannot add annotation settings");
     check(bcf_hdr_sync(h.get()), "cannot finalize VCF header");
     Writer out(opt, h.get(), io);

@@ -256,6 +256,7 @@ def test_call(d):
         assert run(sam, "mpileup", "-E", "-f", ref, "-r", region, tagged).split(b"\t")[3] == b"1"
     run(*args, "-E", *files, ok=False)
     run(ns, "annotate", "-E", "-", ok=False)
+    run(*args, "--ad-depth", *files, ok=False)
     pairsites = records(run(*args, "--all-snvs", "-r", "chr1:260-389", *files))
     assert len(pairsites) == 3 * (70 + 40)
     assert all(samples(r)[0]["DP"] == "1" for r in pairsites)
@@ -557,6 +558,57 @@ def test_sparse():
     assert float(mid["QVAL_LO"]) < 32 and float(mid["QVAL_HI"]) > 84
 
 
+def test_split_depth():
+    header = (
+        "##fileformat=VCFv4.3\n##contig=<ID=m,length=2>\n"
+        '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Counts">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t"
+        + "\t".join(f"S{i:02}" for i in range(40)) + "\n"
+    )
+    first = ["1/1:200:1,194,5"] + ["0/1:200:99,100,1"] * 14 + ["0/0:200:199,0,1"] * 25
+    second = ["1/1:100:2,98,0"] * 25 + ["0/0:100:99,0,1"] * 14 + ["0/2:100:80,0,20"]
+    vcf = (header + "m\t1\t.\tA\tG,T\t.\tPASS\t.\tGT:DP:AD\t" + "\t".join(first) +
+           "\nm\t2\t.\tA\tG,T\t.\tPASS\t.\tGT:DP:AD\t" + "\t".join(second) + "\n").encode()
+    split = run(bcf, "norm", "-m", "-any", "-", stdin=vcf)
+    for mode in ("compat", "legacy", "profile"):
+        args = [ns, "annotate", "--solver", mode, "-"]
+        unsplit = records(run(*args, stdin=vcf))
+        output = run(*args, stdin=split)
+        assert b"depth=MAX_DP_AD,reference=AD0" in output
+        t = [r for r in records(output) if r[4] == "T"]
+        assert len(t) == 2 and float(samples(t[0])[0]["QVAL"]) < 10
+        for row, single in zip(unsplit, t):
+            assert info(single)["FIT"] == info(row)["FIT"].split(",")[1] != "SKIPPED"
+            assert [s["QVAL"].split(",")[1] for s in samples(row)] == [s["QVAL"] for s in samples(single)]
+    ad_only = run(ns, "annotate", "--ad-depth", "-", stdin=split)
+    assert b"depth=SUM_AD,reference=AD0" in ad_only
+    t = [r for r in records(ad_only) if r[4] == "T"]
+    assert float(samples(t[0])[0]["QVAL"]) > 70 and info(t[1])["FIT"] == "SKIPPED"
+
+    prefix = "m\t1\t.\tA\tT\t.\tPASS\t.\t"
+    cells = ["0/0:100:99,1"] * 36 + ["0/1:100:80,20"]
+    def score(data):
+        return records(run(ns, "annotate", "-", stdin=data))[0]
+
+    for missing in (["./.:5:.,.", "./.:5", "./.:5:."], ["./.:0:."] * 3):
+        data = (header + prefix + "GT:DP:AD\t" + "\t".join(cells + missing) + "\n").encode()
+        got = score(data)
+        assert samples(got)[-1]["GT"] == "./."
+        assert samples(got)[-1]["DP"] == missing[-1].split(":")[1]
+        assert samples(score(run(bcf, "view", "-Ob", "-", stdin=data))) == samples(got)
+        expected = [s["QVAL"] for s in samples(got)]
+        assert float(expected[36]) > 50
+        ad = [s.split(":")[-1] for s in cells] + ["."] * 3
+        for h in (header, "".join(x for x in header.splitlines(True) if "ID=DP," not in x)):
+            result = score((h + prefix + "AD\t" + "\t".join(ad) + "\n").encode())
+            assert [s["QVAL"] for s in samples(result)] == expected
+        result = score(data.replace(b":100:", b":.:"))
+        assert [s["QVAL"] for s in samples(result)] == expected
+    run(ns, "annotate", "-", stdin=data.replace(b"DP,Number=1,Type=Integer", b"DP,Number=1,Type=Float"), ok=False)
+
+
 def test_annotation(d):
     header = (
         "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=90000>\n"
@@ -612,7 +664,7 @@ def test_annotation(d):
                 failed = records(run(*opts, "--solver", "profile", "-", stdin=(wide + site).encode()))[0]
                 assert info(failed)["FIT"] == "NO_BACKGROUND"
     # Missing AD in every sample is stored as Number=1, including in BCF.
-    empty = "chr1\t3\t.\tA\tG,T\t.\tPASS\t.\tDP:AD\t" + "\t".join([".:.", "0:."] * 10) + "\n"
+    empty = "chr1\t3\t.\tA\tG,T\t.\tPASS\t.\tDP:AD\t" + "\t".join([".:.", "5:."] * 10) + "\n"
     no_dp = (header + empty).encode()
     for uncov in [no_dp, run(bcf, "view", "-Ob", "-", stdin=no_dp)]:
         site = records(run(*args, "-", stdin=uncov))[0]
@@ -632,13 +684,16 @@ def test_annotation(d):
     raw = run(bcf, "view", "-Ob", "-", stdin=data)
     assert records(run(bcf, "view", "-H", "-", stdin=run(*args, "-Ob", "-", stdin=raw))) == out
     # Non-informative depth cannot be assigned to REF. Correct only the model input.
-    def score(data):
+    def score(data, *flags):
         line = "chr1\t2\t.\tT\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(data) + "\n"
-        return records(run(*args, "-", stdin=(header + line).encode()))[0]
+        return records(run(*args, *flags, "-", stdin=(header + line).encode()))[0]
 
     test = score(["100:0,90"] * 19 + ["100:15,85"])
     assert samples(test)[0]["DP"] == "100"
-    assert abs(float(samples(test)[-1]["QVAL_INV"]) - 331.177) < .01
+    same_ref = score(["100:0,100"] * 19 + ["100:15,85"])
+    assert samples(test)[-1]["QVAL_INV"] == samples(same_ref)[-1]["QVAL_INV"] != "."
+    old = score(["100:0,90"] * 19 + ["100:15,85"], "--ad-depth")
+    assert abs(float(samples(old)[-1]["QVAL_INV"]) - 331.177) < .01
     greater = score(["100:100,0"] * 19 + ["25:12,15"])
     matched = score(["100:100,0"] * 19 + ["27:12,15"])
     assert samples(greater)[-1]["QVAL"] == samples(matched)[-1]["QVAL"] != "."
@@ -647,10 +702,10 @@ def test_annotation(d):
         row.replace("100:80,20,0", "100:2147483647,42,0"),
         row.replace("100:80,20,0", "100:-1,1,0"),
         row.replace("100:80,20,0", "-1:80,20,0"),
-        row.replace("100:80,20,0", "100:."),
+        row.replace("100:80,20,0", "100:50,.,0"),
+        row.replace("100:80,20,0", "0:0,.,0"),
         row.replace("DP:AD", "DP:XY"),
-        empty.replace("0:.", "1:."),
-        empty.replace("0:.", "0:0"),
+        empty.replace("5:.", "0:0"),
     ):
         run(*args, "-o", d / "broken.bcf", "-", stdin=(header + bad).encode(), ok=False)
         assert not list(d.glob("broken.bcf*"))
@@ -659,6 +714,7 @@ def test_annotation(d):
 
 if __name__ == "__main__":
     test_sparse()
+    test_split_depth()
     with tempfile.TemporaryDirectory(prefix="needle test ") as folder:
         test_call(Path(folder))
         test_junctions(Path(folder))

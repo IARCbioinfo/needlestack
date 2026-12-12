@@ -67,8 +67,9 @@ I/O (both commands):
   -h, --help             Show usage
   -V, --version          Print versions
 
-Annotation reads VCF or BCF with integer FORMAT/DP and FORMAT/AD, including
-multiallelic records. Model depth is sum(AD), reference support is AD[0].
+Annotation reads integer FORMAT/AD and optional integer FORMAT/DP from VCF or BCF.
+Model depth is max(DP, sum(AD)), reference support is AD[0].
+      --ad-depth         Use sum(AD) alone for unsplit input (annotate only)
 Use '-' for stdin. All samples stay together in each fit.
 )";
 struct Usage : std::invalid_argument {
@@ -117,6 +118,7 @@ Options parse(int argc, char** argv, bool ann) {
         SOLVER,
         LEGACY,
         QUIET,
+        AD_DEPTH,
         IO_THREADS,
         FORCE,
         NAMES,
@@ -135,6 +137,7 @@ Options parse(int argc, char** argv, bool ann) {
                             {"version", 0, nullptr, 'V'},
                             {"threads", 1, nullptr, 't'},
                             {"io-threads", 1, nullptr, IO_THREADS},
+                            {"ad-depth", 0, nullptr, AD_DEPTH},
                             {"output", 1, nullptr, 'o'},
                             {"output-type", 1, nullptr, 'O'},
                             {"quiet", 0, nullptr, QUIET},
@@ -274,6 +277,10 @@ Options parse(int argc, char** argv, bool ann) {
                 throw Usage("--solver must be compat, profile or legacy");
             break;
         }
+        case AD_DEPTH:
+            if (!ann) throw Usage("--ad-depth requires annotate");
+            o.ad_depth = true;
+            break;
         case IO_THREADS:
             o.io_threads = integer(optarg, 0, 1024);
             break;
