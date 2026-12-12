@@ -406,9 +406,10 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     field(hdr, "INFO", "NS", "1", "Integer", "Samples with positive FORMAT/DP");
     field(hdr, "INFO", "NS_CALL_FRAC", "A", "Float",
           "Positive calls divided by NS after all filters (tested ALT, or REF for INV_REF)");
-    field(hdr, "INFO", "NS_QVAL", "A", "Float",
-          "Highest passing Phred BH score (minimum across fits per sample), or highest primary "
-          "score if no call. Tests REF for INV_REF");
+    line(hdr, "##needlestackQUAL=Phred BH score for ALT (REF at INV_REF). PASS uses the highest "
+              "accepted score after taking each sample's minimum across fits. Filtered sites report "
+              "the highest primary score or . without a fit. This score does not estimate the "
+              "probability of ALT absence.");
     for (auto id : {"SRF", "SRR", "SAF", "SAR"})
         field(hdr, "INFO", id, "1", "Integer",
               string("Total ") + (id[1] == 'R' ? "reference" : "alternate") + " observations on the " +
@@ -605,8 +606,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     auto r = rec.get();
     r->rid = a.rid;
     r->pos = a.pos;
-    // A sample BH score does not estimate the probability that ALT is absent.
-    bcf_float_set_missing(r->qual);
+    r->qual = m ? float(called ? best_call : best) : missing();
     const char* alleles[] = {a.ref.c_str(), a.alt.c_str()};
     check(bcf_update_alleles(h, r, alleles, 2), "invalid alleles");
     auto add_filter = [&](const char* id) {
@@ -634,7 +634,6 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     info("TYPE", a.snv() ? "snv" : (a.ref.size() > 1 ? "del" : "ins"));
     integer("NS", covered);
     number("NS_CALL_FRAC", covered && m ? float(called) / covered : missing());
-    number("NS_QVAL", m ? float(called ? best_call : best) : missing());
     integer("DP", total);
     integer("RO", ref.total());
     integer("AO", alt.total());

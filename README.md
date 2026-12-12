@@ -31,7 +31,7 @@ bcftools index calls.vcf.gz
 
 # Read a path list and stream uncompressed BCF to another Unix tool.
 needlestack call -f reference.fa -b samples.txt -r 17:7572815-7579962 -Ou |
-    bcftools view -f PASS -i 'INFO/NS_QVAL>=80' -Oz -o selected.vcf.gz
+    bcftools view -f PASS -i 'QUAL>=80' -Oz -o selected.vcf.gz
 
 # Score all ALT alleles in an existing multi-sample file.
 needlestack annotate -t 4 -o scored.bcf cohort.vcf.gz
@@ -96,7 +96,6 @@ The caller skips alignments with absent sequence (`SEQ=*`). It also excludes unm
 For each allele, the fitted mean is `ERR × depth` (call DP or the annotation depth described above) and variance is `mean + SIG × mean²`. A fit requires median depth at least 30, at least ten samples strictly above 30, and peak alternate count at least 3. Change these gates with `--min-dp`, `--min-ao` and `--min-af`. The gates apply to the cohort, so a lower-depth sample can still have a score.
 
 - `QVAL` is the Phred-scaled Benjamini–Hochberg correction of inclusive upper-tail probabilities **across samples for one allele**, capped at 1,000.
-- On a PASS site, `INFO/NS_QVAL` is the highest score among positive calls after all filters. In profile mode each call contributes its lowest score across the detected fits. On a filtered site this field reports the highest primary score for diagnosis. It is missing without a fit.
 - A record normally requires a sample with QVAL at least 50 passing its strand filter. Choose SOR, RVSB or FS with `--sb-type` and set `--sb-snv` and `--sb-indel`. Default limits are permissive. At `INV_REF` loci, sample and site SOR and RVSB measure the tested REF against the ALT background. Raw `SB` and `SRF,SRR,SAF,SAR` stay in REF, ALT order. SOR uses the unsmoothed odds ratio. Opposite strands with no common support score 99. A missing allele or support confined to the same strand gives −1 (undefined). A finite strand limit below 99 rejects complete separation.
 - `INFO/NS_CALL_FRAC` divides the number of positive calls after all filters by `INFO/NS`, the number of samples with depth above zero. It counts ALT outliers normally and REF outliers at `INV_REF` sites, including `0/0` calls. It is missing without a fit or coverage.
 - `FORMAT/AF` is the sample's ALT read fraction (AO/DP), including at inverted sites. It is missing at zero depth. `FORMAT/SB` lists forward and reverse REF counts followed by forward and reverse ALT counts. `INFO/DP` sums sample depths.
@@ -104,7 +103,25 @@ For each allele, the fitted mean is `ERR × depth` (call DP or the annotation de
 - `--all-snvs --min-ao 0 --min-dp 1` requests all three substitutions at each covered canonical base. Sites without a fit have `FILTER=NoFit`, including `FIT=SKIPPED` when an allele fails the cohort gates. Fitted sites without a positive call report `LowQVAL` if no sample reaches threshold, or `StrandBias` and/or `ModelConflict` when those filters reject the evidence.
 - `FORMAT/FT` is `PASS` for a positive call or an adequately powered negative. `StrandBias`, `LowPower`, `NoDepth`, `ModelConflict` and `NoFit` give a missing genotype. A significant observation that fails the strand limit retains its score and counts.
 
-**Migrating filters from earlier builds.** For `call`, replace `QUAL` with `INFO/NS_QVAL` and `INFO/AF` with `INFO/NS_CALL_FRAC` in filters that used the Needlestack scores. Keep `-f PASS` when selecting calls. [VCF 4.3](https://samtools.github.io/hts-specs/VCFv4.3.pdf#page=8) reserves QUAL for confidence in the ALT assertion and INFO/AF for an estimate of ALT allele frequency. Needlestack estimates neither, so `call` writes `QUAL=.` and omits `INFO/AF`. `annotate` preserves the input caller's QUAL, FILTER, INFO/AF and genotype fields.
+### Filtering by QUAL
+
+For `call`, use **FILTER and QUAL together**. FILTER tells you whether any sample passed. QUAL ranks the evidence for the tested allele across samples. The following example retains sites with at least one accepted call scoring 80 or more.
+
+```sh
+bcftools view -f PASS -i 'QUAL>=80' calls.vcf.gz
+```
+
+| Site result | Value written to QUAL |
+|---|---|
+| `PASS` | Highest score among positive calls after strand and model filters. With multiple fits, take each sample's lowest score across fits first. |
+| Fitted, no positive call | Highest primary score across samples, for diagnosis. A high score can coexist with `StrandBias` or `ModelConflict`. |
+| No usable fit, including `FIT=SKIPPED` | Missing (`.`). |
+
+For example, if a strand-biased sample scores 1,000 and the only accepted sample scores 52, the record has `FILTER=PASS` and `QUAL=52`. The command above excludes it. At a site flagged `INV_REF`, QUAL measures evidence for **REF** against an ALT background. Read `FORMAT/QVAL_INV` there and `FORMAT/QVAL` elsewhere.
+
+**Statistical interpretation.** [VCF 4.3 §1.6.1](https://samtools.github.io/hts-specs/VCFv4.3.pdf#page=8) defines QUAL in terms of the probability that the ALT assertion is wrong. Needlestack deliberately uses this column for its historical Phred-scaled evidence score so that existing QUAL filters still work. A QUAL of 80 does **not** imply a probability of 10⁻⁸ that ALT is absent. The [statistical notes](benchmarks/README.md#what-qual-measures) explain the link to the Simes test and the limits of that interpretation. The `##needlestackQUAL` header records the convention.
+
+**Migration.** Use `INFO/NS_CALL_FRAC` for the fraction of covered samples called. The caller omits `INFO/AF`, which VCF reserves for ALT allele frequency. `FORMAT/AF` remains AO/DP. If you used the development build with `INFO/NS_QVAL`, switch that filter to QUAL. These rules apply only to `call`. `annotate` preserves the input caller's QUAL, FILTER, INFO/AF and genotype fields.
 
 ### Fit diagnostics
 

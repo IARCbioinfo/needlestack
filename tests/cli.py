@@ -173,9 +173,10 @@ def test_call(d):
     assert b'##needlestackModel=<ID=needlestack,minDP="30",' in result
     assert b',solver="compat">' in result
     assert b'##needlestackCall=<ID=needlestack,minQVAL="50",' in result
-    assert b"##INFO=<ID=AF," not in result
+    assert b"##needlestackQUAL=Phred BH score for ALT (REF at INV_REF)" in result
+    assert b"##INFO=<ID=AF," not in result and b"##INFO=<ID=NS_QVAL," not in result
     for kind, key, number, dtype in [
-        ("INFO", "NS_CALL_FRAC", "A", "Float"), ("INFO", "NS_QVAL", "A", "Float"),
+        ("INFO", "NS_CALL_FRAC", "A", "Float"),
         ("INFO", "NS", "1", "Integer"), ("INFO", "DP", "1", "Integer"),
         ("FORMAT", "GT", "1", "String"), ("FORMAT", "FT", "1", "String"),
         ("FORMAT", "AF", "A", "Float"), ("FORMAT", "DP", "1", "Integer"),
@@ -184,7 +185,8 @@ def test_call(d):
         assert f"##{kind}=<ID={key},Number={number},Type={dtype},".encode() in result
     for row in rows:
         site, cells = info(row), samples(row)
-        assert row[5] == "." and "AF" not in site and row[8].startswith("GT:")
+        assert 0 <= float(row[5]) <= 1000 and row[8].startswith("GT:")
+        assert "AF" not in site and "NS_QVAL" not in site
         assert int(site["DP"]) == sum(int(s["DP"]) for s in cells)
         assert int(site["NS"]) == sum(int(s["DP"]) > 0 for s in cells)
         for s in cells:
@@ -194,7 +196,7 @@ def test_call(d):
     # REF is the outlier in just one sample, even though all samples carry ALT.
     assert [s["GT"] for s in samples(rows[3])] == ["0/1"] + ["1/1"] * 19
     assert info(rows[3])["NS_CALL_FRAC"] == "0.05"
-    assert info(rows[3])["NS_QVAL"] == samples(rows[3])[0]["QVAL_INV"]
+    assert rows[3][5] == samples(rows[3])[0]["QVAL_INV"]
     assert result == run(*args, "--pairs", pairs, "--solver", "compat", *files)
     for opts in [("--solver", "unknown"), ("--solver", "profile", "--legacy-model")]:
         run(*args, *opts, *files, ok=False)
@@ -610,12 +612,11 @@ def test_strand_limits(d):
             rejected, carrier = samples(calls[-1])[:2]
             assert rejected["FT"] == "StrandBias" and rejected["QVAL"] == "1000"
             assert carrier["FT"] == "PASS" and 50 <= float(carrier["QVAL"]) < 80
-            assert calls[-1][5:7] == [".", "PASS"]
-            assert info(calls[-1])["NS_QVAL"] == carrier["QVAL"]
+            assert calls[-1][5:7] == [carrier["QVAL"], "PASS"]
             assert info(calls[-1])["NS_CALL_FRAC"] == info(rows[7])["NS_CALL_FRAC"] == "0.05"
             assert rows[6][6] == "StrandBias" and info(rows[6])["NS_CALL_FRAC"] == "0"
-            assert info(rows[6])["NS_QVAL"] == bad["QVAL_INV"]
-            selected = run(bcf, "view", "-H", "-f", "PASS", "-i", "INFO/NS_QVAL>=80", "-", stdin=output)
+            assert rows[6][5] == bad["QVAL_INV"]
+            selected = run(bcf, "view", "-H", "-f", "PASS", "-i", "QUAL>=80", "-", stdin=output)
             assert [r[1] for r in records(selected)] == ["25", "35", "75"]
 
 
@@ -662,17 +663,24 @@ def test_fit_states(d):
     assert abs(float(normal["QVAL_LO"]) - 21.37677) < 0.0001
     assert abs(float(normal["QVAL_HI"]) - 71.669) < 0.001
     assert tumor["STATUS"] == "UNKNOWN" and tumor["FT"] == "PASS"
-    assert a[5] == "." and info(a)["NS"] == "63"
+    assert info(a)["NS"] == "63"
     assert abs(float(info(a)["NS_CALL_FRAC"]) - 1 / 63) < 1e-6
-    assert info(a)["NS_QVAL"] == tumor["QVAL_LO"]
+    assert a[5] == tumor["QVAL_LO"]
     assert samples(a)[-1]["FT"] == "NoDepth" and samples(a)[-1]["AF"] == "."
     assert b[6] == "ModelConflict" and samples(b)[0]["GT"] == "./."
+    assert b[5] == samples(b)[0]["QVAL"]
+    # With no passing carrier, keep the primary score and both rejection reasons in BCF.
+    raw = run(*args, "--solver", "profile", "--extra-robust", "--sb-snv", "0.01",
+              "-Ob", "-r", "m:5-5", *paths)
+    mixed = records(run(bcf, "view", "-H", "-", stdin=raw))[0]
+    assert mixed[6] == "ModelConflict;StrandBias"
+    assert float(mixed[5]) == max(float(s["QVAL"]) for s in samples(mixed))
     below = run(*args, "--solver", "profile", "--min-qval", "500", "--all-snvs", "-r", "m:25-25", *paths)
     low_q = next(r for r in records(below) if r[4] == "T")
     assert low_q[6] == "LowQVAL" and info(low_q)["NS_CALL_FRAC"] == "0"
-    assert info(low_q)["NS_QVAL"] == samples(b)[0]["QVAL"]
+    assert low_q[5] == samples(b)[0]["QVAL"]
     assert c[5:7] == [".", "NoFit"] and info(c)["FIT"] == "NO_BACKGROUND"
-    assert info(c)["ERR"] == info(c)["SIG"] == info(c)["NS_QVAL"] == info(c)["NS_CALL_FRAC"] == "."
+    assert info(c)["ERR"] == info(c)["SIG"] == info(c)["NS_CALL_FRAC"] == "."
     assert all(x["QVAL"] == x["QVAL_minAF"] == "." and x["GT"] == "./." for x in samples(c))
     # V1's cycling estimate stays available for comparison.
     old = records(run(*args, "--legacy-model", "-r", "m:5-5", *paths))[0]
@@ -682,7 +690,7 @@ def test_fit_states(d):
     # power or paired classification in the default mode.
     current = records(run(*args, "-r", "m:5-5", *paths))[0]
     assert info(current)["FIT"] == "COMPAT" and current[8:] == old[8:]
-    assert current[5:7] == old[5:7] and info(current)["NS_QVAL"] == info(old)["NS_QVAL"]
+    assert current[5:7] == old[5:7]
     assert "ITER_LIMIT" in info(current)["WARN"] and "RESIDUAL" in info(current)["WARN"]
     assert "OTHER_FITS" not in info(current)
     clean = [*args, "--extra-robust", "-r", "m:45-45"]
@@ -695,14 +703,13 @@ def test_fit_states(d):
         run("Rscript", "--vanilla", plot, pdf, stdin=low)
         assert pdf.read_bytes().startswith(b"%PDF")
     historic = records(run(*clean, "--solver", "legacy", *paths))[0]
-    assert guard[5:7] == [".", "PASS"] and guard[8:] == historic[8:]
-    assert info(guard)["NS_QVAL"] == info(historic)["NS_QVAL"] == "1000"
+    assert guard[5:7] == historic[5:7] == ["1000", "PASS"] and guard[8:] == historic[8:]
     assert "ZERO_BACKGROUND" in info(guard)["WARN"] and "ZERO_BACKGROUND" not in info(historic)["WARN"]
     for flag, limit in [("--min-ao", "51"), ("--min-af", ".51")]:
         assert not records(run(*clean, flag, limit, *paths))
         all_sites = records(run(*clean, flag, limit, "--all-snvs", *paths))
         assert len(all_sites) == 3 and all(info(x)["FIT"] == "SKIPPED" for x in all_sites)
-        assert all(x[6] == "NoFit" and info(x)["NS_QVAL"] == "." for x in all_sites)
+        assert all(x[5:7] == [".", "NoFit"] for x in all_sites)
 
     # Annotation is per ALT. Preserve input genotypes and filters, even when
     # one ALT has conflicting fits and the other has no remaining background.
