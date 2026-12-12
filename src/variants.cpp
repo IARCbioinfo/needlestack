@@ -209,7 +209,34 @@ int rename_exclusive(const char* from, const char* to) {
 }
 } // namespace
 
-Writer::Writer(const Options& opt, bcf_hdr_t* h) : path(opt.output), force(opt.force), header(h) {
+int BgzfPool::configure(const Options& opt, htsFile* input) {
+    if (!opt.io_threads) return opt.threads;
+    bool decompress = input && hts_get_format(input)->compression == bgzf;
+    auto m = mode(opt);
+    compress = m == "wb" || m == "wz";
+    int streams = int(compress) + int(decompress);
+    if (!streams) throw runtime_error("--io-threads requires BGZF variant input or output");
+    // Each BGZF stream also starts a reader or writer thread.
+    int compute = opt.threads - opt.io_threads - streams;
+    if (compute < 1)
+        throw runtime_error("increase -t to at least " + std::to_string(opt.io_threads + streams + 1) +
+                            " for this --io-threads setting");
+    pool.reset(hts_tpool_init(opt.io_threads));
+    if (!pool) throw runtime_error("cannot allocate BGZF workers");
+    if (decompress) {
+        htsThreadPool shared{pool.get(), 0};
+        check(hts_set_thread_pool(input, &shared), "cannot configure BGZF input workers");
+    }
+    return compute;
+}
+int BgzfPool::attach_output(htsFile* output) const {
+    if (!compress) return 0;
+    htsThreadPool shared{pool.get(), 0};
+    return hts_set_thread_pool(output, &shared);
+}
+
+Writer::Writer(const Options& opt, bcf_hdr_t* h, const BgzfPool& io)
+    : path(opt.output), force(opt.force), header(h) {
     auto m = mode(opt);
     if (path == "-")
         stream.reset(hts_open("-", m.c_str()));
@@ -226,7 +253,7 @@ Writer::Writer(const Options& opt, bcf_hdr_t* h) : path(opt.output), force(opt.f
         }
     }
     if (!stream) throw runtime_error("cannot open output: " + path);
-    if (bcf_hdr_write(stream.get(), h) < 0) {
+    if (io.attach_output(stream.get()) < 0 || bcf_hdr_write(stream.get(), h) < 0) {
         if (!tmp.empty()) unlink(tmp.c_str());
         throw runtime_error("cannot write header: " + path);
     }

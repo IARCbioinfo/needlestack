@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "cli.hpp"
+#include <htslib/thread_pool.h>
 #include <htslib/vcf.h>
 #include <memory>
 #include <stdexcept>
@@ -62,6 +63,16 @@ std::string warning(const Fit&);
 const char* fit_status(const Fit&);
 std::string other_fits(const Fit&);
 
+// Declare before input and output handles so the pool outlives both.
+class BgzfPool {
+    std::unique_ptr<hts_tpool, decltype(&hts_tpool_destroy)> pool{nullptr, hts_tpool_destroy};
+    bool compress = false;
+
+  public:
+    int configure(const Options&, htsFile* input = nullptr);
+    int attach_output(htsFile*) const;
+};
+
 class Writer {
     std::string path, tmp;
     bool force;
@@ -69,7 +80,7 @@ class Writer {
     bcf_hdr_t* header;
 
   public:
-    Writer(const Options&, bcf_hdr_t*);
+    Writer(const Options&, bcf_hdr_t*, const BgzfPool&);
     ~Writer();
     void write(bcf1_t*);
     void finish();

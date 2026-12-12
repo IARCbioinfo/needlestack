@@ -12,7 +12,7 @@ struct Options : ModelOptions {
     std::string reference, region, bed, pairs;
     std::string output = "-", bias = "SOR";
     char format = 0;
-    int threads = 1, mapq = 0, baseq = 13, max_depth = 0;
+    int threads = 1, io_threads = 0, mapq = 0, baseq = 13, max_depth = 0;
     int shard = 1, shards = 1;
     double threshold = 50, snv_bias = -1, indel_bias = -1, power_af = -1, normal_sigma = .1;
     bool filenames = false, baq = true, redo_baq = false, overlaps = true, indels = true, all = false,
@@ -48,7 +48,7 @@ struct Stats {
         written += s.written;
     }
 };
-Stats call(const Options&, Workers&);
-Stats annotate(const Options&, Workers&);
+Stats call(const Options&);
+Stats annotate(const Options&);
 void check_samples(int n, bool quiet);
 } // namespace ns

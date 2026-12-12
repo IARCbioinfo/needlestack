@@ -59,6 +59,7 @@ Model (both commands, requires at least 10 samples above minimum depth):
 
 I/O (both commands):
   -t, --threads INT      Total threads [1]
+      --io-threads INT   BGZF workers within -t (plus one thread per stream) [0]
   -o, --output FILE      File, FIFO, device or '-' for stdout [stdout]
       --force            Atomically replace an existing regular output
   -O, --output-type FMT  v VCF, z BGZF VCF, b BCF, u raw BCF [infer, else v]
@@ -116,6 +117,7 @@ Options parse(int argc, char** argv, bool ann) {
         SOLVER,
         LEGACY,
         QUIET,
+        IO_THREADS,
         FORCE,
         NAMES,
         SNVS,
@@ -132,6 +134,7 @@ Options parse(int argc, char** argv, bool ann) {
     const option flags[] = {{"help", 0, nullptr, 'h'},
                             {"version", 0, nullptr, 'V'},
                             {"threads", 1, nullptr, 't'},
+                            {"io-threads", 1, nullptr, IO_THREADS},
                             {"output", 1, nullptr, 'o'},
                             {"output-type", 1, nullptr, 'O'},
                             {"quiet", 0, nullptr, QUIET},
@@ -271,6 +274,9 @@ Options parse(int argc, char** argv, bool ann) {
                 throw Usage("--solver must be compat, profile or legacy");
             break;
         }
+        case IO_THREADS:
+            o.io_threads = integer(optarg, 0, 1024);
+            break;
         case FORCE:
             o.force = true;
             break;
@@ -355,8 +361,7 @@ int main(int argc, char** argv) {
         }
         if (cmd != "call" && cmd != "annotate") throw Usage("unknown command " + cmd);
         auto opt = parse(argc - 1, argv + 1, cmd == "annotate");
-        Workers workers(opt.threads);
-        auto s = cmd == "call" ? call(opt, workers) : annotate(opt, workers);
+        auto s = cmd == "call" ? call(opt) : annotate(opt);
         if (!opt.quiet) {
             std::cerr << "needlestack: " << s.positions << " sites, " << s.fitted << " fits, "
                       << s.written << " records, " << s.failed << " unresolved models";

@@ -612,7 +612,9 @@ void process(const Tile& t, const Options& opt, vector<Sample>& samples, const P
 }
 } // namespace
 
-Stats call(const Options& o, Workers& workers) {
+Stats call(const Options& o) {
+    BgzfPool io;
+    Workers workers(io.configure(o));
     check_samples(o.files.size(), o.quiet);
     reserve_descriptors(o.files.size(), o.threads);
     // HTSlib probaln_glocal initializes a shared Phred lookup table on
@@ -635,7 +637,7 @@ Stats call(const Options& o, Workers& workers) {
     }
     auto pairs = read_pairs(o.pairs, names);
     auto hdr = call_header(o, ref.contigs, names);
-    Writer out(o, hdr.get());
+    Writer out(o, hdr.get(), io);
     Stats stats;
     const Pos span = std::clamp<Pos>((64LL << 20) / (sizeof(Row) * samples.size()), 256, 65536);
     for (size_t i = 0; i < intervals.size();) {

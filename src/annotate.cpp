@@ -123,10 +123,12 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
     }
 }
 } // namespace
-Stats annotate(const Options& opt, Workers& workers) {
+Stats annotate(const Options& opt) {
+    BgzfPool io;
     File input(bcf_open(opt.files.front().c_str(), "r"), hts_close);
     if (!input) throw runtime_error("cannot open " + opt.files.front());
     if (hts_check_EOF(input.get()) < 1) throw runtime_error("missing BGZF EOF marker");
+    Workers workers(io.configure(opt, input.get()));
     Header h(bcf_hdr_read(input.get()), bcf_hdr_destroy);
     if (!h) throw runtime_error("cannot read VCF/BCF header");
     int n = bcf_hdr_nsamples(h.get());
@@ -147,7 +149,7 @@ Stats annotate(const Options& opt, Workers& workers) {
     check(bcf_hdr_append(h.get(), "##needlestackAnnotation=<depth=SUM_AD,reference=AD0>"),
           "cannot add annotation settings");
     check(bcf_hdr_sync(h.get()), "cannot finalize VCF header");
-    Writer out(opt, h.get());
+    Writer out(opt, h.get(), io);
     Stats total;
     const int batch = std::clamp(65536 / n, 1, 1024);
     vector<Record> records;

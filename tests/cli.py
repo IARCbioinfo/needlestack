@@ -274,7 +274,7 @@ def test_call(d):
         run(*args, "-o", out, *files, ok=False)
         assert out.read_bytes() == before
         out.write_bytes(b"old")
-        run(*args, "--force", "-o", out, *files)
+        run(*args, "-t", "4", "--io-threads", "1", "--force", "-o", out, *files)
         assert out.read_bytes() == before
     run(*args, "-o", os.devnull, *files)
     for target in (ref, files[0], d):
@@ -620,7 +620,15 @@ def test_annotation(d):
         assert samples(site)[0]["QVAL"] == ".,."
     # Exercise buffer reuse and deterministic ordering in a second batch.
     many = (header + row * 1024 + inv).encode()
-    assert run(*args, "-", stdin=many) == run(ns, "annotate", "-", stdin=many)
+    expected = run(ns, "annotate", "-", stdin=many)
+    assert run(*args, "-", stdin=many) == expected
+    for fmt in ("-Oz", "-Ob"):
+        encoded = run(bcf, "view", fmt, "-", stdin=many)
+        threaded = [ns, "annotate", "--io-threads", "1"]
+        run(*threaded, "-t", "3", fmt, "-", stdin=encoded, ok=False)
+        got = run(*threaded, "-t", "5", fmt, "-", stdin=encoded)
+        assert records(run(bcf, "view", "-H", "-", stdin=got)) == records(expected)
+    run(*threaded, "-t", "4", "-", stdin=data, ok=False)
     raw = run(bcf, "view", "-Ob", "-", stdin=data)
     assert records(run(bcf, "view", "-H", "-", stdin=run(*args, "-Ob", "-", stdin=raw))) == out
     # Non-informative depth cannot be assigned to REF. Correct only the model input.

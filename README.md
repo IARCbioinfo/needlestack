@@ -68,6 +68,8 @@ Check the [compatibility notes](benchmarks/README.md#implementation-and-compatib
 
 **Keep the full cohort in every task.** Splitting samples changes the fitted error distribution and the multiple-testing correction. Inside one process, `-t` sets the total thread count. Workers first decode different samples into bounded windows, then fit different positions. A single writer emits records in reference order. Each worker uses the same sample order regardless of scheduling.
 
+For dense compressed output or annotation, `--io-threads N` assigns N workers to a shared BGZF pool. The total `-t` budget also covers one HTSlib helper per compressed variant stream and at least one compute thread. For instance, `annotate -t 8 --io-threads 2 -Ob cohort.vcf.gz` leaves four compute threads. The default is synchronous I/O so that all threads are available for fitting. BAM and CRAM decoding stays parallel across samples.
+
 For distributed runs, `--shard I/N` selects the I-th of N disjoint slices of the target bases, numbered from 1. Each uses the same inputs and options. Concatenate in numeric shard order with `bcftools concat`. Indels belong to the shard containing their anchor. The split balances target bases, so runtime can still vary with depth.
 
 The [optional Nextflow DSL2 example](examples/nextflow/main.nf) scatters BCF shards and gathers a BGZF VCF with CSI index. Put the native executable and bcftools on the task PATH. Use a directory containing the cohort and its indexes, plus a fresh output directory. Omit `--bed` for the whole reference.
