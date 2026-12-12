@@ -4,6 +4,7 @@
 #include "expectations.hpp"
 
 #include <algorithm>
+#include <array>
 #include <boost/math/special_functions/beta.hpp>
 #include <boost/math/special_functions/digamma.hpp>
 #include <boost/math/tools/toms748_solve.hpp>
@@ -127,7 +128,7 @@ void check_equations(std::vector<Group>& groups, const std::vector<Observation>&
 // Search from the robust initializer in the direction of the score. Accept
 // a positive-to-negative crossing, or an outward step at the upper rate bound.
 double slope(std::vector<Group>& groups, const std::vector<Observation>& data, double initial,
-             double sigma) {
+             double sigma, double known) {
     auto f = [&](double beta) {
         double step = slope_step(groups, data, beta, sigma);
         if (!std::isfinite(step)) throw Unresolved{};
@@ -143,6 +144,8 @@ double slope(std::vector<Group>& groups, const std::vector<Observation>& data, d
         double y = f(b);
         if (std::abs(y) < 1e-10) return b;
         if ((x > 0) != (y > 0)) {
+            // The second start often brackets the same root as the first.
+            if (known >= std::min(a, b) && known <= std::max(a, b)) return known;
             double beta = x > 0 ? root(f, a, b, x, y) : root(f, b, a, y, x);
             if (std::abs(f(beta)) > 1e-7) throw Unresolved{};
             return beta;
@@ -172,17 +175,31 @@ std::vector<Model> flat_interval(const std::vector<Observation>& data) {
     return {{mean(min_sigma) / data[0].dp, min_sigma, {}, {}}, {mean(end) / data[0].dp, end, {}, {}}};
 }
 
+struct ProfilePoint {
+    double beta = 1; // outside the log-rate domain
+    double score = 0;
+};
+constexpr int steps = 24;
+using ProfileGrid = std::array<ProfilePoint, steps + 1>;
+
 // Follow the dispersion score after solving the conditional slope. A positive
 // score in r = 1/sigma points toward smaller sigma. Both endpoints may be
 // admissible, even with no interior negative-to-positive crossing.
 std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observation>& data,
-                         double initial, std::vector<Model> found = {}) {
+                         double initial, std::vector<Model> found, bool& flat_profile,
+                         ProfileGrid& grid) {
     double beta = 0;
-    auto profile = [&](double sigma) {
-        beta = slope(groups, data, initial, sigma);
+    auto profile = [&](double sigma, ProfilePoint* point = nullptr) {
+        beta = slope(groups, data, initial, sigma, point ? point->beta : 1.);
+        if (point && beta == point->beta) {
+            double rate = std::exp(beta);
+            for (auto& g : groups) g.mu = rate * g.dp;
+            return point->score;
+        }
         double scale = 0;
         double score = dispersion_score<false>(groups, data, sigma, &scale);
         if (!(scale > 0) || !std::isfinite(score)) throw Unresolved{};
+        if (point) *point = {beta, score / scale};
         return score / scale;
     };
     double flat = found.empty() ? 0 : found.back().sigma;
@@ -199,9 +216,10 @@ std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observati
     };
     // Six log-spaced intervals per decade. This is a bounded search, not
     // proof that an arbitrary redescending score has a unique solution.
-    constexpr int steps = 24;
     constexpr double eps = 1e-10;
     double prev = 0, lo = 0;
+    bool near_flat = groups.size() > 1;
+    double lower_rate = 0;
     if (flat > 0) {
         try {
             lo = profile(flat);
@@ -215,10 +233,24 @@ std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observati
         if (sigma <= flat) continue;
         double hi;
         try {
-            hi = profile(sigma);
+            hi = profile(sigma, &grid[i]);
         } catch (const Unresolved&) {
+            near_flat = false;
             prev = 0;
             continue;
+        }
+        // Unequal depths can weakly identify dispersion. Require a negligible
+        // score and only zero in the widest slope window at every grid point.
+        if (near_flat) {
+            double mu = groups.back().mu;
+            near_flat = std::abs(hi) <= tol && mu + 5 * std::sqrt(mu * (1 + sigma * mu)) <= 1;
+            if (i == 0) lower_rate = std::exp(beta);
+            if (near_flat && i == steps) {
+                size_t active = std::count_if(data.begin(), data.end(), [](auto o) { return !o.ao; });
+                if (2 * active <= data.size()) return {};
+                flat_profile = true;
+                return {{lower_rate, min_sigma, {}, {}}, {std::exp(beta), max_sigma, {}, {}}};
+            }
         }
         if ((i == 0 && hi >= -eps) || (i == steps && hi <= eps)) accept(sigma);
         if (prev && lo < -eps && hi >= 0 && !(i == steps && hi <= eps)) {
@@ -270,9 +302,23 @@ void estimate(const std::vector<Observation>& data, int max_dp, Fit& result, Sol
     if (solver != Solver::Legacy && groups.size() == 1) interval = flat_interval(data);
     result.flat = !interval.empty();
     if (solver == Solver::Profile) {
-        auto models = solve(groups, data, std::log(initial), std::move(interval));
+        ProfileGrid grid;
+        auto models = solve(groups, data, std::log(initial), interval, result.flat, grid);
         double median = std::max(quantile(.5), .1 * af.size() / sum_dp);
-        if (models.empty() && initial != median) models = solve(groups, data, std::log(median));
+        // Distinct conditional slope roots can coexist at the same dispersion.
+        if (initial != median) {
+            auto second = solve(groups, data, std::log(median), std::move(interval), result.flat, grid);
+            for (auto& m : second) {
+                auto same = [&](const Model& a) {
+                    return std::abs(a.sigma - m.sigma) <= 1e-7 * m.sigma &&
+                           std::abs(a.error - m.error) <= 1e-7 * m.error;
+                };
+                if (std::none_of(models.begin(), models.end(), same)) models.push_back(std::move(m));
+            }
+            std::sort(models.begin(), models.end(), [](const Model& a, const Model& b) {
+                return a.sigma == b.sigma ? a.error < b.error : a.sigma < b.sigma;
+            });
+        }
         if (models.empty()) {
             result.status = FitStatus::Unresolved;
             return;

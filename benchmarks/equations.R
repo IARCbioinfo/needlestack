@@ -63,7 +63,10 @@ check_fit <- function(fields, dp, y, key, legacy) {
     if (length(other)) {
         params <- strsplit(other, "[/|]")[[1]]
         models <- rbind(models, matrix(as.numeric(params), ncol = 2, byrow = TRUE))
-        stopifnot(all(diff(models[, 2]) > 0), grepl("MULTIPLE_FITS", fields[8]))
+        # Two distinct conditional rates can share a dispersion boundary.
+        ds <- diff(models[, 2])
+        stopifnot(all(ds > 0 | (ds == 0 & diff(models[, 1]) > 0)),
+                  grepl("MULTIPLE_FITS", fields[8]))
     }
     stopifnot(all(models[, 1] > 0 & models[, 1] <= 1),
               all(models[, 2] >= .001 & models[, 2] <= 10))

@@ -65,6 +65,33 @@ int main() {
     near(flat.range(29).first, 38.83750812, 1e-6);
     expect(flat.range(29).second > 50, "conflicting fits");
 
+    // The mean and median reach different, majority-supported slope roots.
+    std::vector<Observation> cluster(40, {1000, 0, 1000});
+    cluster[0] = {1000, 15, 985};
+    for (int i = 1; i <= 18; ++i) cluster[i] = {1000, 6, 994};
+    cluster[19] = {1000, 1, 999};
+    auto branches = fit(cluster, opt);
+    expect(branches.status == FitStatus::Lower && branches.alternatives.size() == 1,
+           "retain both slope branches");
+    near(branches.error, .00013835, 1e-8);
+    near(branches.alternatives[0].sigma, 2.9871, .00001);
+    near(branches.range(0).first, 3.2037, .001);
+    near(branches.range(0).second, 234.1, .1);
+
+    // Independent direct sums give |dispersion score| below 6.5e-7
+    // throughout the grid when a single control changes depth by one.
+    std::vector<Observation> almost(40, {500, 0, 500});
+    almost[0] = {500, 7, 493};
+    for (int dp : {499, 500, 501}) {
+        almost.back() = {dp, 0, dp};
+        auto weak = fit(almost, opt);
+        expect(weak.flat && weak.status == FitStatus::Lower && weak.alternatives.size() == 1 &&
+                   weak.alternatives[0].sigma == 10,
+               "weakly identified dispersion");
+        near(weak.range(0).first, 46.07, .01);
+        near(weak.range(0).second, 132.77, .01);
+    }
+
     // The fitted rate can reach its upper bound before dispersion is solved.
     std::vector<Observation> boundary(20, {10000, 0, 10000});
     for (int i = 0; i < 10; ++i) boundary[i] = {31, 31, 0};
