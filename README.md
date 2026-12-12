@@ -73,16 +73,16 @@ For I/O-bound workloads such as `--all-snvs` or mostly unfitted VCFs, `--io-thre
 
 For distributed runs, `--shard I/N` selects the I-th of N disjoint slices of the target bases, numbered from 1. Each uses the same inputs and options. Concatenate in numeric shard order with `bcftools concat`. Indels belong to the shard containing their anchor. The split balances target bases, so runtime can still vary with depth.
 
-The [optional Nextflow DSL2 example](examples/nextflow/main.nf) scatters BCF shards and gathers a BGZF VCF with CSI index. Put the native executable and bcftools on the task PATH. Use a directory containing the cohort and its indexes, plus a fresh output directory. Omit `--bed` for the whole reference.
+The [optional Nextflow DSL2 example](examples/nextflow/main.nf) scatters BCF shards and gathers a BGZF VCF with CSI index. Put the native executable and bcftools on the task PATH. Supply `--bams` with a directory containing alignments and indexes or a text manifest with one BAM or CRAM path per line. The wrapper resolves relative paths against the manifest directory, stages adjacent indexes and preserves list order. Use a fresh output directory. Choose `--region contig:start-end` or `--bed`, or omit both for the whole reference.
 
 ```sh
 nextflow run ./examples/nextflow/main.nf --ref reference.fa --bams cohort \
     --bed panel.bed --parts 8 --threads 4 --outdir results
 ```
 
-The example writes a manifest inside each task so the shell argument limit does not constrain the cohort. Pass `--pairs pairs.tsv` for paired calls. Use underscores in Nextflow parameter names. Calling accepts `--no_baq` or `--redo_baq`, `--min_baseq`, `--min_mapq`, `--max_depth`, `--min_qval`, `--sb_type`, `--sb_snv`, `--sb_indel`, `--power_min_af` and `--sigma_normal`. Both commands accept `--solver`, `--min_dp`, `--min_ao`, `--min_af`, `--extra_robust`, `--extra_af`, `--extra_min` and `--extra_max`.
+The example writes a manifest inside each task so the shell argument limit does not constrain the cohort. Pass `--pairs pairs.tsv` for paired calls. Use underscores in Nextflow parameter names. Calling accepts `--use_file_name`, `--no_indels`, `--all_snvs`, `--no_baq` or `--redo_baq`, `--min_baseq`, `--min_mapq`, `--max_depth`, `--min_qval`, `--sb_type`, `--sb_snv`, `--sb_indel`, `--power_min_af` and `--sigma_normal`. Both commands accept `--solver`, `--min_dp`, `--min_ao`, `--min_af`, `--extra_robust`, `--extra_af`, `--extra_min` and `--extra_max`.
 
-To annotate an existing cohort, run one threaded task. The result is `annotated.vcf.gz` in input order without an index.
+To annotate an existing cohort, run one threaded task. The result is `annotated.vcf.gz` in input order without an index. `--ad_depth` selects the optional sum-of-AD mode.
 
 ```sh
 nextflow run ./examples/nextflow/main.nf --annotate cohort.bcf \
