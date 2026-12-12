@@ -12,6 +12,7 @@ struct Options : ModelOptions {
     std::string reference, region, bed, pairs;
     std::string output = "-", bias = "SOR";
     char format = 0;
+    unsigned output_mode = 0600;
     int threads = 1, io_threads = 0, mapq = 0, baseq = 13, max_depth = 0;
     int shard = 1, shards = 1;
     double threshold = 50, snv_bias = -1, indel_bias = -1, power_af = -1, normal_sigma = .1;

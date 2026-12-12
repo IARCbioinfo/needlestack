@@ -334,6 +334,17 @@ def test_call(d):
         run(*args, "-t", "4", "--io-threads", "1", "--force", "-o", out, *files)
         assert out.read_bytes() == before
     run(*args, "-o", os.devnull, *files)
+    null_link = d / "null"
+    null_link.symlink_to(os.devnull)
+    run(*args, "-o", null_link, *files)
+    assert null_link.is_symlink()
+    for stream_path in ("/dev/stdout", "/dev/fd/1"):
+        if os.path.exists(stream_path):
+            assert records(run(*args, "-o", stream_path, *files)) == full
+    for mask, mode in ((0o022, 0o644), (0o002, 0o664), (0o077, 0o600)):
+        output = d / f"mode-{mask}.vcf"
+        subprocess.run([*args, "-o", output, *files], umask=mask, check=True, capture_output=True)
+        assert output.stat().st_mode & 0o777 == mode
     for target in (ref, files[0], d):
         run(*args, "--force", "-o", target, *files, ok=False)
     link = d / "alias"
@@ -342,15 +353,18 @@ def test_call(d):
     assert link.is_symlink()
     fifo = d / "stream"
     os.mkfifo(fifo)
+    fifo_link = d / "stream-link"
+    fifo_link.symlink_to(fifo)
     sink = d / "sink.vcf"
-    with sink.open("wb") as stream, subprocess.Popen(["cat", fifo], stdout=stream) as reader:
-        try:
-            run(*args, "-o", fifo, *files)
-            assert reader.wait(timeout=10) == 0
-        finally:
-            reader.kill()
-    assert records(sink.read_bytes()) == full
-    assert fifo.is_fifo()
+    for dest in (fifo, fifo_link):
+        with sink.open("wb") as stream, subprocess.Popen(["cat", fifo], stdout=stream) as reader:
+            try:
+                run(*args, "-o", dest, *files)
+                assert reader.wait(timeout=10) == 0
+            finally:
+                reader.kill()
+        assert records(sink.read_bytes()) == full
+    assert fifo.is_fifo() and fifo_link.is_symlink()
     assert records(run(bcf, "view", "-H", "-", stdin=run(*args, "-Ou", *files))) == full
     cram = d / "S00.cram"
     run(sam, "view", "-C", "-T", ref, "-o", cram, files[0])
@@ -744,9 +758,10 @@ def test_annotation(d):
     for fmt in ("-Oz", "-Ob"):
         encoded = run(bcf, "view", fmt, "-", stdin=many)
         threaded = [ns, "annotate", "--io-threads", "1"]
-        run(*threaded, "-t", "3", fmt, "-", stdin=encoded, ok=False)
-        got = run(*threaded, "-t", "5", fmt, "-", stdin=encoded)
-        assert records(run(bcf, "view", "-H", "-", stdin=got)) == records(expected)
+        run(*threaded, "-t", "1", fmt, "-", stdin=encoded, ok=False)
+        for threads in ("2", "4"):
+            got = run(*threaded, "-t", threads, fmt, "-", stdin=encoded)
+            assert records(run(bcf, "view", "-H", "-", stdin=got)) == records(expected)
     run(*threaded, "-t", "4", "-", stdin=data, ok=False)
     raw = run(bcf, "view", "-Ob", "-", stdin=data)
     assert records(run(bcf, "view", "-H", "-", stdin=run(*args, "-Ob", "-", stdin=raw))) == out

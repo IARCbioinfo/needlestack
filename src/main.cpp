@@ -10,6 +10,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string_view>
+#include <sys/stat.h>
 
 namespace ns {
 namespace {
@@ -58,9 +59,11 @@ Model (both commands, requires at least 10 samples above minimum depth):
       --legacy-model     Alias for --solver legacy
 
 I/O (both commands):
-  -t, --threads INT      Total threads [1]
-      --io-threads INT   BGZF workers within -t (plus one thread per stream) [0]
-  -o, --output FILE      File, FIFO, device or '-' for stdout [stdout]
+  -t, --threads INT      Total compute and BGZF workers [1]
+      --io-threads INT   BGZF workers for I/O-bound jobs, at most -t minus one [0]
+                         HTSlib stream coordinators are additional threads
+  -o, --output FILE      File (respects umask), FIFO, device or '-' for stdout
+                         Symlinks allowed for FIFOs and character devices
       --force            Atomically replace an existing regular output
   -O, --output-type FMT  v VCF, z BGZF VCF, b BCF, u raw BCF [infer, else v]
       --quiet            Suppress run summary
@@ -368,6 +371,10 @@ int main(int argc, char** argv) {
         }
         if (cmd != "call" && cmd != "annotate") throw Usage("unknown command " + cmd);
         auto opt = parse(argc - 1, argv + 1, cmd == "annotate");
+        // Read the process mask before starting any worker threads.
+        mode_t mask = umask(0);
+        umask(mask);
+        opt.output_mode = 0666 & ~mask;
         auto s = cmd == "call" ? call(opt) : annotate(opt);
         if (!opt.quiet) {
             std::cerr << "needlestack: " << s.positions << " sites, " << s.fitted << " fits, "

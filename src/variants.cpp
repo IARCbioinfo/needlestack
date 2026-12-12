@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <charconv>
 #include <climits>
 #include <cmath>
 #include <cstdio>
@@ -182,17 +183,37 @@ int open_output(const Options& opt, string& tmp) {
     const auto& path = opt.output;
     struct stat s;
     if (lstat(path.c_str(), &s) == 0) {
+        bool symlink = S_ISLNK(s.st_mode);
+        if (symlink && stat(path.c_str(), &s) != 0)
+            throw runtime_error("cannot resolve " + path + ": " + strerror(errno));
         if (S_ISCHR(s.st_mode) || S_ISFIFO(s.st_mode)) {
-            int fd = open(path.c_str(), O_WRONLY | O_NOFOLLOW);
+            int fd;
+#ifdef __APPLE__
+            // Darwin's /dev/fd entries report synthetic inodes. Check the actual
+            // descriptor and duplicate it, including for shell process substitution.
+            if (path == "/dev/stdout" || path.compare(0, 8, "/dev/fd/") == 0) {
+                int source = STDOUT_FILENO;
+                if (path != "/dev/stdout") {
+                    const char* end = path.data() + path.size();
+                    auto r = std::from_chars(path.data() + 8, end, source);
+                    if (r.ec != std::errc{} || r.ptr != end)
+                        throw runtime_error("invalid output descriptor: " + path);
+                }
+                if (fstat(source, &s) != 0) throw runtime_error("cannot inspect descriptor: " + path);
+                fd = dup(source);
+            } else
+#endif
+                fd = open(path.c_str(), O_WRONLY | (symlink ? 0 : O_NOFOLLOW));
             if (fd < 0) throw runtime_error("cannot open " + path + ": " + strerror(errno));
             struct stat actual;
-            if (fstat(fd, &actual) != 0 || actual.st_dev != s.st_dev || actual.st_ino != s.st_ino) {
+            if (fstat(fd, &actual) != 0 || (!S_ISCHR(actual.st_mode) && !S_ISFIFO(actual.st_mode)) ||
+                actual.st_dev != s.st_dev || actual.st_ino != s.st_ino) {
                 close(fd);
                 throw runtime_error("output changed during open: " + path);
             }
             return fd;
         }
-        if (!S_ISREG(s.st_mode)) throw runtime_error("unsupported output type: " + path);
+        if (symlink || !S_ISREG(s.st_mode)) throw runtime_error("unsupported output type: " + path);
         if (!opt.force) throw runtime_error("output already exists: " + path);
         protect_inputs(opt, s);
     } else if (errno != ENOENT) {
@@ -201,6 +222,12 @@ int open_output(const Options& opt, string& tmp) {
     tmp = path + ".tmp.XXXXXX";
     int fd = mkstemp(tmp.data());
     if (fd < 0) throw runtime_error("cannot create " + path + ": " + strerror(errno));
+    if (fchmod(fd, opt.output_mode) != 0) {
+        int code = errno;
+        close(fd);
+        unlink(tmp.c_str());
+        throw runtime_error("cannot set permissions for " + path + ": " + strerror(code));
+    }
     return fd;
 }
 
@@ -223,12 +250,12 @@ int BgzfPool::configure(const Options& opt, htsFile* input) {
     bool decompress = input && hts_get_format(input)->compression == bgzf;
     auto m = mode(opt);
     compress = m == "wb" || m == "wz";
-    int streams = int(compress) + int(decompress);
-    if (!streams) throw runtime_error("--io-threads requires BGZF variant input or output");
-    // Each BGZF stream also starts a reader or writer thread.
-    int compute = opt.threads - opt.io_threads - streams;
+    if (!compress && !decompress)
+        throw runtime_error("--io-threads requires BGZF variant input or output");
+    // HTSlib stream coordinators wait on queues and do not consume worker slots.
+    int compute = opt.threads - opt.io_threads;
     if (compute < 1)
-        throw runtime_error("increase -t to at least " + std::to_string(opt.io_threads + streams + 1) +
+        throw runtime_error("increase -t to at least " + std::to_string(opt.io_threads + 1) +
                             " for this --io-threads setting");
     pool.reset(hts_tpool_init(opt.io_threads));
     if (!pool) throw runtime_error("cannot allocate BGZF workers");
@@ -263,11 +290,13 @@ Writer::Writer(const Options& opt, bcf_hdr_t* h, const BgzfPool& io)
     }
     if (!stream) throw runtime_error("cannot open output: " + path);
     if (io.attach_output(stream.get()) < 0 || bcf_hdr_write(stream.get(), h) < 0) {
+        stream.reset();
         if (!tmp.empty()) unlink(tmp.c_str());
         throw runtime_error("cannot write header: " + path);
     }
 }
 Writer::~Writer() {
+    stream.reset();
     if (!tmp.empty()) unlink(tmp.c_str());
 }
 void Writer::write(bcf1_t* record) {
