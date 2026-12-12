@@ -131,6 +131,13 @@ def test_call(d):
         assert info(r)["DP"] == "2000"
     assert samples(rows[4])[0]["AO"] == "20" and samples(rows[5])[2]["AO"] == "18"
     assert samples(rows[6])[0]["SB"] == "50,50,10,10"
+    # The SNV threshold must not override the indel threshold during genotyping.
+    indels = records(run(*args, "--sb-snv", "0.1", "--sb-indel", "1", *files))
+    assert [(r[1], samples(r)[0]["GT"]) for r in indels if r[1] in ("50", "60")] == [
+        ("50", "0/1"),
+        ("50", "0/0"),
+        ("60", "0/1"),
+    ]
     assert len(records(run(*args, "--no-indels", *files))) == 4
     assert len(records(run(*args, "--min-ao", "21", *files))) == 0
     assert len(records(run(*args, "--min-af", ".21", *files))) == 0
@@ -138,6 +145,8 @@ def test_call(d):
     assert len(records(run(*args, "--sb-type", "FS", "--sb-snv", "0.01", *files))) == 7
 
     bed = d / "targets.bed"
+    bed.write_text("chr1\t10\t20\n")
+    assert [r[1] for r in records(run(*args, "-L", bed, *files))] == ["20"]
     bed.write_text("track name=example\nchr1\t49\t60\nchr1\t0\t20\nchr1\t9\t50\n")
     manifest = "".join(str(p) + "\n" for p in files).encode()
     full = records(run(*args, "-L", bed, "-b", "-", stdin=manifest))
@@ -150,6 +159,16 @@ def test_call(d):
         assert info(overlap[0])["WARN"] == "NO_FIT" and samples(overlap[0])[0]["GT"] == "./."
     capped = records(run(*args, "--all-snvs", "-d", "40", "-r", "chr1:1-1", *files))
     assert samples(capped[0])[0]["DP"] == "40" and info(capped[0])["CONT"].startswith("NNNx")
+    # Crossing the former default limit must retain the last observation.
+    deep = d / "deep.bam"
+    header = run(sam, "view", "-H", files[0])
+    read = f"r\t0\tchr1\t1\t60\t1M\t*\t0\t0\t{seq[0]}\tI\tRG:Z:r\n".encode()
+    run(sam, "view", "-b", "-o", deep, "-", stdin=header + read * 50001)
+    run(sam, "index", deep)
+    site = [*args, "--all-snvs", "-r", "chr1:1-1"]
+    uncapped = run(*site, deep, *files[1:])
+    assert uncapped == run(*site, "-d", "0", deep, *files[1:])
+    assert samples(records(uncapped)[0])[0]["DP"] == "50001"
     # Mixed simple/indel reads must respect file order when capped.
     limited = records(run(*args, "-d", "40", "-r", "chr1:10-10", *files))
     assert samples(limited[0])[0]["AO"] == "16"

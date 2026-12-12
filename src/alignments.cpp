@@ -306,6 +306,7 @@ struct Reader {
             if (k >= 4) continue;
             auto& row = sample.rows[j];
             if (row.depth >= cap) {
+                if (!opt.max_depth) throw runtime_error("sample depth exceeds integer range");
                 sample.masks[j] = CAP;
                 continue;
             }
@@ -391,6 +392,7 @@ struct Reader {
                     sample.masks[off] = CAP;
                     break;
                 }
+                if (row.depth == INT_MAX) throw runtime_error("sample depth exceeds integer range");
                 ++row.depth;
                 bool reverse = bam_is_rev(p.b);
                 row.bases[base].add(reverse);

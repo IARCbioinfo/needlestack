@@ -12,7 +12,7 @@ struct Options : ModelOptions {
     std::string reference, region, bed, pairs;
     std::string output = "-", bias = "SOR";
     char format = 0;
-    int threads = 1, mapq = 0, baseq = 13, max_depth = 50000;
+    int threads = 1, mapq = 0, baseq = 13, max_depth = 0;
     int shard = 1, shards = 1;
     double threshold = 50, snv_bias = -1, indel_bias = -1, power_af = -1, normal_sigma = .1;
     bool filenames = false, baq = true, overlaps = true, indels = true, all = false, quiet = false;

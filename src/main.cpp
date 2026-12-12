@@ -29,7 +29,7 @@ Calling (one coordinate-sorted, indexed BAM or CRAM per sample):
       --use-file-name    Use file stems instead of read group SM tags
   -q, --min-mapq INT     Minimum mapping quality [0]
   -Q, --min-baseq INT    Minimum base quality after BAQ and overlap handling [13]
-  -d, --max-depth INT    Per-sample usable depth limit, 0 for unlimited [50000]
+  -d, --max-depth INT    Per-sample usable depth limit [0, unlimited]
   -B, --no-baq           Disable base alignment quality adjustment
   -x, --count-overlaps   Count overlapping mates independently
       --no-indels        Only consider SNVs
