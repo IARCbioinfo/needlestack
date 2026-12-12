@@ -95,6 +95,17 @@ python3 -B benchmarks/panel.py "$scratch/data/1000G_CEU_TP53" "$scratch/chr17.vc
 
 This small germline comparison identifies a sensitivity cost of rejecting discordant fits. Independent truth sets are still needed for low-frequency somatic variants, paired calls and difficult indels. [Issue 201](https://github.com/IARCbioinfo/needlestack/issues/201) tracks this work.
 
+## Second review checks
+
+We repeated the comparison on the same Mac with the native code at `3b1a5cd`. Over three runs on the 93 TP53 samples, median times for R and four native workers were 4.392 and 0.131 seconds with stored BQ tags, and 4.390 and 0.716 seconds after removing the tags. The two paths agreed on all 11 called alleles. Across all 65 fitted SNVs the maximum absolute QVAL difference was 0.0005 Phred. The comparator checks the deletion separately. For the inverted site at 17:7579472 it verifies SOR and RVSB for all 93 samples by testing REF against ALT using the original strand counts.
+
+Two additional checks used five measured runs per configuration after warm-up.
+
+- With BAQ computed on a [62 kb tile](../tests/capped.py) and one capped position, the single-thread median at `-d 200` fell from 0.216 seconds at `b0376c3` to 0.117 seconds. Uncapped medians were 0.114 seconds for both.
+- Annotating 4,000 fitted sites in 40 samples from BGZF VCF to BGZF VCF with `-t 4 --io-threads 1` took 0.082 seconds, down from 0.099 seconds. Synchronous I/O took 0.054 seconds on the revised build. All configurations gave identical records.
+
+Run `python3 -B tests/nextflow.py needlestack samtools bcftools` with these tools and Nextflow on PATH to compare directory and manifest inputs with direct calls. The test includes a mixed BAM and CRAM manifest, a region and an unrestricted run.
+
 ## Measurements at 3962f43
 
 We timed the native build at `3962f43` on 12 December 2026. Values are median elapsed seconds over five local runs per configuration on an Apple M5 with 24 GiB RAM, macOS arm64, Apple Clang 21 Release build, HTSlib and samtools 1.25, R 4.5.2. We read local files repeatedly without flushing the filesystem cache. Both paths use BAQ and the native timings include the default residual checks.

@@ -33,6 +33,22 @@ def vcf(path):
     return names, records
 
 
+def sor(rf, rr, af, ar):
+    # Evaluate the odds expression with small positive entries in zero cells.
+    if not (rf * ar or rr * af):
+        return -1
+    p, q, r, s = (z or 1e-30 for z in (rf, rr, af, ar))
+    odds = p * s / (q * r)
+    return min(99, math.log((odds + 1 / odds) * min(p, q) / max(p, q) * max(r, s) / min(r, s)))
+
+
+def rvsb(rf, rr, af, ar):
+    if not (rf + af and rr + ar and af + ar):
+        return -1
+    forward, reverse = af / (rf + af), ar / (rr + ar)
+    return max(forward, reverse) / (forward + reverse)
+
+
 def compare(old, new):
     a, x = vcf(old)
     b, y = vcf(new)
@@ -42,6 +58,7 @@ def compare(old, new):
     underflows = 0
     junctions = 0
     strand_limits = 0
+    inverted = 0
     for site, (qual, info, samples) in x.items():
         new_qual, new_info, new_samples = y[site]
         if site == ("17", "7579643", "CCCCCAGCCCTCCAGGT", "C"):
@@ -71,18 +88,18 @@ def compare(old, new):
                 if l[field] != r[field]:
                     raise ValueError(f"{site} {sample} {field}: {l[field]} vs {r[field]}")
             q = "QVAL_INV" if "QVAL_INV" in l else "QVAL"
+            inverted += q == "QVAL_INV"
             peak = max(peak, abs(float(l[q]) - float(r[q])))
             for field in (q, "SOR", "RVSB", "FS", "QVAL_minAF"):
                 u, v = float(l[field]), float(r[field])
-                if field == "SOR" and u == -1:
-                    # Check the limiting value independently using the original
-                    # odds expression with small positive entries in zero cells.
+                if q == "QVAL_INV" and field in ("SOR", "RVSB"):
+                    # Historical values test ALT. Independently test REF against ALT here.
+                    rf, rr, af, ar = map(int, l["SB"].split(","))
+                    u = (sor if field == "SOR" else rvsb)(af, ar, rf, rr)
+                elif field == "SOR" and u == -1:
                     rf, rr, af, ar = map(int, l["SB"].split(","))
                     if (bool(rf) != bool(rr)) and (rf * ar or rr * af):
-                        p, qrev, ralt, s = (z or 1e-30 for z in (rf, rr, af, ar))
-                        odds = p * s / (qrev * ralt)
-                        u = min(99, math.log((odds + 1 / odds) * min(p, qrev) / max(p, qrev)
-                                             * max(ralt, s) / min(ralt, s)))
+                        u = sor(rf, rr, af, ar)
                         strand_limits += 1
                 if field == "QVAL_minAF" and math.isinf(u) and math.isfinite(v) and v > 3000:
                     underflows += 1
@@ -92,7 +109,8 @@ def compare(old, new):
         f"{len(a)} samples x {len(x) - junctions} alleles agree. "
         f"{junctions} corrected junctions checked separately. Max |delta QVAL| {peak:.6g}. "
         f"{underflows} infinite legacy power scores now finite. "
-        f"{strand_limits} corrected strand limits checked separately."
+        f"{strand_limits} corrected strand limits checked separately. "
+        f"{inverted} inverted sample scores checked against raw strands."
     )
 
 

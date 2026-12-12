@@ -5,8 +5,10 @@
 - Added `needlestack call` and `needlestack annotate`, threaded execution, indexed BAM and CRAM input, streaming VCF and BCF, and [optional Nextflow sharding](examples/nextflow/main.nf). The original workflow remains available.
 - Removed the default depth limit. Corrected [paired power and strand filters](https://github.com/IARCbioinfo/needlestack/issues/197), [indel junction counts](https://github.com/IARCbioinfo/needlestack/issues/198) and [BED coordinates](https://github.com/IARCbioinfo/needlestack/issues/200). BAQ remains enabled.
 - Added [fit diagnostics](README.md#fit-diagnostics) and explicit solver selection. `compat` enforces full-cohort thresholds before exclusions and restores v1 scores with a `ZERO_BACKGROUND` warning when only zeros remain. The profile solver and its agreement rule now require `--solver profile`. See [validation results and limitations](benchmarks/README.md).
-- Annotation uses the sum of allele depths for modelling and keeps input DP and AD. Corrected opposite-strand SOR, unlisted potential donors and mate counting at zero base quality.
-- Added explicit BAQ recomputation, safe output replacement, FIFO and device support, optional BGZF workers and capped pileup batching. Fixed low-error plots. Extended the DSL2 example with paired calls, thresholds and annotation.
+- Annotation uses the larger of DP and sum(AD) to retain depth after splitting multiallelic records. DP is optional. Fully missing AD contributes zero observations. Use `--ad-depth` to model sum(AD) alone. Input fields are preserved.
+- Corrected opposite-strand SOR, inverted strand tests, unlisted potential donors and mate counting at zero base quality. Tumours can share one matched normal.
+- Limited capped replay to affected columns and accelerated clipped and extended CIGARs. BGZF queue coordinators no longer consume compute slots. Outputs respect umask and support symlinks to FIFOs and character devices.
+- Added explicit BAQ recomputation, safe output replacement, FIFO and device support, optional BGZF workers and capped pileup batching. Fixed low-error plots. Extended the DSL2 example with manifests, regions, calling options and annotation.
 - Added release and sanitizer jobs. CircleCI now tests the native container without publishing legacy test outputs.
 
 ## [v1.1](https://github.com/IARCbioinfo/needlestack/tree/v1.1) (2019-05-21)
