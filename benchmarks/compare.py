@@ -41,6 +41,7 @@ def compare(old, new):
     peak = 0
     underflows = 0
     junctions = 0
+    strand_limits = 0
     for site, (qual, info, samples) in x.items():
         new_qual, new_info, new_samples = y[site]
         if site == ("17", "7579643", "CCCCCAGCCCTCCAGGT", "C"):
@@ -73,6 +74,16 @@ def compare(old, new):
             peak = max(peak, abs(float(l[q]) - float(r[q])))
             for field in (q, "SOR", "RVSB", "FS", "QVAL_minAF"):
                 u, v = float(l[field]), float(r[field])
+                if field == "SOR" and u == -1:
+                    # Check the limiting value independently using the original
+                    # odds expression with small positive entries in zero cells.
+                    rf, rr, af, ar = map(int, l["SB"].split(","))
+                    if (bool(rf) != bool(rr)) and (rf * ar or rr * af):
+                        p, qrev, ralt, s = (z or 1e-30 for z in (rf, rr, af, ar))
+                        odds = p * s / (qrev * ralt)
+                        u = min(99, math.log((odds + 1 / odds) * min(p, qrev) / max(p, qrev)
+                                             * max(ralt, s) / min(ralt, s)))
+                        strand_limits += 1
                 if field == "QVAL_minAF" and math.isinf(u) and math.isfinite(v) and v > 3000:
                     underflows += 1
                 elif not math.isclose(u, v, rel_tol=1e-5, abs_tol=0.01 if field == q else 1e-5):
@@ -80,7 +91,8 @@ def compare(old, new):
     print(
         f"{len(a)} samples x {len(x) - junctions} alleles agree. "
         f"{junctions} corrected junctions checked separately. Max |delta QVAL| {peak:.6g}. "
-        f"{underflows} infinite legacy power scores now finite."
+        f"{underflows} infinite legacy power scores now finite. "
+        f"{strand_limits} corrected strand limits checked separately."
     )
 
 
@@ -127,6 +139,7 @@ def main():
     parser.add_argument("data", type=Path, help="1000G_CEU_TP53 directory or output of deep.py")
     parser.add_argument("--binary", type=Path, default=ROOT / "build/needlestack")
     parser.add_argument("--converter", type=Path, required=True, help="compiled mpileup2readcounts")
+    parser.add_argument("--redo-baq", action="store_true", help="pass -E to both callers")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument(
@@ -176,6 +189,10 @@ def main():
         ],
     ]
     cmd = [args.binary.resolve(), "call", "-f", ref, "-r", region, "--min-qval", threshold]
+    if args.redo_baq:
+        old[0].insert(2, "-E")
+        cmd.append("-E")
+    print("BAQ:", "recompute (-E)" if args.redo_baq else "use stored BQ when available", data)
     threads = sorted({1, args.threads})
     times = {t: [] for t in [0, *threads]}
     with tempfile.TemporaryDirectory() as folder:
@@ -205,6 +222,17 @@ def main():
                     if path.read_bytes() != (d / "0.1.vcf").read_bytes():
                         raise ValueError("Native output differed between runs")
             compare(d / "legacy.vcf", d / "0.1.vcf")
+            # Keep only the first header when gathering the ordered slices.
+            if region.startswith("17:"):
+                joined = bytearray()
+                for part in range(1, 4):
+                    shard = [*cmd, "-t", str(args.threads), "--shard", f"{part}/3", *bams]
+                    chunk = subprocess.check_output(shard, **kw)
+                    for line in chunk.splitlines(keepends=True):
+                        if part == 1 or not line.startswith(b"#"):
+                            joined.extend(line)
+                if joined != (d / "0.1.vcf").read_bytes():
+                    raise ValueError("Reassembled TP53 shards differ from the single-thread VCF")
             # The optional profile comparison is outside the timings.
             profile = d / "profile.vcf"
             subprocess.run([*cmd, "--solver", "profile", "-o", profile, *bams], check=True, **kw)

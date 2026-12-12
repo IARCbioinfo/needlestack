@@ -4,7 +4,10 @@
 
 - Added `needlestack call` and `needlestack annotate`, threaded execution, indexed BAM and CRAM input, streaming VCF and BCF, and [optional Nextflow sharding](examples/nextflow/main.nf). The original workflow remains available.
 - Removed the default depth limit. Corrected [paired power and strand filters](https://github.com/IARCbioinfo/needlestack/issues/197), [indel junction counts](https://github.com/IARCbioinfo/needlestack/issues/198) and [BED coordinates](https://github.com/IARCbioinfo/needlestack/issues/200). BAQ remains enabled.
-- Added [fit diagnostics](README.md#fit-diagnostics) and explicit solver selection. Compared with the earlier development build, `compat` restores v1 scoring where background counts remain. The profile solver and its agreement rule now require `--solver profile`. See [validation results and limitations](benchmarks/README.md).
+- Added [fit diagnostics](README.md#fit-diagnostics) and explicit solver selection. `compat` enforces full-cohort thresholds before exclusions and restores v1 scores with a `ZERO_BACKGROUND` warning when only zeros remain. The profile solver and its agreement rule now require `--solver profile`. See [validation results and limitations](benchmarks/README.md).
+- Annotation uses the sum of allele depths for modelling and keeps input DP and AD. Corrected opposite-strand SOR, unlisted potential donors and mate counting at zero base quality.
+- Added explicit BAQ recomputation, safe output replacement, FIFO and device support, optional BGZF workers and capped pileup batching. Fixed low-error plots. Extended the DSL2 example with paired calls, thresholds and annotation.
+- Added release and sanitizer jobs. CircleCI now tests the native container without publishing legacy test outputs.
 
 ## [v1.1](https://github.com/IARCbioinfo/needlestack/tree/v1.1) (2019-05-21)
 [Full Changelog](https://github.com/IARCbioinfo/needlestack/compare/v1.0...v1.1)

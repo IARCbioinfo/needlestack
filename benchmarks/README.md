@@ -95,23 +95,30 @@ python3 -B benchmarks/panel.py "$scratch/data/1000G_CEU_TP53" "$scratch/chr17.vc
 
 This small germline comparison identifies a sensitivity cost of rejecting discordant fits. Independent truth sets are still needed for low-frequency somatic variants, paired calls and difficult indels. [Issue 201](https://github.com/IARCbioinfo/needlestack/issues/201) tracks this work.
 
-## Measurements at 050a8c6
+## Measurements at 3962f43
 
-Median elapsed seconds over five local runs per configuration on an Apple M5 with 24 GiB RAM, macOS arm64, Apple Clang 21 Release build, HTSlib and samtools 1.25, R 4.5.2. Inputs were local and repeatedly read, with no attempt to flush the filesystem cache. Native timings include the default residual checks. See [earlier measurements of the profile solver](https://github.com/IARCbioinfo/needlestack/blob/d641de9/benchmarks/README.md#measurements-at-2ad749b) for a separate run.
+We timed the native build at `3962f43` on 12 December 2026. Values are median elapsed seconds over five local runs per configuration on an Apple M5 with 24 GiB RAM, macOS arm64, Apple Clang 21 Release build, HTSlib and samtools 1.25, R 4.5.2. We read local files repeatedly without flushing the filesystem cache. Both paths use BAQ and the native timings include the default residual checks.
 
-| Cohort | Original | Native, 1 thread | Native, 4 threads | Speedup, 1 / 4 threads |
+| Cohort and BAQ work | Original | Native, 1 thread | Native, 4 threads | Speedup, 1 / 4 threads |
 | --- | ---: | ---: | ---: | ---: |
-| 93 public TP53 samples, 7,148 bases | 4.7252 | 0.3014 | 0.1172 | 15.7× / 40.3× |
-| 24 synthetic samples, 150 bases, BAQ computed | 8.5769 | 2.9593 | 1.0497 | 2.9× / 8.2× |
-| 24 synthetic samples, 150 bases, artificial zero BAQ offsets | 6.2598 | 0.1249 | 0.0511 | 50.1× / 122.6× |
+| 93 TP53 samples, original stored BQ tags | 4.5217 | 0.3170 | 0.1314 | 14.3× / 34.4× |
+| Same TP53 samples, BQ tags removed | 4.5169 | 2.1740 | 0.7312 | 2.1× / 6.2× |
+| 24 synthetic samples, BAQ computed | 8.0966 | 2.8703 | 0.9309 | 2.8× / 8.7× |
+| Same synthetic panel, artificial zero BAQ offsets | 5.4173 | 0.1293 | 0.0460 | 41.9× / 117.7× |
 
-The deep panel contains 240,000 single-end 150M reads, 8,000 to 12,000 per sample. Its three engineered SNVs are in one sample. BAQ stays enabled in all three comparisons. The public BAMs include stored BQ tags. The first synthetic case computes base alignment quality from reads and reference. The second uses artificial BQ tags that leave every base quality unchanged. This isolates the fast counting path but changes the evidence (450 fits versus 435 with BAQ computed). Neither timing determines whether BAQ is appropriate for a particular workflow.
+**Use the second TP53 row when estimating performance for inputs without stored base alignment qualities.** In the public fixture 321,588 of 323,401 alignment records carry BQ tags. HTSlib can reuse these adjustments. Stripping the tags forces computation on eligible reads and changes the compressed input size. A separate single run with `-E` on the original files gave 2.1893 s and 0.7316 s with one and four native threads. Neither comparison determines whether BAQ is appropriate for another workflow.
 
-In separate four-thread runs, macOS `/usr/bin/time -l` reported maximum resident sizes of 57.0 MiB for TP53, 8.5 MiB for computed BAQ and 7.4 MiB for artificial zero offsets. These are small, warm-cache tests, and the synthetic input strongly favors contiguous counting. A whole exome, whole genome, network filesystem or large paired-end cohort can have a very different cost and memory profile.
+The deep panel contains 240,000 single-end 150M reads, 8,000 to 12,000 per sample. Its three engineered SNVs are in one sample. The artificial BQ tags leave base qualities unchanged, isolating the fast counting path. This changes the evidence (450 fits versus 435 with BAQ computed). These small fixtures cannot predict whole-genome, network filesystem or large paired-end performance.
 
-**Regression timing.** The [regression benchmark](regression.R) removes alignment processing. It generates 450 synthetic alleles in 24 samples, with depths from 8,000 to 12,000. The original `glmrob.nb` ran on counts already in memory. Its median over five runs was 7.442 seconds. Native `annotate`, including process startup and reading and writing plain VCF, took 0.070 seconds on one thread and 0.039 seconds on four. The largest printed QVAL difference over 10,800 scores was 0.00041 Phred. No decision changed at 50 Phred in this test.
+In separate four-thread runs, peak resident sizes from macOS `wait4` were 57.1 and 59.1 MiB for TP53 with and without tags, 8.5 MiB for the synthetic panel with BAQ computed and 7.5 MiB with artificial zero offsets. A separate ten-sample stress test put 40,000 single-end 25M1I25M alignments at one position in one sample with BAQ disabled. Peak memory fell from 20.2 MiB at unlimited depth to 5.1 MiB with `-d 200`. Capped processing can retain more reads when possible mate overlaps span a batch boundary.
 
-**Call differences.** At QVAL 50 the default and R both called 11 TP53 alleles. Four emitted alleles carried a residual warning. The [panel comparison](#tp53-cross-check) details the four genotypes that changed under the experimental profile solver. All paths called all three engineered SNVs in both synthetic fixtures. Lowering the threshold to zero also matched the 65 fitted TP53 SNVs within 0.0005 Phred and the 450 synthetic candidates with artificial zero offsets within 0.0005 Phred. The indel counts were checked separately below. Native one- and four-thread VCFs were byte identical. With Nextflow 26.10.8, the TP53 target split into three tasks and the synthetic reference split into four tasks produced the same records as the respective unsharded runs. The three-task TP53 comparison also passed with `--solver profile`.
+**Compressed I/O.** We annotated a 50,000-site BGZF VCF with 40 samples, writing compressed BCF. Each observation had uniformly sampled integer depth from 1,000 to 3,000 and zero to two ALT reads, so all sites skipped fitting. Across five alternating runs at `-t 8`, median elapsed time was 0.270 s with synchronous I/O and 0.195 s with `--io-threads 2`. The output bytes matched. Scheduling fewer compute workers can cost time on fit-heavy data.
+
+**Regression timing.** The [regression benchmark](regression.R) removes alignment processing. It generates 450 synthetic alleles in 24 samples, with depths from 8,000 to 12,000. The original `glmrob.nb` ran on counts already in memory. Its median over five runs was 7.464 seconds. Native `annotate`, including process startup and reading and writing plain VCF, took 0.074 seconds on one thread and 0.039 seconds on four. The largest printed QVAL difference over 10,800 scores was 0.00041 Phred. No decision changed at 50 Phred in this test.
+
+**Call differences.** At QVAL 50 the default and R both called 11 TP53 alleles. Four emitted alleles carried a residual warning. Four sample SOR values previously reported as undefined now have finite limits. The benchmark checks these with the original odds expression using tiny positive values in zero cells. At threshold zero, 65 TP53 SNVs matched within 0.0005 Phred, with 13 corrected SOR values. The indel counts were checked separately below. All paths called all three engineered SNVs in both synthetic fixtures. The 450 synthetic candidates with artificial zero offsets matched within 0.0004 Phred.
+
+**Parallel checks.** On TP53, one thread, four threads and three ordered shards gathered under one header produced byte-identical native VCFs, including across both BQ conditions. With Nextflow 26.10.8, the three-part TP53 run with `--redo_baq` and a two-part synthetic paired run gave the same records as the respective unsharded runs. Annotation of a 78-record public joint VCF matched direct compressed CLI output byte for byte. The [panel comparison](#tp53-cross-check) details the four genotypes that changed under the experimental profile solver.
 
 **Indel check.** The TP53 deletion at 17:7579643 has 4,012 usable anchor bases. The v1 INFO/DP was 5,167 after adding the 1,155 ALT reads a second time. Counting junctions excludes 71 reads ending at the anchor and six mismatches. The resulting DP is 3,935, with 1,006 forward and 1,774 reverse reference reads, and 299 forward and 856 reverse ALT reads. These counts can be checked directly in the mpileup bases column. The CLI test also covers competing events, reference skips, complex replacements, strand bias and an inverted insertion.
 
@@ -129,10 +136,20 @@ git clone https://github.com/mfoll/NGS_data_test.git "$scratch/data"
 git -C "$scratch/data" checkout --detach dc302c0ba5757c0c712dd7f962b85cf2d44b6727
 python3 benchmarks/deep.py "$scratch/deep"
 python3 benchmarks/deep.py --uncached "$scratch/uncached"
-for data in "$scratch/data/1000G_CEU_TP53" "$scratch/deep" "$scratch/uncached"
+tp53="$scratch/data/1000G_CEU_TP53"
+mkdir -p "$scratch/stripped/BAM"
+cp "$tp53"/17.fasta.gz* "$scratch/stripped/"
+for bam in "$tp53"/BAM/*.bam
+do
+    stripped="$scratch/stripped/BAM/$(basename "$bam")"
+    samtools view -b -x BQ -o "$stripped" "$bam"
+    samtools index "$stripped"
+done
+for data in "$tp53" "$scratch/stripped" "$scratch/deep" "$scratch/uncached"
 do
     python3 benchmarks/compare.py "$data" --converter "$scratch/converter" --repeats 5
 done
+python3 benchmarks/compare.py "$tp53" --converter "$scratch/converter" --redo-baq --repeats 1
 python3 benchmarks/compare.py "$scratch/data/1000G_CEU_TP53" \
     --converter "$scratch/converter" --all-fits --repeats 1
 python3 benchmarks/compare.py "$scratch/deep" \
@@ -144,11 +161,11 @@ Rscript --vanilla benchmarks/simulation.R build/needlestack
 Rscript --vanilla benchmarks/simulation.R build/needlestack --high-dispersion
 ```
 
-[compare.py](compare.py) is scoped to these fixtures. It uses 17:7572815-7579962, the standard 1-based interpretation of the supplied TP53 BED interval. It times the R pipeline and the default native solver, rejects nondeterminism across native runs, compares the default with R and reports changes under the experimental profile solver. The extra profile comparison is untimed. The reference baseline uses contemporary samtools flag equivalents for the legacy pileup command. Small floating-point tolerances allow VCF formatting differences.
+[compare.py](compare.py) is scoped to these fixtures. It uses 17:7572815-7579962, the standard 1-based interpretation of the supplied TP53 BED interval. It times the R pipeline and the default native solver, rejects nondeterminism across native runs, compares the default with R and reports changes under the experimental profile solver. TP53 shard checks and the extra profile comparison are untimed. `--redo-baq` passes `-E` to both samtools and the native caller. The reference baseline uses contemporary samtools flag equivalents for the legacy pileup command. Small floating-point tolerances allow VCF formatting differences.
 
 ## Implementation and compatibility
 
-- **Counting.** A sample is decoded once per target window. A contiguous alignment that needs no mate correction increments strand counters directly. HTSlib handles complex CIGARs and paired overlap adjustment. If both paths contribute to a capped window, it is replayed through HTSlib to preserve input order. The default is unlimited usable depth (`-d 0`). An explicit `-d 50000` keeps the first 50,000 usable bases per sample and site. The legacy pileup iterator limited read admission instead. The reference runs use a limit of 50,000 and neither timed fixture reaches it. Active pileup memory can still grow with depth. Count matrices target about 64 MiB per window, with additional storage for alignments, indexes, sparse indels and output batches.
+- **Counting.** A sample is decoded once per target window. A contiguous alignment that needs no mate correction increments strand counters directly. HTSlib handles complex CIGARs and paired overlap adjustment. If both paths contribute to a capped window, it is replayed through HTSlib to preserve input order. The default is unlimited usable depth (`-d 0`). An explicit `-d 50000` keeps the first 50,000 usable bases per sample and site. The legacy pileup iterator limited read admission instead. The reference runs use a limit of 50,000 and none of the timed fixtures reach it. Capped pileups drain in batches when overlap handling permits. Active pileup memory can still grow with depth. Count matrices target about 64 MiB per window, with additional storage for alignments, indexes, sparse indels and output batches.
 - **Candidate selection.** A byte mask across samples identifies possible alternate bases before constructing cohort vectors. Sparse indels are keyed by anchor and inserted sequence or deletion length. The combined depth counts an indel anchor only once. The historical VCF added indel AO again to INFO/DP. Standard BED coordinates and padded edge contexts also correct legacy boundary behavior.
 - **Compatibility and legacy modes.** Both retain the Tukey-filtered initial rate, zero-intercept mean, dispersion range 0.001 to 10, Tukey constants 5 and 3, 30-iteration limit and v1 slope stopping rule. Equal depths share expectations. Short supports use probability and digamma recurrences. Wider supports retain the 100-point natural spline and integrate its pieces analytically. The offset regression is a scalar weighted update. The bracketed dispersion solve uses Boost.Math TOMS 748. A non-bracketing score returns the original lower bound. Differences near iteration limits can arise from root finding, spline integration and floating-point order.
 - **Scoring.** The inclusive negative binomial tail uses a regularized incomplete beta function. BH correction is per allele over all samples, including those omitted from the extra-robust fit. Power and Fisher strand statistics are computed only for records eligible for output. Hypothetical Holm scores reuse sorted probabilities and prefix maxima. The lower 1% quantile in R gives a count met or exceeded with at least 99% probability under the assumed alternative. This is consistent with the supplement's intent of a minimum expected count. The CLI retains this definition and uses a log-tail calculation when a probability would underflow. The 72 legacy power scores in the three deep-panel calls were infinite. The new scores are finite. The call threshold and QVAL cap are unchanged.
