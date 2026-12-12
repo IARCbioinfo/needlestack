@@ -12,6 +12,7 @@
 - Native `call` now reports the site score in `INFO/NS_QVAL` and the fraction of covered samples called in `INFO/NS_CALL_FRAC`. Both exclude rejected carriers on PASS sites. QUAL is missing and INFO/AF is omitted. See [migration guidance](README.md#how-to-interpret-a-call). Diagnostic SNVs now carry explicit site filters.
 - Skipped alignments without sequence and corrected depth-cap diagnostics. Standard output aliases now work with regular files and sockets.
 - Added the required ID and quoted the settings in structured Needlestack header lines. The plotting example accepts both header formats.
+- Validated contig names, encoded special characters in donor names within `FORMAT/STATUS` and converted ambiguous bases in deletion REF alleles according to VCF 4.3.
 - The experimental profile solver searches from the filtered mean and median and retains both dispersion limits on nearly flat zero-count profiles.
 - Added release and sanitizer jobs. CircleCI now tests the native container without publishing legacy test outputs.
 

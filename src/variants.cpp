@@ -160,8 +160,18 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
     for (auto [t, n] : pairs) {
         if (t < 0 || s[t].status != "SOMATIC") continue;
         string others;
-        for (auto i : donors)
-            if (matched[i] != n) others += "_" + string(h->samples[i]);
+        for (auto i : donors) {
+            if (matched[i] == n) continue;
+            others += '_';
+            for (char c : std::string_view(h->samples[i])) {
+                if (c == '%')
+                    others += "%25";
+                else if (c == '=')
+                    others += "%3D";
+                else
+                    others += c;
+            }
+        }
         if (!others.empty()) s[t].status = "POSSIBLE_CONTAMINATION_FROM" + others;
     }
 }

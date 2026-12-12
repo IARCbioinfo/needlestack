@@ -45,7 +45,11 @@ struct Reference {
         for (int i = 0; i < faidx_nseq(fai.get()); ++i) {
             string name = faidx_iseq(fai.get(), i);
             Pos size = faidx_seq_len64(fai.get(), name.c_str());
-            if (size <= 0 || name.find_first_of(",<>\t\r\n ") != string::npos)
+            // VCF 4.3 uses the SAM reference name alphabet.
+            constexpr auto allowed = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                                     "!#$%&*+./:;=?@^_|~-";
+            if (size <= 0 || name.empty() || name.front() == '*' || name.front() == '=' ||
+                name.find_first_not_of(allowed) != string::npos)
                 throw runtime_error("invalid reference contig " + name);
             contigs.emplace_back(name, size);
             ids.emplace(name, i);
@@ -164,10 +168,17 @@ struct Tile {
     }
     Allele allele(Pos pos, int del, const string& inserted, bool snv = false) const {
         if (del >= size - pos) throw runtime_error("deletion beyond reference end");
-        string anchor(1, seq[pos - left]);
+        string reference = slice(pos, pos + 1 + del);
+        // VCF 4.3 requires the first possible base in A,C,G,T order for
+        // ambiguous REF codes other than N. HTSlib stores those bases as bits.
+        for (char& c : reference) {
+            int mask = seq_nt16_table[(unsigned char)c];
+            c = mask == 0 || mask == 15 ? 'N' : seq_nt16_str[mask & -mask];
+        }
+        string alt = snv ? inserted : reference.front() + inserted;
         Pos split = snv ? pos : pos + 1;
         string context = slice(split - 3, split) + "x" + slice(pos + 1 + del, pos + 4 + del);
-        return {rid, pos, slice(pos, pos + 1 + del), snv ? inserted : anchor + inserted, context};
+        return {rid, pos, std::move(reference), std::move(alt), std::move(context)};
     }
 };
 
@@ -248,7 +259,8 @@ struct Sample {
                 name = tag.s;
             }
         }
-        if (name.empty() || name.find_first_of(" \t\r\n:,;") != string::npos)
+        if (name.empty() || name.find_first_of(":,;") != string::npos ||
+            std::any_of(name.begin(), name.end(), [](unsigned char c) { return c <= ' '; }))
             throw runtime_error("invalid or absent sample name in " + path + " (see --use-file-name)");
     }
     int tid(const std::pair<string, int64_t>& contig) {

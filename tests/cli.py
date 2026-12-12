@@ -236,6 +236,14 @@ def test_call(d):
     pairs.write_text("TUMOR NORMAL\nS00 S02\n")
     at20 = samples(records(run(*args, "--pairs", pairs, *files))[1])
     assert at20[1]["FT"] == "PASS" and at20[1]["STATUS"] == "."
+    # A donor name in a FORMAT value must survive VCF percent decoding.
+    donor = d / "S%3A=1.bam"
+    donor.symlink_to(files[1])
+    Path(str(donor) + ".bai").symlink_to(str(files[1]) + ".bai")
+    encoded = run(*args, "--pairs", pairs, "--use-file-name", "-r", "chr1:20-20",
+                  files[0], donor, *files[2:])
+    assert b"\tS%3A=1\t" in encoded
+    assert samples(records(encoded)[0])[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S%253A%3D1"
     assert at20[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S01"
     pairs.write_text("TUMOR NORMAL\nS00 S02\nS03 S01\n")
     at20 = samples(records(run(*args, "--pairs", pairs, *files))[1])
@@ -274,6 +282,19 @@ def test_call(d):
     assert samples(rows[4])[2]["SB"] == "41,41,0,0"
     assert info(rows[4])["RO"] == info(rows[5])["RO"] == "1962"
     assert info(rows[6])["RO"] == "1980"
+    # Ambiguity codes within a deletion affect only the written REF allele.
+    for bases, expected in (("ry", "AC"), ("KN", "GN")):
+        ambiguous = d / f"{bases}.fa"
+        ambiguous.write_text(">chr1\n" + seq[:60] + bases + seq[62:] + "\n")
+        run(sam, "faidx", ambiguous)
+        deletion = records(run(ns, "call", "-f", ambiguous, "-B", "-q", "10",
+                               "-r", "chr1:60-60", *files))[0]
+        assert deletion[3:5] == [seq[59] + expected, seq[59]]
+        assert deletion[7] == rows[6][7]
+    invalid = d / "invalid.fa"
+    invalid.write_text(">chr1\n" + seq + "\n>bad[name]\nACGT\n")
+    run(sam, "faidx", invalid)
+    run(ns, "call", "-f", invalid, "-r", "chr1:60-60", *files, ok=False)
     # The SNV threshold must not override the indel threshold during genotyping.
     indels = records(run(*args, "--sb-snv", "0.1", "--sb-indel", "1", *files))
     assert [(r[1], samples(r)[0]["GT"]) for r in indels if r[1] in ("50", "60")] == [
