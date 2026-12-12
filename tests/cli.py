@@ -100,6 +100,10 @@ def test_call(d):
     pairs.write_text("normal\ttumour\nS01\tS00\n")
     result = run(*args, "--pairs", pairs, *files)
     rows = records(result)
+    assert b",solver=compat>" in result
+    assert result == run(*args, "--pairs", pairs, "--solver", "compat", *files)
+    for opts in [("--solver", "unknown"), ("--solver", "profile", "--legacy-model")]:
+        run(*args, *opts, *files, ok=False)
     assert result == run(*args, "--pairs", pairs, "-t", "4", *files)
     assert [(int(r[1]), r[3], r[4]) for r in rows] == [
         *((p, seq[p - 1], other(seq[p - 1])) for p in (10, 20, 30, 40)),
@@ -147,7 +151,7 @@ def test_call(d):
     assert samples(rows[0])[0]["SB"] == "42,42,8,8"
     assert samples(rows[0])[0]["DP"] == "100"
     assert samples(rows[3])[0]["RO"] == "16" and "QVAL_INV" in samples(rows[3])[0]
-    assert info(rows[3])["WARN"] == "INV_REF"
+    assert {"INV_REF", "SINGLE_SUPPORT"} <= set(info(rows[3])["WARN"].split("/"))
     for r in rows[4:]:
         assert info(r)["DP"] == "2000"
     assert samples(rows[4])[0]["AO"] == "20" and samples(rows[5])[2]["AO"] == "18"
@@ -311,7 +315,8 @@ def test_junctions(d):
     snv = records(run(*args, "-L", bed, "--all-snvs", "--no-indels", *files))[0]
     assert samples(snv)[0]["DP"] == "109" and samples(snv)[0]["RO"] == "108"
     inv = records(run(*args, "-r", "j:40-40", *files))[0]
-    assert info(inv)["WARN"] == "INV_REF" and info(inv)["RO"] == "20"
+    assert {"INV_REF", "SINGLE_SUPPORT"} <= set(info(inv)["WARN"].split("/"))
+    assert info(inv)["RO"] == "20"
     assert float(samples(inv)[0]["QVAL_INV"]) > 50
     assert samples(inv)[1]["RO"] == "0"
 
@@ -351,7 +356,7 @@ def test_fit_states(d):
     pair = d / "models.tsv"
     pair.write_text("TUMOR\tNORMAL\nM1\tM0\n")
     args = [ns, "call", "-f", ref, "-B", "--min-dp", "1", "--pairs", pair]
-    a, b, c = records(run(*args, "--extra-robust", *paths))
+    a, b, c = records(run(*args, "--solver", "profile", "--extra-robust", *paths))
     assert a[6] == "PASS" and info(a)["WARN"] == "MULTIPLE_FITS"
     assert info(a)["FIT"] == "SIG_MIN" and info(a)["OTHER_FITS"].endswith("|10")
     normal, tumor = samples(a)[:2]
@@ -368,6 +373,15 @@ def test_fit_states(d):
     old = records(run(*args, "--legacy-model", "-r", "m:5-5", *paths))[0]
     assert info(old)["FIT"] == "LEGACY" and info(old)["WARN"] == "ITER_LIMIT"
     assert abs(float(samples(old)[0]["QVAL"]) - 21.49) < 0.02
+    # A numerical warning must not let the experimental solver change GT,
+    # power or paired classification in the default mode.
+    current = records(run(*args, "-r", "m:5-5", *paths))[0]
+    assert info(current)["FIT"] == "COMPAT" and current[8:] == old[8:]
+    assert current[5:7] == old[5:7]
+    assert "ITER_LIMIT" in info(current)["WARN"] and "RESIDUAL" in info(current)["WARN"]
+    assert "OTHER_FITS" not in info(current)
+    guard = records(run(*args, "--extra-robust", "-r", "m:45-45", *paths))[0]
+    assert guard[5:7] == [".", "NoFit"] and info(guard)["FIT"] == "NO_BACKGROUND"
 
     # Annotation is per ALT. Preserve input genotypes and filters, even when
     # one ALT has conflicting fits and the other has no remaining background.
@@ -383,13 +397,59 @@ def test_fit_states(d):
     )
     cells = ["0/1:100:96,4,0"] + ["0/2:100:50,0,50"] * 10 + ["0/0:100:100,0,0"] * 53
     line = "m\t5\t.\tA\tG,T\t90\tTest\t.\tGT:DP:AD\t" + "\t".join(cells) + "\n"
-    raw = run(ns, "annotate", "--extra-robust", "-Ob", "-", stdin=(header + line).encode())
+    ann = [ns, "annotate", "--extra-robust", "-Ob"]
+    raw = run(*ann, "--solver", "profile", "-", stdin=(header + line).encode())
     row = records(run(bcf, "view", "-H", "-", stdin=raw))[0]
     assert row[5:7] == ["90", "Test"] and samples(row)[0]["GT"] == "0/1"
     assert info(row)["FIT"] == "SIG_MIN,NO_BACKGROUND"
     assert info(row)["OTHER_FITS"].endswith("|10,.")
     for key in ["QVAL", "QVAL_LO", "QVAL_HI"]:
         assert samples(row)[0][key] == samples(b)[0][key] + ",."
+    raw = run(*ann, "-", stdin=(header + line).encode())
+    row = records(run(bcf, "view", "-H", "-", stdin=raw))[0]
+    assert info(row)["FIT"] == "COMPAT,NO_BACKGROUND"
+    # This v1 fit stops early even though neither equation is satisfied.
+    for key in ["SLOPE_RES", "DISP_RES"]:
+        value, absent = info(row)[key].split(",")
+        assert float(value) < -1e-6 and absent == "."
+    assert info(row)["WARN"] == (
+        "SLOPE_RESIDUAL/DISPERSION_RESIDUAL/SINGLE_SUPPORT/FLAT_PROFILE,EXTRA_ROBUST_GL/NO_FIT"
+    )
+
+
+def test_sparse():
+    # Fix the only nonzero count. Perturb one of the 39 controls by one read.
+    header = (
+        "##fileformat=VCFv4.3\n##contig=<ID=m,length=3>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Counts">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t"
+        + "\t".join(f"M{i}" for i in range(40))
+        + "\n"
+    )
+    for i, dp in enumerate([99, 100, 101], 1):
+        cells = ["100:95,5", f"{dp}:{dp},0"] + ["100:100,0"] * 38
+        header += f"m\t{i}\t.\tA\tG\t90\tPASS\t.\tDP:AD\t" + "\t".join(cells) + "\n"
+    data = header.encode()
+    legacy = run(ns, "annotate", "--legacy-model", "-", stdin=data)
+    assert legacy == run(ns, "annotate", "--solver", "legacy", "-", stdin=data)
+    rows = records(run(ns, "annotate", "-", stdin=data))
+    assert len(rows) == 3 and [r[8:] for r in rows] == [r[8:] for r in records(legacy)]
+    for i, row in enumerate(rows):
+        f = info(row)
+        assert "SINGLE_SUPPORT" in f["WARN"] and abs(float(f["SLOPE_RES"])) < 1e-6
+        assert ("DISPERSION_RESIDUAL" in f["WARN"]) == (i != 1)
+        assert ("ITER_LIMIT" in f["WARN"]) == (i != 1)
+        assert ("FLAT_PROFILE" in f["WARN"]) == (i == 1)
+        assert abs(float(samples(row)[0]["QVAL"]) - [48.5681, 46.2004, 44.0758][i]) < 0.01
+    assert float(info(rows[0])["DISP_RES"]) > 3e-6
+    assert float(info(rows[2])["DISP_RES"]) < -3e-6
+    profile = records(run(ns, "annotate", "--solver", "profile", "-", stdin=data))
+    assert all("SINGLE_SUPPORT" in info(row)["WARN"] for row in profile)
+    assert "FLAT_PROFILE" in info(profile[1])["WARN"]
+    assert [info(row)["FIT"] for row in profile] == ["SIG_MIN", "SIG_MIN", "SIG_MAX"]
+    mid = samples(profile[1])[0]
+    assert float(mid["QVAL_LO"]) < 32 and float(mid["QVAL_HI"]) > 84
 
 
 def test_annotation(d):
@@ -415,7 +475,9 @@ def test_annotation(d):
     assert all(float(x) > 0 for x in info(out[0])["ERR"].split(","))
     assert float(samples(out[0])[17]["QVAL"].split(",")[0]) > 50
     assert float(samples(out[0])[18]["QVAL"].split(",")[1]) > 50
-    assert info(out[1])["WARN"] == "INV_REF,."
+    inverted, other_flags = info(out[1])["WARN"].split(",")
+    assert {"INV_REF", "SINGLE_SUPPORT"} <= set(inverted.split("/"))
+    assert "SINGLE_SUPPORT" in other_flags and "INV_REF" not in other_flags
     assert samples(out[1])[0]["QVAL"].startswith(".,")
     assert samples(out[1])[0]["QVAL_INV"].endswith(",.")
     # Missing AD in every sample is stored as Number=1, including in BCF.
@@ -443,6 +505,7 @@ def test_annotation(d):
 
 
 if __name__ == "__main__":
+    test_sparse()
     with tempfile.TemporaryDirectory(prefix="needle test ") as folder:
         test_call(Path(folder))
         test_junctions(Path(folder))

@@ -5,6 +5,7 @@ params.bams = null
 params.bed = null
 params.parts = 4
 params.threads = 2
+params.solver = 'compat'
 params.outdir = 'results'
 
 process CALL {
@@ -30,7 +31,7 @@ process CALL {
     reads=(samples/*.bam samples/*.cram)
     indices=(ref/*.fai)
     needlestack call -f "\${indices[0]%.fai}" $bed --shard $part/$parts \
-        -t $task.cpus -o ${prefix}.bcf "\${reads[@]}"
+        --solver $params.solver -t $task.cpus -o ${prefix}.bcf "\${reads[@]}"
     """
 }
 
@@ -53,6 +54,7 @@ process GATHER {
 
 workflow {
     if (!params.ref || !params.bams) error 'Supply --ref FASTA and --bams DIRECTORY'
+    if (!(params.solver in ['compat', 'profile', 'legacy'])) error 'solver must be compat, profile or legacy'
     def parts = params.parts as int
     if (parts < 1 || (params.threads as int) < 1) error 'parts and threads must be positive'
     def reference = [file(params.ref, checkIfExists: true),

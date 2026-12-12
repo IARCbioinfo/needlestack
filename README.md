@@ -4,7 +4,7 @@ Needlestack estimates a sequencing error model for each candidate allele across 
 
 **Native CLI, 2.0.0-dev.** This development version runs as one C++17 program. It reads indexed BAM and CRAM files through HTSlib, fits the robust negative binomial model in memory and writes VCF or BCF. R, samtools and Nextflow are optional for downstream reports, testing and orchestration. The [original Nextflow and R workflow](LEGACY.md) is still available for existing analyses.
 
-**Validation in progress.** The default solver withheld some [independently supported TP53 genotypes](benchmarks/README.md#tp53-cross-check) and detected fewer [simulated low-frequency targets](benchmarks/README.md#low-frequency-simulation) than the legacy solver. Review these differences before changing an established analysis. [Issue 201](https://github.com/IARCbioinfo/needlestack/issues/201) tracks calibration.
+**Development build.** The default keeps historical scores and adds [numerical diagnostics](#fit-diagnostics). The experimental `--solver profile` withheld three [panel-supported TP53 genotypes](benchmarks/README.md#tp53-cross-check). It also detected fewer [simulated low-frequency targets](benchmarks/README.md#low-frequency-simulation). Review the [changes from v1](benchmarks/README.md#implementation-and-compatibility) before switching an established analysis. [Issue 201](https://github.com/IARCbioinfo/needlestack/issues/201) tracks calibration.
 
 ## Quick start
 
@@ -91,20 +91,36 @@ For each allele, the fitted mean is `ERR × DP` and variance is `mean + SIG × m
 
 ### Fit diagnostics
 
-**Select `FILTER=PASS` for sites and inspect each sample's `GT` and `FT`.** The caller also writes filtered records for failed fits and conflicting results. A single high QVAL can occur in either a strand-filtered sample or a sample where two fits disagree.
+**Use `FILTER=PASS` for sites and inspect each sample's `GT` and `FT`.** Inspect `INFO/WARN` separately. A sample can pass the call threshold even when the background estimate needs review. Both commands record the solver in the `##needlestackModel` header. The Nextflow example accepts the same `--solver` option.
 
-The default solver checks the two robust estimating equations and the allowed dispersion limits. `INFO/FIT` distinguishes an interior solution (`INTERIOR`) from a constrained one (`SIG_MIN` at 0.001 or `SIG_MAX` at 10). When there are several solutions, the lowest-dispersion solution supplies `ERR`, `SIG`, `QVAL` or `QVAL_INV`, and QUAL. `WARN=MULTIPLE_FITS` flags the allele and `OTHER_FITS` lists the other rate and dispersion pairs. The search is bounded and may miss solutions.
-
-| Result | Interpretation |
+| Mode | Scoring and decisions |
 |---|---|
-| `QVAL_LO`, `QVAL_HI` | Minimum and maximum sample scores over the detected solutions. Emitted for multiple fits. |
-| `FT=ModelConflict` | The scores straddle the call threshold. Other samples can still be called. With no passing sample, the record gets `FILTER=ModelConflict`. |
-| `FIT=NO_BACKGROUND` | Only zero counts remain after extra-robust exclusions. |
-| `FIT=UNRESOLVED` | No solution passed the numerical and background checks. |
+| `--solver compat` (default) | Keep the v1 numerical estimate. Evaluate both discrete equations once at that estimate and report the residuals. Warnings leave QVAL, genotype, power and paired status unchanged. |
+| `--solver profile` (experimental) | Search for alternative solutions. Require agreement across the solutions found. This can change which records and genotypes appear. |
+| `--solver legacy` (alias `--legacy-model`) | Reproduce v1 fitting for comparison, including the estimate when exclusion leaves only zeros. The native counting, interval, strand and pairing rules still apply. |
 
-For a failed fit the caller writes `FILTER=NoFit` with counts and missing model scores. Annotation preserves the original genotypes, QUAL and FILTER and reports each ALT separately. A positive call must reach threshold under every accepted fit. The power score is also the minimum across fits. The [validation results](benchmarks/README.md) show how these choices can reduce sensitivity.
+In `compat` and `profile`, `FIT=NO_BACKGROUND` means only zero tested counts remained after extra-robust exclusion. `FIT=UNRESOLVED` means the fitting procedure could not return a usable estimate. The caller retains counts in a `FILTER=NoFit` record with missing scores and genotypes. Annotation always preserves the input GT, QUAL and FILTER.
 
-Use `--legacy-model` for numerical comparisons with v1. It restores the approximate spline calculation and original stopping rule. `WARN=ITER_LIMIT` marks provisional scores. The native counting, strand, interval and paired-call rules still apply.
+**Reading the default output.** A scored allele has `FIT=COMPAT`. Flags in `WARN` are separated by `/` within each allele and by commas between ALTs. The run summary counts all candidate fits, including those omitted from the VCF. Warning categories can overlap.
+
+| Flag | Meaning |
+|---|---|
+| `ITER_LIMIT` | A v1 iteration loop reached its cap. The estimate is provisional. |
+| `SLOPE_RESIDUAL` | The absolute log-rate update (`SLOPE_RES`) exceeds 10⁻⁶. |
+| `DISPERSION_RESIDUAL` | The absolute normalized inverse-dispersion score (`DISP_RES`) exceeds 10⁻⁶ after accounting for the bounds. |
+| `SINGLE_SUPPORT` | Exactly one sample retained for fitting has nonzero support for the tested allele, REF for an inverted fit. |
+| `FLAT_PROFILE` | With equal positive depths the two equations admit an interval of dispersions. Even tiny residuals can occur throughout that interval. |
+
+The last two diagnostics also appear in profile mode. A small residual alone cannot demonstrate uniqueness or calibration. For example, inspect the flagged alleles and repeat the **same input** with the experimental solver to compare results.
+
+```sh
+bcftools query -i 'INFO/WARN!="."' -f '%CHROM\t%POS\t%REF\t%ALT\t%WARN\t%SLOPE_RES\t%DISP_RES\n' calls.vcf.gz
+needlestack call -f reference.fa -L panel.bed -t 8 --solver profile -o profile.bcf cohort/*.bam
+```
+
+**Reading profile results.** `FIT` gives the primary solution, `INTERIOR`, `SIG_MIN` (0.001) or `SIG_MAX` (10). The lowest dispersion supplies `ERR`, `SIG`, `QVAL` or `QVAL_INV`, and QUAL. `WARN` includes `MULTIPLE_FITS` when the search finds additional solutions. `OTHER_FITS` lists those rate and dispersion pairs. The [bounded search](benchmarks/README.md#profile-solver) may miss solutions.
+
+`QVAL_LO` and `QVAL_HI` report the lowest and highest sample scores across detected solutions when there are several. A positive requires the lowest score to reach threshold. Power also uses the minimum across fits. If scores straddle the threshold the sample receives `FT=ModelConflict` and a missing genotype. Other samples can still be called. With no passing sample, the record gets `FILTER=ModelConflict`.
 
 ### Indel evidence
 

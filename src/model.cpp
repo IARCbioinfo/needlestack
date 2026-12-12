@@ -14,8 +14,9 @@
 
 namespace ns {
 namespace {
-constexpr double min_sigma = 1e-3, max_sigma = 10, tol = 1e-6;
+constexpr double min_sigma = 1e-3, max_sigma = 10, tol = Fit::tolerance;
 constexpr int iterations = 30;
+struct Unresolved {};
 using detail::log_gamma;
 using detail::square;
 using detail::weight;
@@ -66,10 +67,13 @@ double dispersion_score(const std::vector<Group>& groups, const std::vector<Obse
 }
 
 double dispersion(const std::vector<Group>& groups, const std::vector<Observation>& data) {
-    auto f = [&](double s) { return dispersion_score(groups, data, s); };
+    auto f = [&](double s) {
+        double score = dispersion_score(groups, data, s);
+        if (!std::isfinite(score)) throw Unresolved{};
+        return score;
+    };
     double a = f(min_sigma), b = f(max_sigma);
-    if (!std::isfinite(a) || !std::isfinite(b)) throw std::runtime_error("non-finite dispersion score");
-    if (a * b > 0 || a == 0) return min_sigma;
+    if (a == 0 || (b != 0 && (a > 0) == (b > 0))) return min_sigma;
     if (b == 0) return max_sigma;
     boost::uintmax_t n = 50;
     auto root = boost::math::tools::toms748_solve(
@@ -105,7 +109,20 @@ template <class F> double root(F f, double a, double b, double x, double y) {
     return (interval.first + interval.second) * .5;
 }
 
-struct Unresolved {};
+// Evaluate the discrete equations at the reported parameters. A positive
+// score in 1/sigma at the lower sigma bound satisfies the constraint, as
+// does a negative score at the upper bound. Only the excess is a residual.
+void check_equations(std::vector<Group>& groups, const std::vector<Observation>& data, Fit& m) {
+    double step = slope_step(groups, data, std::log(m.error), m.sigma);
+    double scale = 0;
+    double score = dispersion_score<false>(groups, data, m.sigma, &scale);
+    if (!std::isfinite(step) || !std::isfinite(score) || !std::isfinite(scale) || !(scale > 0))
+        throw Unresolved{};
+    if (m.sigma == min_sigma) score = std::min(score, 0.);
+    if (m.sigma == max_sigma) score = std::max(score, 0.);
+    m.slope_residual = step;
+    m.dispersion_residual = score / scale;
+}
 
 // Search from the robust initializer in the direction of the score. Accept
 // only a positive-to-negative crossing with a small residual.
@@ -139,27 +156,26 @@ double slope(std::vector<Group>& groups, const std::vector<Observation>& data, d
 // With tied depths and only zero inside the slope window, both equations
 // reduce to P(Y=0) = fraction of zeros. The dispersion is unidentified on
 // this interval. Retain its two ends instead of treating roundoff as a root.
-double flat_interval(const std::vector<Observation>& data, std::vector<Model>& found) {
+std::vector<Model> flat_interval(const std::vector<Observation>& data) {
     size_t zeros = std::count_if(data.begin(), data.end(), [](auto o) { return !o.ao; });
-    if (!zeros || zeros == data.size()) return 0;
+    if (!zeros || zeros == data.size()) return {};
     double log_rate = std::log1p(double(data.size() - zeros) / zeros);
     auto mean = [&](double s) { return std::expm1(log_rate * s) / s; };
     auto edge = [&](double s) {
         double mu = mean(s);
         return mu + 5 * std::sqrt(mu * (1 + s * mu)) - 1;
     };
-    if (edge(min_sigma) >= 0) return 0;
+    if (edge(min_sigma) >= 0) return {};
     double end = max_sigma;
     if (edge(end) > 0) end = root(edge, min_sigma, end, edge(min_sigma), edge(end));
-    for (double s : {min_sigma, end}) found.push_back({mean(s) / data[0].dp, s, {}, {}});
-    return end;
+    return {{mean(min_sigma) / data[0].dp, min_sigma, {}, {}}, {mean(end) / data[0].dp, end, {}, {}}};
 }
 
 // Follow the dispersion score after solving the conditional slope. A positive
 // score in r = 1/sigma points toward smaller sigma. Both endpoints may be
 // admissible, even with no interior negative-to-positive crossing.
 std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observation>& data,
-                         double initial) {
+                         double initial, std::vector<Model> found = {}) {
     double beta = 0;
     auto profile = [&](double sigma) {
         beta = slope(groups, data, initial, sigma);
@@ -168,8 +184,7 @@ std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observati
         if (!(scale > 0) || !std::isfinite(score)) throw Unresolved{};
         return score / scale;
     };
-    std::vector<Model> found;
-    double flat = groups.size() == 1 ? flat_interval(data, found) : 0;
+    double flat = found.empty() ? 0 : found.back().sigma;
     if (flat == max_sigma) return found;
     auto accept = [&](double sigma) {
         // A redescending score can fit an isolated cluster. A background
@@ -214,7 +229,7 @@ std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observati
     return found;
 }
 
-void estimate(std::vector<Observation>& data, int max_dp, Fit& result, bool legacy) {
+void estimate(const std::vector<Observation>& data, int max_dp, Fit& result, Solver solver) {
     std::vector<double> af;
     double sum_dp = 0;
     for (auto o : data) {
@@ -242,8 +257,11 @@ void estimate(std::vector<Observation>& data, int max_dp, Fit& result, bool lega
         ++groups.back().end;
         sigma += square(data[i].ao / mu - 1);
     }
-    if (!legacy) {
-        auto models = solve(groups, data, std::log(initial));
+    std::vector<Model> interval;
+    if (solver != Solver::Legacy && groups.size() == 1) interval = flat_interval(data);
+    result.flat = !interval.empty();
+    if (solver == Solver::Profile) {
+        auto models = solve(groups, data, std::log(initial), std::move(interval));
         double median = std::max(quantile(.5), .1 * af.size() / sum_dp);
         if (models.empty() && initial != median) models = solve(groups, data, std::log(median));
         if (models.empty()) {
@@ -278,9 +296,9 @@ void estimate(std::vector<Observation>& data, int max_dp, Fit& result, bool lega
                 numer += w * std::log(mu / g.dp) + (observed - count * m.first) * mu / v;
                 denom += w;
             }
-            if (!(denom > 0)) throw std::runtime_error("singular negative binomial fit");
+            if (!(denom > 0) || !std::isfinite(denom)) throw Unresolved{};
             beta = numer / denom;
-            if (!std::isfinite(beta)) throw std::runtime_error("non-finite negative binomial fit");
+            if (!std::isfinite(beta)) throw Unresolved{};
             double slope = std::exp(beta);
             for (auto& g : groups) g.mu = std::clamp(slope * g.dp, 1e-10, double(max_dp));
             // R uses abs(max(c(beta,1)-previous)), a one-sided change
@@ -292,8 +310,10 @@ void estimate(std::vector<Observation>& data, int max_dp, Fit& result, bool lega
         if (outer + 1 == iterations) result.limited = true;
     }
     result.sigma = sigma;
-    result.error = std::min(1., std::exp(beta));
-    result.status = FitStatus::Legacy;
+    result.error = std::exp(std::min(0., beta));
+    if (!(result.error > 0)) throw Unresolved{};
+    result.status = solver == Solver::Compat ? FitStatus::Compat : FitStatus::Legacy;
+    if (solver == Solver::Compat) check_equations(groups, data, result);
 }
 } // namespace
 
@@ -317,12 +337,13 @@ Fit fit(const std::vector<Observation>& obs, const ModelOptions& opt) {
     }
     std::vector<Observation> data;
     data.reserve(n);
-    int max_ao = 0, enough = 0;
+    int max_ao = 0, enough = 0, support = 0;
     double max_af = 0;
     for (auto o : obs) {
         o.ao = count(o);
         double af = o.dp ? double(o.ao) / o.dp : 0;
         if (result.extra && af > opt.extra_af) continue;
+        support += o.ao > 0;
         max_af = std::max(max_af, af);
         max_ao = std::max(max_ao, o.ao);
         enough += o.dp > opt.min_dp;
@@ -330,16 +351,24 @@ Fit fit(const std::vector<Observation>& obs, const ModelOptions& opt) {
     }
     if (enough < 10 || (!result.extra && (!max_ao || max_ao < opt.min_ao || max_af < opt.min_af)))
         return result;
-    std::sort(data.begin(), data.end(),
-              [&](auto a, auto b) { return a.dp == b.dp && !opt.legacy ? a.ao < b.ao : a.dp < b.dp; });
+    std::sort(data.begin(), data.end(), [&](auto a, auto b) {
+        return a.dp == b.dp && opt.solver == Solver::Profile ? a.ao < b.ao : a.dp < b.dp;
+    });
     size_t k = data.size();
     if (0.5 * (double(data[(k - 1) / 2].dp) + data[k / 2].dp) < opt.min_dp) return result;
     data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](auto o) { return o.dp > 0; }));
-    if (!opt.legacy && !max_ao) {
+    if (opt.solver != Solver::Legacy && !max_ao) {
         result.status = FitStatus::NoBackground;
         return result;
     }
-    estimate(data, max_dp, result, opt.legacy);
+    result.single_support = support == 1 && opt.solver != Solver::Legacy;
+    try {
+        estimate(data, max_dp, result, opt.solver);
+    } catch (const Unresolved&) {
+        // A numerical failure belongs to this allele. Input errors still fail the run.
+        result.error = result.sigma = 0;
+        result.status = FitStatus::Unresolved;
+    }
     if (!result) return result;
 
     auto score = [&](Model& model) {

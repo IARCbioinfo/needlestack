@@ -191,18 +191,29 @@ void model_header(bcf_hdr_t* h, const Options& opt) {
     line(h, "##source=needlestack-" NS_VERSION);
     std::ostringstream args;
     args.precision(15);
+    const char* solver = opt.solver == Solver::Compat    ? "compat"
+                         : opt.solver == Solver::Profile ? "profile"
+                                                         : "legacy";
     args << "##needlestackModel=<minDP=" << opt.min_dp << ",minAO=" << opt.min_ao
          << ",minAF=" << opt.min_af << ",extraRobust=" << opt.extra << ",extraAF=" << opt.extra_af
-         << ",extraMin=" << opt.extra_min << ",extraMax=" << opt.extra_max
-         << ",solver=" << (opt.legacy ? "legacy" : "profile") << ">";
+         << ",extraMin=" << opt.extra_min << ",extraMax=" << opt.extra_max << ",solver=" << solver
+         << ">";
     line(h, args.str());
     field(h, "INFO", "ERR", "A", "Float", "Fitted sequencing error rate");
     field(h, "INFO", "SIG", "A", "Float", "Fitted negative binomial overdispersion");
-    field(h, "INFO", "WARN", "A", "String", "Model flags per alternate allele");
+    field(h, "INFO", "WARN", "A", "String", "Model flags per allele separated by / (advisory)");
+    if (opt.solver == Solver::Compat) {
+        field(h, "INFO", "SLOPE_RES", "A", "Float",
+              "Discrete log-error update at reported fit (warn if absolute value exceeds 1e-6)");
+        field(
+            h, "INFO", "DISP_RES", "A", "Float",
+            "Normalized 1/SIG score after boundary constraints (warn if absolute value exceeds 1e-6)");
+    }
     field(h, "INFO", "OTHER_FITS", "A", "String",
           "Other accepted ERR|SIG pairs per allele, separated by /");
     field(h, "INFO", "FIT", "A", "String",
-          "Primary fit: INTERIOR, SIG_MIN, SIG_MAX, NO_BACKGROUND, UNRESOLVED, SKIPPED or LEGACY");
+          "Primary fit: COMPAT, INTERIOR, SIG_MIN, SIG_MAX, NO_BACKGROUND, UNRESOLVED, SKIPPED or "
+          "LEGACY");
     field(h, "FORMAT", "QVAL", "A", "Float", "Phred BH-adjusted inclusive upper tail");
     field(h, "FORMAT", "QVAL_INV", "A", "Float", "Phred BH score for reference in an inverted model");
     field(h, "FORMAT", "QVAL_LO", "A", "Float", "Lowest Phred BH score across detected solutions");
@@ -318,6 +329,8 @@ const char* fit_status(const Fit& fit) {
         return "UNRESOLVED";
     case FitStatus::NoBackground:
         return "NO_BACKGROUND";
+    case FitStatus::Compat:
+        return "COMPAT";
     case FitStatus::Legacy:
         return "LEGACY";
     }
@@ -344,6 +357,10 @@ string warning(const Fit& fit) {
     if (fit.extra) add("EXTRA_ROBUST_GL");
     if (fit.inverted) add("INV_REF");
     if (fit.limited) add("ITER_LIMIT");
+    if (fit.slope_warning()) add("SLOPE_RESIDUAL");
+    if (fit.dispersion_warning()) add("DISPERSION_RESIDUAL");
+    if (fit.single_support) add("SINGLE_SUPPORT");
+    if (fit.flat) add("FLAT_PROFILE");
     if (!fit.alternatives.empty()) add("MULTIPLE_FITS");
     if (!fit) add("NO_FIT");
     return w.empty() ? "." : w;
@@ -438,6 +455,10 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     number("ERR", m ? m.error : missing());
     number("SIG", m ? m.sigma : missing());
     info("FIT", fit_status(m));
+    if (m.status == FitStatus::Compat) {
+        number("SLOPE_RES", m.slope_residual);
+        number("DISP_RES", m.dispersion_residual);
+    }
     if (!m.alternatives.empty()) info("OTHER_FITS", other_fits(m));
     info("CONT", a.context);
     string warn = warning(m);

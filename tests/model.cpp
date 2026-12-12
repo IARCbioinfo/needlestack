@@ -44,7 +44,15 @@ int main() {
         near(detail::dispersion_mean(k.mu, k.sigma), k.disp, 1e-10 * k.sigma);
     }
 
+    // Two samples can still leave dispersion unidentified. The interval
+    // is diagnostic only in compatibility mode.
     ModelOptions opt;
+    std::vector<Observation> tied(80, {100, 0, 100});
+    tied[0] = tied[1] = {100, 5, 95};
+    auto compat = fit(tied, opt);
+    expect(compat.flat && !compat.single_support && compat.alternatives.empty(), "flat diagnostic");
+    near(compat.q[0], 46.2004, .01);
+    opt.solver = Solver::Profile;
     std::vector<Observation> sparse(30, {100, 0, 100});
     sparse.back() = {100, 4, 96};
     auto flat = fit(sparse, opt);
@@ -58,7 +66,7 @@ int main() {
     expect(flat.range(29).second > 50, "conflicting fits");
 
     // Historical oracles retain the old 30-iteration limit and stopping rule.
-    opt.legacy = true;
+    opt.solver = Solver::Legacy;
     std::vector<Observation> data(20, {1000, 0, 1000});
     expect(!fit(data, opt), "no alternates");
     data.back() = {1000, 16, 984};

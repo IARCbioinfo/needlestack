@@ -57,6 +57,11 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
     }
     vector<float> err(k, missing()), sigma(k, missing()), q(n * k, missing()), inv(n * k, missing());
     vector<float> lo, hi;
+    vector<float> slope, dispersion;
+    if (o.solver == Solver::Compat) {
+        slope.assign(k, missing());
+        dispersion.assign(k, missing());
+    }
     string warnings, statuses, others;
     for (int j = 0; j < k; ++j) {
         if (!compact)
@@ -74,6 +79,10 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
         if (!m) continue;
         err[j] = m.error;
         sigma[j] = m.sigma;
+        if (m.status == FitStatus::Compat) {
+            slope[j] = m.slope_residual;
+            dispersion[j] = m.dispersion_residual;
+        }
         auto& dst = m.inverted ? inv : q;
         for (int i = 0; i < n; ++i) dst[i * k + j] = m.q[i];
         if (!m.alternatives.empty()) {
@@ -91,6 +100,10 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
     check(bcf_update_info_float(h, r, "ERR", err.data(), k), "ERR");
     check(bcf_update_info_float(h, r, "SIG", sigma.data(), k), "SIG");
     check(bcf_update_info_string(h, r, "FIT", statuses.c_str()), "FIT");
+    if (!slope.empty()) {
+        check(bcf_update_info_float(h, r, "SLOPE_RES", slope.data(), k), "SLOPE_RES");
+        check(bcf_update_info_float(h, r, "DISP_RES", dispersion.data(), k), "DISP_RES");
+    }
     if (warnings.find_first_not_of(".,") != string::npos)
         check(bcf_update_info_string(h, r, "WARN", warnings.c_str()), "WARN");
     check(bcf_update_format_float(h, r, "QVAL", q.data(), n * k), "QVAL");
@@ -116,8 +129,8 @@ Stats annotate(const Options& opt, Workers& workers) {
             bcf_hdr_id2type(h.get(), BCF_HL_FMT, id) != BCF_HT_INT)
             throw runtime_error("missing integer FORMAT/" + string(tag));
     }
-    for (auto tag :
-         {"ERR", "SIG", "WARN", "FIT", "OTHER_FITS", "QVAL", "QVAL_INV", "QVAL_LO", "QVAL_HI"}) {
+    for (auto tag : {"ERR", "SIG", "WARN", "FIT", "OTHER_FITS", "SLOPE_RES", "DISP_RES", "QVAL",
+                     "QVAL_INV", "QVAL_LO", "QVAL_HI"}) {
         int id = bcf_hdr_id2int(h.get(), BCF_DT_ID, tag);
         if (bcf_hdr_idinfo_exists(h.get(), tag[0] == 'Q' ? BCF_HL_FMT : BCF_HL_INFO, id))
             throw runtime_error("annotation field already defined: " + string(tag));

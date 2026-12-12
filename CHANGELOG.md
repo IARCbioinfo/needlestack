@@ -1,5 +1,11 @@
 # Change Log
 
+## Unreleased native CLI
+
+- Added `needlestack call` and `needlestack annotate`, threaded execution, indexed BAM and CRAM input, streaming VCF and BCF, and [optional Nextflow sharding](examples/nextflow/main.nf). The original workflow remains available.
+- Removed the default depth limit. Corrected [paired power and strand filters](https://github.com/IARCbioinfo/needlestack/issues/197), [indel junction counts](https://github.com/IARCbioinfo/needlestack/issues/198) and [BED coordinates](https://github.com/IARCbioinfo/needlestack/issues/200). BAQ remains enabled.
+- Added [fit diagnostics](README.md#fit-diagnostics) and explicit solver selection. Compared with the earlier development build, `compat` restores v1 scoring where background counts remain. The profile solver and its agreement rule now require `--solver profile`. See [validation results and limitations](benchmarks/README.md).
+
 ## [v1.1](https://github.com/IARCbioinfo/needlestack/tree/v1.1) (2019-05-21)
 [Full Changelog](https://github.com/IARCbioinfo/needlestack/compare/v1.0...v1.1)
 

@@ -50,7 +50,11 @@ Model (both commands, requires at least 10 samples above minimum depth):
       --extra-af FLOAT   High-AF cutoff [0.2]
       --extra-min FLOAT  Lower excluded fraction, exclusive [0.1]
       --extra-max FLOAT  Upper excluded fraction, exclusive [0.5]
-      --legacy-model     Use the v1 solver for numerical comparisons only
+      --solver MODE      compat [default], profile or legacy
+                         compat checks the v1 estimates and flags large residuals
+                         profile requires agreement across detected fits (experimental)
+                         legacy reproduces v1 fitting for comparison
+      --legacy-model     Alias for --solver legacy
 
 I/O (both commands):
   -t, --threads INT      Total threads [1]
@@ -105,6 +109,7 @@ Options parse(int argc, char** argv, bool ann) {
         EAF,
         EMIN,
         EMAX,
+        SOLVER,
         LEGACY,
         QUIET,
         NAMES,
@@ -132,6 +137,7 @@ Options parse(int argc, char** argv, bool ann) {
                             {"extra-af", 1, nullptr, EAF},
                             {"extra-min", 1, nullptr, EMIN},
                             {"extra-max", 1, nullptr, EMAX},
+                            {"solver", 1, nullptr, SOLVER},
                             {"legacy-model", 0, nullptr, LEGACY},
                             {"reference", 1, nullptr, 'f'},
                             {"bam-list", 1, nullptr, 'b'},
@@ -155,6 +161,7 @@ Options parse(int argc, char** argv, bool ann) {
                             {"shard", 1, nullptr, SHARD},
                             {nullptr, 0, nullptr, 0}};
     int c;
+    bool solver_set = false;
     opterr = 0;
     while ((c = getopt_long(argc, argv, "hVt:o:O:f:b:r:L:q:Q:d:Bx", flags, nullptr)) != -1) {
         if (ann && (c >= NAMES ||
@@ -239,9 +246,21 @@ Options parse(int argc, char** argv, bool ann) {
         case EMAX:
             o.extra_max = number(optarg);
             break;
-        case LEGACY:
-            o.legacy = true;
+        case SOLVER:
+        case LEGACY: {
+            if (solver_set) throw Usage("specify the solver only once");
+            solver_set = true;
+            std::string_view mode = c == LEGACY ? "legacy" : optarg;
+            if (mode == "compat")
+                o.solver = Solver::Compat;
+            else if (mode == "profile")
+                o.solver = Solver::Profile;
+            else if (mode == "legacy")
+                o.solver = Solver::Legacy;
+            else
+                throw Usage("--solver must be compat, profile or legacy");
             break;
+        }
         case QUIET:
             o.quiet = true;
             break;
@@ -324,11 +343,20 @@ int main(int argc, char** argv) {
         auto opt = parse(argc - 1, argv + 1, cmd == "annotate");
         Workers workers(opt.threads);
         auto s = cmd == "call" ? call(opt, workers) : annotate(opt, workers);
-        if (!opt.quiet)
+        if (!opt.quiet) {
             std::cerr << "needlestack: " << s.positions << " sites, " << s.fitted << " fits, "
-                      << s.written << " records, " << s.multiple << " multi-solution fits, " << s.failed
-                      << " unresolved models, " << s.limited << " at iteration limit, " << s.capped
-                      << " sample depths capped\n";
+                      << s.written << " records, " << s.failed << " unresolved models";
+            if (opt.solver == Solver::Profile)
+                std::cerr << ", " << s.multiple << " multi-solution fits";
+            else
+                std::cerr << ", " << s.limited << " at iteration limit";
+            if (opt.solver == Solver::Compat)
+                std::cerr << ", " << s.residual << " above residual tolerance";
+            if (opt.solver != Solver::Legacy)
+                std::cerr << ", " << s.single << " with single-sample support, " << s.flat
+                          << " with flat dispersion profiles";
+            std::cerr << ", " << s.capped << " sample depths capped\n";
+        }
         return 0;
     } catch (const Usage& e) {
         std::cerr << "needlestack: " << e.what() << " (see --help)\n";
