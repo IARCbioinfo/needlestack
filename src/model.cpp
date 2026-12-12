@@ -125,7 +125,7 @@ void check_equations(std::vector<Group>& groups, const std::vector<Observation>&
 }
 
 // Search from the robust initializer in the direction of the score. Accept
-// only a positive-to-negative crossing with a small residual.
+// a positive-to-negative crossing, or an outward step at the upper rate bound.
 double slope(std::vector<Group>& groups, const std::vector<Observation>& data, double initial,
              double sigma) {
     auto f = [&](double beta) {
@@ -137,6 +137,7 @@ double slope(std::vector<Group>& groups, const std::vector<Observation>& data, d
     if (std::abs(x) < 1e-10) return a;
     double step = std::clamp(std::abs(x) * 1.25, .02, .5);
     for (int i = 0; i < 64; ++i) {
+        if (a == 0 && x > 0) return a;
         double b = std::min(0., a + std::copysign(step, x));
         if (b == a || b < -60) throw Unresolved{};
         double y = f(b);
@@ -201,6 +202,14 @@ std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observati
     constexpr int steps = 24;
     constexpr double eps = 1e-10;
     double prev = 0, lo = 0;
+    if (flat > 0) {
+        try {
+            lo = profile(flat);
+            prev = flat;
+        } catch (const Unresolved&) {
+            // Keep the analytical endpoints and resume at the next grid point.
+        }
+    }
     for (int i = 0; i <= steps; ++i) {
         double sigma = i == 0 ? min_sigma : (i == steps ? max_sigma : std::pow(10., i / 6. - 3));
         if (sigma <= flat) continue;

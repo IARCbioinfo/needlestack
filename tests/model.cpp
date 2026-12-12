@@ -65,6 +65,28 @@ int main() {
     near(flat.range(29).first, 38.83750812, 1e-6);
     expect(flat.range(29).second > 50, "conflicting fits");
 
+    // The fitted rate can reach its upper bound before dispersion is solved.
+    std::vector<Observation> boundary(20, {10000, 0, 10000});
+    for (int i = 0; i < 10; ++i) boundary[i] = {31, 31, 0};
+    boundary[10] = {5, 4, 1};
+    auto constrained = fit(boundary, opt);
+    expect(constrained.status == FitStatus::Interior && constrained.error == 1.,
+           "outward slope at unit rate");
+    near(constrained.sigma, .01867287113, 1e-8);
+    expect(constrained.alternatives.size() == 1 && constrained.alternatives[0].sigma == 10,
+           "retain the separate upper dispersion solution");
+
+    // The flat interval ends inside the last grid cell. Keep its endpoint
+    // and continue the profile through the remaining part of that cell.
+    std::vector<Observation> partial(39, {100, 0, 100});
+    partial[0] = {100, 1, 99};
+    opt.min_ao = 1;
+    auto last = fit(partial, opt);
+    expect(last.flat && last.alternatives.size() == 2, "partial flat interval");
+    near(last.alternatives[0].sigma, 9.480946847, 1e-7);
+    near(last.alternatives[1].sigma, 10, 0);
+    opt.min_ao = 3;
+
     // Historical oracles retain the old 30-iteration limit and stopping rule.
     opt.solver = Solver::Legacy;
     std::vector<Observation> data(20, {1000, 0, 1000});
