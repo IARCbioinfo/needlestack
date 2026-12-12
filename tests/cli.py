@@ -50,7 +50,8 @@ def fixtures(d):
             b = list(seq[:80])
             if i == 0 and j < 16:
                 b[9] = other(seq[9])
-            if i in (0, 1) and j < 20:
+            # Same ALT count in both partners, but only S00 has both strands.
+            if (i == 0 and j < 20) or (i == 1 and j < 40 and not flag):
                 b[19] = other(seq[19])
             if i == 1 and j < 18:
                 b[29] = other(seq[29])
@@ -118,9 +119,29 @@ def test_call(d):
     at30 = samples(joint[2])
     assert float(at30[0]["QVAL_minAF"]) > 50 and at30[0]["GT"] == "0/0"
     assert float(at30[3]["QVAL_minAF"]) == 0 and at30[3]["GT"] == "./."
+    assert at30[0]["FT"] == "PASS" and at30[3]["FT"] == "LowPower"
+    # A filtered partner is neither a positive observation nor a confident negative.
+    restricted = [*args, "--sb-snv", "3", "--pairs", pairs, "-r", "chr1:20-20"]
+    for pair, status in [
+        ("S00 S01", "UNKNOWN"),
+        ("S01 S00", "GERMLINE_UNCONFIRMABLE"),
+    ]:
+        pairs.write_text(f"TUMOR NORMAL\n{pair}\n")
+        observed = samples(records(run(*restricted, *files))[0])
+        assert observed[0]["FT"] == "PASS" and observed[0]["GT"] == "0/1"
+        assert observed[1]["FT"] == "StrandBias" and observed[1]["GT"] == "./."
+        assert observed[0]["STATUS"] == observed[1]["STATUS"] == status
+        assert observed[1]["SB"] == "30,50,20,0" and float(observed[1]["QVAL"]) > 50
+    pairs.write_text("TUMOR NORMAL\nS00 NA\n")
+    assert samples(records(run(*args, "--pairs", pairs, *files))[0])[0]["STATUS"] == "UNKNOWN"
     pairs.write_text("TUMOR NORMAL\nS00 S02\nS03 S01\n")
     at20 = samples(records(run(*args, "--pairs", pairs, *files))[1])
-    assert at20[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S01_S03"
+    # S01 carries the allele. Its negative partner S03 has no ALT evidence.
+    assert at20[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S01"
+    assert at20[3]["STATUS"] == "GERMLINE_UNCONFIRMED" and at20[3]["AO"] == "0"
+    at20 = samples(records(run(*restricted, *files))[0])
+    assert at20[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S01"
+    assert at20[3]["STATUS"] == "."
     pairs.write_text("TUMOR NORMAL\nS00 S01\nS03 S01\n")
     run(*args, "--pairs", pairs, *files, ok=False)
     assert samples(rows[0])[0]["SB"] == "42,42,8,8"
@@ -157,6 +178,7 @@ def test_call(d):
         overlap = records(run(*args, *flag, "-r", "chr1:130-130", "--all-snvs", *files))
         assert len(overlap) == 3 and samples(overlap[0])[0]["DP"] == str(depth)
         assert info(overlap[0])["WARN"] == "NO_FIT" and samples(overlap[0])[0]["GT"] == "./."
+        assert samples(overlap[0])[0]["FT"] == "NoFit"
     capped = records(run(*args, "--all-snvs", "-d", "40", "-r", "chr1:1-1", *files))
     assert samples(capped[0])[0]["DP"] == "40" and info(capped[0])["CONT"].startswith("NNNx")
     # Crossing the former default limit must retain the last observation.

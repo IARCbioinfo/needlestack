@@ -65,12 +65,31 @@ struct Bias {
     double get(const string& type) const { return type == "SOR" ? sor : (type == "FS" ? fs : rvsb); }
 };
 
+enum class State { Positive, Negative, StrandBias, LowPower, NoDepth, NoFit };
+
+const char* filter(State state) {
+    switch (state) {
+    case State::Positive:
+    case State::Negative:
+        return "PASS";
+    case State::StrandBias:
+        return "StrandBias";
+    case State::LowPower:
+        return "LowPower";
+    case State::NoDepth:
+        return "NoDepth";
+    case State::NoFit:
+        return "NoFit";
+    }
+    throw std::logic_error("unknown sample state");
+}
+
 struct Sample {
     Bias bias;
     double score;
     double power = 0;
     string status = ".";
-    bool called;
+    State state;
 };
 
 void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector<Evidence>& counts,
@@ -80,23 +99,27 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
     vector<double> af(s.size(), o.power_af);
     for (auto [t, n] : pairs) {
         if (n >= 0) af[n] = -1;
-        if (t >= 0) af[t] = (n >= 0 && s[n].called) ? -1 : (o.power_af < 0 ? .01 : o.power_af);
+        if (t >= 0)
+            af[t] =
+                (n >= 0 && s[n].state == State::Positive) ? -1 : (o.power_af < 0 ? .01 : o.power_af);
     }
     std::map<std::pair<int, double>, double> cache;
     for (size_t i = 0; i < s.size(); ++i) {
         auto [it, inserted] = cache.emplace(std::make_pair(counts[i].depth, af[i]), 0.);
         if (inserted) it->second = power.score(counts[i].depth, af[i], o.normal_sigma);
         s[i].power = it->second;
+        if (s[i].state == State::Negative && s[i].power < o.threshold) s[i].state = State::LowPower;
     }
     for (auto [t, n] : pairs) {
-        bool tumor = t >= 0 && s[t].called, normal = n >= 0 && s[n].called;
+        bool tumor = t >= 0 && s[t].state == State::Positive;
+        bool normal = n >= 0 && s[n].state == State::Positive;
         if (!tumor && !normal) continue;
         if (normal) {
             s[n].status = tumor ? "GERMLINE_CONFIRMED"
-                                : (t >= 0 && s[t].power >= o.threshold ? "GERMLINE_UNCONFIRMED"
-                                                                       : "GERMLINE_UNCONFIRMABLE");
+                                : (t >= 0 && s[t].state == State::Negative ? "GERMLINE_UNCONFIRMED"
+                                                                           : "GERMLINE_UNCONFIRMABLE");
             if (t >= 0) s[t].status = s[n].status;
-        } else if (n >= 0 && s[n].power >= o.threshold)
+        } else if (n >= 0 && s[n].state == State::Negative)
             s[t].status = "SOMATIC";
         else {
             s[t].status = "UNKNOWN";
@@ -104,8 +127,12 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
         }
     }
     string others;
+    // Keep the cohort warning independent of pair-specific detection power.
+    // A negative or unobserved partner is not a potential donor.
     for (size_t i = 0; i < s.size(); ++i)
-        if (s[i].status == "UNKNOWN" || s[i].status.find("GERMLINE") == 0)
+        if (s[i].state == State::StrandBias ||
+            (s[i].state == State::Positive &&
+             (s[i].status == "UNKNOWN" || s[i].status.find("GERMLINE") == 0)))
             others += "_" + string(h->samples[i]);
     if (!others.empty())
         for (auto& sample : s)
@@ -202,6 +229,12 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
         field(hdr, key, "FS", "1", "Float", "Phred two-sided Fisher strand bias");
     }
     field(hdr, "FORMAT", "GT", "1", "String", "Genotype");
+    line(hdr, "##FILTER=<ID=StrandBias,Description=\"Significant evidence fails the strand limit\">");
+    line(hdr, "##FILTER=<ID=LowPower,Description=\"Insufficient power for a negative genotype\">");
+    line(hdr, "##FILTER=<ID=NoDepth,Description=\"No usable observations\">");
+    line(hdr, "##FILTER=<ID=NoFit,Description=\"No reliable error model\">");
+    field(hdr, "FORMAT", "FT", "1", "String",
+          "Sample filter: PASS, StrandBias, LowPower, NoDepth or NoFit");
     field(hdr, "FORMAT", "AF", "A", "Float", "Alternate observations divided by depth");
     field(hdr, "FORMAT", "SB", "4", "Integer", "Strand counts SRF,SRR,SAF,SAR");
     field(hdr, "FORMAT", "QVAL_minAF", "1", "Float", "Phred power score at the lower first percentile");
@@ -296,7 +329,14 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
         double score = m ? m.q[i] : 0;
         bool pass = m && c.depth && score >= o.threshold;
         bool call = pass && bias.get(o.bias) <= (a.snv() ? o.snv_bias : o.indel_bias);
-        samples.push_back({bias, score, 0, ".", call});
+        State state = State::Negative;
+        if (!c.depth)
+            state = State::NoDepth;
+        else if (!m)
+            state = State::NoFit;
+        else if (pass)
+            state = call ? State::Positive : State::StrandBias;
+        samples.push_back({bias, score, 0, ".", state});
         covered += c.depth > 0;
         passing += pass;
         called += call;
@@ -346,7 +386,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
 
     vector<int32_t> gt(2 * n), dp(n), ro(n), ao(n), sb(4 * n);
     vector<float> q(n), af(n), sor(n), rvsb(n), fs(n), power(n);
-    vector<const char*> status(n);
+    vector<const char*> status(n), filters(n);
     for (size_t i = 0; i < n; ++i) {
         auto& s = samples[i];
         auto c = counts[i];
@@ -357,6 +397,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
         q[i] = m ? s.score : missing();
         power[i] = m ? s.power : missing();
         status[i] = s.status.c_str();
+        filters[i] = filter(s.state);
         sb[4 * i] = c.ref.plus;
         sb[4 * i + 1] = c.ref.minus;
         sb[4 * i + 2] = c.alt.plus;
@@ -365,8 +406,9 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
         rvsb[i] = s.bias.rvsb;
         fs[i] = s.bias.fs;
         int copies = m.inverted ? 2 : 0;
-        if (s.called) copies = (m.inverted ? ro[i] : ao[i]) < .75 * dp[i] ? 1 : 2 - copies;
-        if (!m || !dp[i] || (s.score < o.threshold && s.power < o.threshold)) {
+        if (s.state == State::Positive)
+            copies = (m.inverted ? ro[i] : ao[i]) < .75 * dp[i] ? 1 : 2 - copies;
+        if (s.state != State::Positive && s.state != State::Negative) {
             gt[2 * i] = gt[2 * i + 1] = bcf_gt_missing;
         } else {
             gt[2 * i] = bcf_gt_unphased(copies == 2);
@@ -390,6 +432,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     floats("RVSB", rvsb);
     floats("FS", fs);
     floats("QVAL_minAF", power);
+    check(bcf_update_format_string(h, r, "FT", filters.data(), n), "FT");
     check(bcf_update_format_string(h, r, "STATUS", status.data(), n), "STATUS");
     return rec;
 }

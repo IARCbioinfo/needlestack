@@ -85,8 +85,21 @@ For each allele, the fitted mean is `ERR × DP` and variance is `mean + SIG × m
 - `FORMAT/AF` is AO/DP. `INFO/AF` follows Needlestack's convention of reporting the fraction of covered samples reaching the model threshold before strand filtering. `SB` lists forward and reverse reference and alternate counts. For indels, RO counts matching anchor bases, which can also carry the indel. Do not sum RO and AO to derive DP.
 - When more than half the cohort has ALT fraction above 0.8, the model tests reference support and reports `QVAL_INV` and `WARN=INV_REF`. Annotation uses DP minus total alternate counts for this test. `--extra-robust` excludes samples above 0.2 AF when their fraction is strictly between 0.1 and 0.5 and more than ten samples remain. It then scores the full cohort.
 - `--all-snvs --min-ao 0 --min-dp 1` requests all three substitutions at each covered canonical base. `NO_FIT` indicates an ineligible model with missing scores. `ITER_LIMIT` marks a fit that reached an iteration limit. Treat scores from iteration-limited fits as provisional even when far from a threshold. They can depend on the iteration limit.
-- Strand filtering affects genotypes and paired classification. With a restrictive threshold, a significant strand-filtered normal can currently be treated as negative and the tumour labelled `SOMATIC`. Review the normal's QVAL and strand counts before interpreting such a call.
-- `--pairs pairs.tsv` accepts a two-column table with a `TUMOR NORMAL` header, one row per pair and `NA` for an absent partner. A sample can occur once. `STATUS` distinguishes somatic, germline, low-power and possible contamination observations. The power score uses a lower 1% count quantile and the original Holm adjustment with one hypothetical observation. The normal model has mean 0.5 × depth and dispersion 0.1. The tumour model defaults to a binomial AF of 0.01 unless its matched normal is called. A negative result with insufficient power gives a missing genotype.
+- On emitted records `FORMAT/FT` is `PASS` for a positive call or an adequately powered negative. `StrandBias`, `LowPower`, `NoDepth` and `NoFit` give a missing genotype. A significant observation that fails the strand limit retains its score and counts. By default a record needs at least one passing call.
+
+### Tumour and normal pairs
+
+`--pairs pairs.tsv` accepts a two-column table with a `TUMOR NORMAL` header, one row per pair and `NA` for an absent partner. A sample can occur once. Power uses the lower 1% count quantile and the original Holm adjustment with one hypothetical observation. The normal model has mean 0.5 × depth and dispersion 0.1. The tumour model defaults to a binomial AF of 0.01 unless its own normal is called, when it tests germline confirmation.
+
+| Tumour | Matched normal | Pair interpretation |
+|---|---|---|
+| Positive | Positive | `GERMLINE_CONFIRMED` |
+| Positive | Powered negative | `SOMATIC` in the tumour |
+| Positive | Filtered, underpowered or absent | `UNKNOWN` |
+| Powered negative | Positive | `GERMLINE_UNCONFIRMED` |
+| Filtered, underpowered or absent | Positive | `GERMLINE_UNCONFIRMABLE` |
+
+With no positive partner, `STATUS` is missing. A separate cohort check replaces a candidate somatic label with `POSSIBLE_CONTAMINATION_FROM_…` when other samples have germline, uncertain positive or significant strand-filtered evidence for the same allele. The suffix names samples with evidence, excluding negative partners. Review their `FT`, strand counts and other shared variants. A single shared allele cannot establish contamination or identify its source.
 
 See the [benchmarks and compatibility notes](benchmarks/README.md) for numerical comparisons, deliberate differences from v1 and remaining validation limits.
 
