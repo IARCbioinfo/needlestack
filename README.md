@@ -79,11 +79,20 @@ nextflow run ./examples/nextflow/main.nf --ref reference.fa --bams cohort \
     --bed panel.bed --parts 8 --threads 4 --outdir results
 ```
 
+The example writes a manifest inside each task so the shell argument limit does not constrain the cohort. Pass `--pairs pairs.tsv` for paired calls. Use underscores in Nextflow parameter names. Calling accepts `--no_baq` or `--redo_baq`, `--min_baseq`, `--min_mapq`, `--max_depth`, `--min_qval`, `--sb_type`, `--sb_snv`, `--sb_indel`, `--power_min_af` and `--sigma_normal`. Both commands accept `--solver`, `--min_dp`, `--min_ao`, `--min_af`, `--extra_robust`, `--extra_af`, `--extra_min` and `--extra_max`.
+
+To annotate an existing cohort, run one threaded task. The result is `annotated.vcf.gz` in input order without an index.
+
+```sh
+nextflow run ./examples/nextflow/main.nf --annotate cohort.bcf \
+    --extra_robust --threads 4 --outdir scores
+```
+
 ## How to interpret a call
 
 The caller excludes unmapped, secondary, QC-failed and duplicate reads, and improperly paired reads. It applies extended BAQ and HTSlib mate-overlap handling by default. The minimum mapping quality is 0 and minimum base quality is 13. By default HTSlib uses valid stored BQ tags. Use `-E` (`--redo-baq`) to ignore them or `-B` to disable BAQ, never both. An already-applied ZQ tag prevents recomputation. Check `BAQ` and `redoBAQ` in the output header. At `-Q 0` overlapping mates still contribute once, unlike mpileup. A genuine zero-quality singleton remains eligible. Use `-x` to count mates independently. Counts include usable A/C/G/T at the anchor. Reference skips and deletion interiors contribute no bases. Insertions and deletions use the anchor quality and original alignment representation. There is no local haplotype assembly or left normalization.
 
-For each allele, the fitted mean is `ERR × DP` and variance is `mean + SIG × mean²`. A fit requires median depth at least 30, at least ten samples strictly above 30, and peak alternate count at least 3. Change these gates with `--min-dp`, `--min-ao` and `--min-af`. The gates apply to the cohort, so a lower-depth sample can still have a score.
+For each allele, the fitted mean is `ERR × depth` (call DP or the sum of AD for annotation) and variance is `mean + SIG × mean²`. A fit requires median depth at least 30, at least ten samples strictly above 30, and peak alternate count at least 3. Change these gates with `--min-dp`, `--min-ao` and `--min-af`. The gates apply to the cohort, so a lower-depth sample can still have a score.
 
 - `QVAL` is the Phred-scaled Benjamini–Hochberg correction of inclusive upper-tail probabilities **across samples for one allele**, capped at 1,000. QUAL is the largest sample score. A record normally requires a sample with QVAL at least 50 passing its strand filter. Choose SOR, RVSB or FS with `--sb-type` and set `--sb-snv` and `--sb-indel`. Default limits are permissive. SOR uses the unsmoothed odds ratio. Opposite strands with no common support score 99. A missing allele or support confined to the same strand gives −1 (undefined). A finite strand limit below 99 rejects complete separation.
 - `FORMAT/AF` is AO/DP. `INFO/AF` follows Needlestack's convention of reporting the fraction of covered samples reaching the model threshold before strand filtering. `SB` lists forward and reverse reference and alternate counts.
@@ -114,7 +123,9 @@ Full-cohort ALT count and frequency thresholds apply before inversion or extra-r
 | `SINGLE_SUPPORT` | Exactly one sample retained for fitting has nonzero support for the tested allele, REF for an inverted fit. |
 | `FLAT_PROFILE` | With equal positive depths the two equations admit an interval of dispersions. Even tiny residuals can occur throughout that interval. |
 
-The last two diagnostics also appear in profile mode. A small residual alone cannot demonstrate uniqueness or calibration. For example, inspect the flagged alleles and repeat the **same input** with the experimental solver to compare results.
+**High dispersion can produce misleading PASS calls.** If the dispersion scores at 0.001 and 10 have the same nonzero sign, `compat` preserves the v1 fallback to 0.001. This can happen when the relevant root lies above 10. Underestimating variability can inflate QVAL and yield both `FILTER=PASS` and `FT=PASS`. Inspect `INFO/WARN` for `DISPERSION_RESIDUAL` and review low-bound fits before interpreting these calls. The flag measures the residual at the returned estimate and cannot diagnose the true dispersion.
+
+`SINGLE_SUPPORT` and `FLAT_PROFILE` also appear in profile mode. A small residual alone cannot demonstrate uniqueness or calibration. For example, inspect the flagged alleles and repeat the **same input** with the experimental solver to compare results.
 
 ```sh
 bcftools query -i 'INFO/WARN!="."' -f '%CHROM\t%POS\t%REF\t%ALT\t%WARN\t%SLOPE_RES\t%DISP_RES\n' calls.vcf.gz

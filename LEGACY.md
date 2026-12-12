@@ -2,6 +2,8 @@
 
 ## A multi-sample somatic variant caller
 
+The historical `needlestack.nf` uses DSL1. Pin a compatible Nextflow release such as 22.10.x or earlier. [Nextflow removed DSL1 in 22.12](https://training.nextflow.io/latest/info/nxf_versions/). For current installations use the [native CLI](README.md) or its [optional DSL2 workflow](examples/nextflow/main.nf).
+
 <img align="center" src="https://cloud.githubusercontent.com/assets/3366818/10489240/7da79144-729c-11e5-8cb3-0225106d9b06.jpg" width="500">
 
 [![Join the chat at https://gitter.im/iarcbioinfo/needlestack](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/iarcbioinfo/needlestack?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge) [![CircleCI](https://circleci.com/gh/IARCbioinfo/needlestack.svg?style=svg)](https://circleci.com/gh/IARCbioinfo/needlestack) [![Docker Hub](https://img.shields.io/badge/docker-ready-blue.svg)](https://hub.docker.com/r/iarcbioinfo/needlestack/)

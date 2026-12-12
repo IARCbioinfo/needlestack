@@ -3,10 +3,39 @@ nextflow.enable.dsl=2
 params.ref = null
 params.bams = null
 params.bed = null
+params.pairs = null
+params.annotate = null
 params.parts = 4
 params.threads = 2
 params.solver = 'compat'
 params.outdir = 'results'
+params.min_dp = null
+params.min_ao = null
+params.min_af = null
+params.extra_robust = false
+params.extra_af = null
+params.extra_min = null
+params.extra_max = null
+params.no_baq = false
+params.redo_baq = false
+params.min_baseq = null
+params.min_mapq = null
+params.max_depth = null
+params.min_qval = null
+params.sb_type = null
+params.sb_snv = null
+params.sb_indel = null
+params.power_min_af = null
+params.sigma_normal = null
+
+// Only validated numbers, enumerated values and fixed switches reach Bash.
+def numericFlags(Map values) {
+    values.findAll { key, value -> value != null }.collect { key, value ->
+        if (!(value.toString() ==~ /(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)(?:[eE][+-]?[0-9]+)?/))
+            error "Expected a number for --${key}"
+        "--${key.replace('_', '-')} ${value}"
+    }.join(' ')
+}
 
 process CALL {
     tag "part ${part} of ${parts}"
@@ -18,20 +47,25 @@ process CALL {
     path alignments, stageAs: 'samples'
     path reference, stageAs: 'ref/*'
     path targets, stageAs: 'targets.bed'
+    path pair_table, stageAs: 'pairs.tsv'
+    val flags
 
     output:
     path 'part-*.bcf'
 
     script:
     def bed = params.bed ? '-L targets.bed' : ''
+    def pairs = params.pairs ? '--pairs pairs.tsv' : ''
     def prefix = String.format('part-%010d', part)
     """
     export LC_ALL=C
     shopt -s nullglob
     reads=(samples/*.bam samples/*.cram)
     indices=(ref/*.fai)
-    needlestack call -f "\${indices[0]%.fai}" $bed --shard $part/$parts \
-        --solver $params.solver -t $task.cpus -o ${prefix}.bcf "\${reads[@]}"
+    (( \${#reads[@]} )) || { echo 'No BAM or CRAM inputs' >&2; exit 1; }
+    printf '%s\\n' "\${reads[@]}" > inputs.list
+    needlestack call -f "\${indices[0]%.fai}" -b inputs.list $bed $pairs \
+        --shard $part/$parts $flags -t $task.cpus -o ${prefix}.bcf
     """
 }
 
@@ -47,22 +81,65 @@ process GATHER {
     script:
     """
     export LC_ALL=C
-    bcftools concat --no-version -Oz -o needlestack.vcf.gz part-*.bcf
+    printf '%s\\n' part-*.bcf > parts.list
+    bcftools concat --no-version -Oz -o needlestack.vcf.gz -f parts.list
     bcftools index needlestack.vcf.gz
     """
 }
 
+process ANNOTATE {
+    publishDir params.outdir, mode: 'copy', overwrite: false
+    cpus { params.threads as int }
+
+    input:
+    path cohort, stageAs: 'cohort.input'
+    val flags
+
+    output:
+    path 'annotated.vcf.gz'
+
+    script:
+    """
+    needlestack annotate $flags -t $task.cpus -o annotated.vcf.gz cohort.input
+    """
+}
+
 workflow {
-    if (!params.ref || !params.bams) error 'Supply --ref FASTA and --bams DIRECTORY'
     if (!(params.solver in ['compat', 'profile', 'legacy'])) error 'solver must be compat, profile or legacy'
-    def parts = params.parts as int
-    if (parts < 1 || (params.threads as int) < 1) error 'parts and threads must be positive'
-    def reference = [file(params.ref, checkIfExists: true),
-                     file("${params.ref}.fai", checkIfExists: true)]
-    if (params.ref.toString().endsWith('.gz') || params.ref.toString().endsWith('.bgz')) {
-        reference.add(file("${params.ref}.gzi", checkIfExists: true))
+    if ((params.threads as int) < 1) error 'threads must be positive'
+    def common = numericFlags([min_dp: params.min_dp, min_ao: params.min_ao, min_af: params.min_af,
+        extra_af: params.extra_af, extra_min: params.extra_min, extra_max: params.extra_max])
+    common += " --solver ${params.solver}"
+    if (params.extra_robust) common += ' --extra-robust'
+
+    def calling = numericFlags([min_baseq: params.min_baseq, min_mapq: params.min_mapq,
+        max_depth: params.max_depth, min_qval: params.min_qval, sb_snv: params.sb_snv,
+        sb_indel: params.sb_indel, power_min_af: params.power_min_af, sigma_normal: params.sigma_normal])
+    if (params.sb_type) {
+        if (!(params.sb_type in ['SOR', 'FS', 'RVSB'])) error 'sb_type must be SOR, FS or RVSB'
+        calling += " --sb-type ${params.sb_type}"
     }
-    def bed = params.bed ? file(params.bed, checkIfExists: true) : []
-    CALL(channel.fromList((1..parts).toList()), parts, file(params.bams, checkIfExists: true), reference, bed)
-    GATHER(CALL.out.collect())
+    if (params.no_baq && params.redo_baq) error 'Choose --no_baq or --redo_baq'
+    if (params.no_baq) calling += ' -B'
+    if (params.redo_baq) calling += ' -E'
+
+    if (params.annotate) {
+        if (params.ref || params.bams || params.bed || params.pairs || calling)
+            error 'Do not mix --annotate with calling options'
+        ANNOTATE(file(params.annotate, checkIfExists: true), common)
+    } else {
+        if (!params.ref || !params.bams) error 'Supply --ref FASTA and --bams DIRECTORY'
+        def parts = params.parts as int
+        if (parts < 1) error 'parts must be positive'
+        def reference = [file(params.ref, checkIfExists: true),
+                         file("${params.ref}.fai", checkIfExists: true)]
+        if (params.ref.toString().endsWith('.gz') || params.ref.toString().endsWith('.bgz')) {
+            reference.add(file("${params.ref}.gzi", checkIfExists: true))
+        }
+        def bed = params.bed ? file(params.bed, checkIfExists: true) : []
+        def pairs = params.pairs ? file(params.pairs, checkIfExists: true) : []
+        CALL(channel.fromList((1..parts).toList()), parts, file(params.bams, checkIfExists: true),
+             reference, bed, pairs, "${common} ${calling}")
+        GATHER(CALL.out.collect())
+    }
 }
