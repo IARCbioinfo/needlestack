@@ -25,8 +25,8 @@ writeLines(c(header, rows), input)
 reference <- function() {
     apply(ao, 2, function(y) glmrob.nb(y, dp, min_coverage = 30, min_reads = 3, extra_rob = FALSE)$GQ)
 }
-annotate <- function(t, out) {
-    status <- system2(binary, c("annotate", "--quiet", "-t", t, shQuote(input)), stdout = out)
+annotate <- function(t, out, option = NULL) {
+    status <- system2(binary, c("annotate", "--quiet", option, "-t", t, shQuote(input)), stdout = out)
     stopifnot(status == 0L)
 }
 scores <- function(path) {
@@ -46,12 +46,16 @@ for (i in seq_len(nrow(times))) {
         times[i, j] <- system.time(annotate(c(1, 4)[j - 1], out))[["elapsed"]]
         actual <- scores(out)
         unlink(out)
-        stopifnot(identical(dim(q), dim(actual)), all((q >= 50) == (actual >= 50)),
-                  max(abs(q - actual)) < 0.01)
+        stopifnot(identical(dim(q), dim(actual)), all((q >= 50) == (actual >= 50)))
+        if (j == 2) single <- actual else stopifnot(identical(single, actual))
     }
 }
-unlink(input)
+annotate(1, out, "--legacy-model")
+old <- scores(out)
+unlink(c(input, out))
+stopifnot(max(abs(q - old)) < .01)
 print(times)
 cat("Median seconds per 450 regressions\n")
 print(apply(times, 2, median))
-cat("Maximum QVAL difference", max(abs(q - actual)), "over", length(q), "scores\n")
+cat("Maximum QVAL difference over", length(q), "scores versus R\n")
+print(c(legacy = max(abs(q - old)), profile = max(abs(q - actual))))

@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <htslib/hfile.h>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -65,7 +66,7 @@ struct Bias {
     double get(const string& type) const { return type == "SOR" ? sor : (type == "FS" ? fs : rvsb); }
 };
 
-enum class State { Positive, Negative, StrandBias, LowPower, NoDepth, NoFit };
+enum class State { Positive, Negative, StrandBias, LowPower, NoDepth, NoFit, ModelConflict };
 
 const char* filter(State state) {
     switch (state) {
@@ -80,6 +81,8 @@ const char* filter(State state) {
         return "NoDepth";
     case State::NoFit:
         return "NoFit";
+    case State::ModelConflict:
+        return "ModelConflict";
     }
     throw std::logic_error("unknown sample state");
 }
@@ -95,7 +98,9 @@ struct Sample {
 void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector<Evidence>& counts,
               const bcf_hdr_t* h, vector<Sample>& s) {
     if (!fit) return;
-    Power power(fit);
+    vector<Power> powers;
+    powers.emplace_back(fit);
+    for (auto& alternative : fit.alternatives) powers.emplace_back(alternative);
     vector<double> af(s.size(), o.power_af);
     for (auto [t, n] : pairs) {
         if (n >= 0) af[n] = -1;
@@ -106,7 +111,11 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
     std::map<std::pair<int, double>, double> cache;
     for (size_t i = 0; i < s.size(); ++i) {
         auto [it, inserted] = cache.emplace(std::make_pair(counts[i].depth, af[i]), 0.);
-        if (inserted) it->second = power.score(counts[i].depth, af[i], o.normal_sigma);
+        if (inserted) {
+            it->second = std::numeric_limits<double>::infinity();
+            for (auto& power : powers)
+                it->second = std::min(it->second, power.score(counts[i].depth, af[i], o.normal_sigma));
+        }
         s[i].power = it->second;
         if (s[i].state == State::Negative && s[i].power < o.threshold) s[i].state = State::LowPower;
     }
@@ -130,7 +139,7 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
     // Keep the cohort warning independent of pair-specific detection power.
     // A negative or unobserved partner is not a potential donor.
     for (size_t i = 0; i < s.size(); ++i)
-        if (s[i].state == State::StrandBias ||
+        if (s[i].state == State::StrandBias || s[i].state == State::ModelConflict ||
             (s[i].state == State::Positive &&
              (s[i].status == "UNKNOWN" || s[i].status.find("GERMLINE") == 0)))
             others += "_" + string(h->samples[i]);
@@ -184,13 +193,20 @@ void model_header(bcf_hdr_t* h, const Options& opt) {
     args.precision(15);
     args << "##needlestackModel=<minDP=" << opt.min_dp << ",minAO=" << opt.min_ao
          << ",minAF=" << opt.min_af << ",extraRobust=" << opt.extra << ",extraAF=" << opt.extra_af
-         << ",extraMin=" << opt.extra_min << ",extraMax=" << opt.extra_max << ">";
+         << ",extraMin=" << opt.extra_min << ",extraMax=" << opt.extra_max
+         << ",solver=" << (opt.legacy ? "legacy" : "profile") << ">";
     line(h, args.str());
     field(h, "INFO", "ERR", "A", "Float", "Fitted sequencing error rate");
     field(h, "INFO", "SIG", "A", "Float", "Fitted negative binomial overdispersion");
     field(h, "INFO", "WARN", "A", "String", "Model flags per alternate allele");
+    field(h, "INFO", "OTHER_FITS", "A", "String",
+          "Other accepted ERR|SIG pairs per allele, separated by /");
+    field(h, "INFO", "FIT", "A", "String",
+          "Primary fit: INTERIOR, SIG_MIN, SIG_MAX, NO_BACKGROUND, UNRESOLVED, SKIPPED or LEGACY");
     field(h, "FORMAT", "QVAL", "A", "Float", "Phred BH-adjusted inclusive upper tail");
     field(h, "FORMAT", "QVAL_INV", "A", "Float", "Phred BH score for reference in an inverted model");
+    field(h, "FORMAT", "QVAL_LO", "A", "Float", "Lowest Phred BH score across detected solutions");
+    field(h, "FORMAT", "QVAL_HI", "A", "Float", "Highest Phred BH score across detected solutions");
 }
 
 Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& contigs,
@@ -215,7 +231,7 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     field(hdr, "INFO", "CONT", "1", "String", "Three flanking bases on each side of the event");
     field(hdr, "INFO", "NS", "1", "Integer", "Samples with usable bases");
     field(hdr, "INFO", "AF", "A", "Float",
-          "Fraction of covered samples reaching the model QVAL threshold");
+          "Fraction of covered samples reaching the QVAL threshold under all detected solutions");
     for (auto id : {"SRF", "SRR", "SAF", "SAR"})
         field(hdr, "INFO", id, "1", "Integer",
               string("Total ") + (id[1] == 'R' ? "reference" : "alternate") + " observations on the " +
@@ -233,11 +249,13 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     line(hdr, "##FILTER=<ID=LowPower,Description=\"Insufficient power for a negative genotype\">");
     line(hdr, "##FILTER=<ID=NoDepth,Description=\"No usable observations\">");
     line(hdr, "##FILTER=<ID=NoFit,Description=\"No reliable error model\">");
+    line(hdr, "##FILTER=<ID=ModelConflict,Description=\"Fits disagree at the QVAL threshold\">");
     field(hdr, "FORMAT", "FT", "1", "String",
-          "Sample filter: PASS, StrandBias, LowPower, NoDepth or NoFit");
+          "Sample filter: PASS, StrandBias, ModelConflict, LowPower, NoDepth or NoFit");
     field(hdr, "FORMAT", "AF", "A", "Float", "Alternate observations divided by depth");
     field(hdr, "FORMAT", "SB", "4", "Integer", "Strand counts SRF,SRR,SAF,SAR");
-    field(hdr, "FORMAT", "QVAL_minAF", "1", "Float", "Phred power score at the lower first percentile");
+    field(hdr, "FORMAT", "QVAL_minAF", "1", "Float",
+          "Lowest Phred power score across fits at the first percentile of the alternative");
     field(hdr, "FORMAT", "STATUS", "1", "String", "Tumor-normal classification");
     for (const auto& name : names)
         check(bcf_hdr_add_sample(hdr, name.c_str()), "cannot add sample " + name);
@@ -286,6 +304,37 @@ Pairs read_pairs(const string& file, const vector<string>& names) {
     return pairs;
 }
 
+const char* fit_status(const Fit& fit) {
+    switch (fit.status) {
+    case FitStatus::Interior:
+        return "INTERIOR";
+    case FitStatus::Lower:
+        return "SIG_MIN";
+    case FitStatus::Upper:
+        return "SIG_MAX";
+    case FitStatus::Skipped:
+        return "SKIPPED";
+    case FitStatus::Unresolved:
+        return "UNRESOLVED";
+    case FitStatus::NoBackground:
+        return "NO_BACKGROUND";
+    case FitStatus::Legacy:
+        return "LEGACY";
+    }
+    throw std::logic_error("unknown fit status");
+}
+
+string other_fits(const Fit& fit) {
+    if (fit.alternatives.empty()) return ".";
+    std::ostringstream values;
+    values.precision(15);
+    for (size_t i = 0; i < fit.alternatives.size(); ++i) {
+        if (i) values << '/';
+        values << fit.alternatives[i].error << '|' << fit.alternatives[i].sigma;
+    }
+    return values.str();
+}
+
 string warning(const Fit& fit) {
     string w;
     auto add = [&](const char* flag) {
@@ -295,6 +344,7 @@ string warning(const Fit& fit) {
     if (fit.extra) add("EXTRA_ROBUST_GL");
     if (fit.inverted) add("INV_REF");
     if (fit.limited) add("ITER_LIMIT");
+    if (!fit.alternatives.empty()) add("MULTIPLE_FITS");
     if (!fit) add("NO_FIT");
     return w.empty() ? "." : w;
 }
@@ -308,11 +358,10 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     obs.reserve(n);
     for (auto c : counts) obs.push_back({c.depth, c.alt.total(), c.ref.total()});
     auto m = fit(obs, o);
-    stats.fitted += bool(m);
-    stats.limited += m.limited;
-    if (!m && !all) return empty;
+    stats.observe(m);
+    if (!m && !all && !m.failed()) return empty;
     double best = m ? *std::max_element(m.q.begin(), m.q.end()) : 0;
-    if (!all && best < o.threshold) return empty;
+    if (!all && m && m.alternatives.empty() && best < o.threshold) return empty;
 
     int64_t total = 0;
     for (auto c : counts) total += c.depth;
@@ -320,14 +369,15 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     Strand ref, alt;
     vector<Sample> samples;
     samples.reserve(n);
-    int covered = 0, passing = 0, called = 0;
+    int covered = 0, passing = 0, called = 0, conflicts = 0;
     for (size_t i = 0; i < n; ++i) {
         auto c = counts[i];
         ref.merge(c.ref);
         alt.merge(c.alt);
         Bias bias(c.ref, c.alt);
         double score = m ? m.q[i] : 0;
-        bool pass = m && c.depth && score >= o.threshold;
+        auto [lo, hi] = m ? m.range(i) : std::pair{0., 0.};
+        bool pass = m && c.depth && lo >= o.threshold;
         bool call = pass && bias.get(o.bias) <= (a.snv() ? o.snv_bias : o.indel_bias);
         State state = State::Negative;
         if (!c.depth)
@@ -336,12 +386,16 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
             state = State::NoFit;
         else if (pass)
             state = call ? State::Positive : State::StrandBias;
+        else if (hi >= o.threshold) {
+            state = State::ModelConflict;
+            ++conflicts;
+        }
         samples.push_back({bias, score, 0, ".", state});
         covered += c.depth > 0;
         passing += pass;
         called += call;
     }
-    if (!called && !all) return empty;
+    if (!called && !all && !conflicts && !m.failed()) return empty;
     classify(o, pairs, m, counts, h, samples);
 
     auto rec = record();
@@ -354,7 +408,10 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
         bcf_float_set_missing(r->qual);
     const char* alleles[] = {a.ref.c_str(), a.alt.c_str()};
     check(bcf_update_alleles(h, r, alleles, 2), "invalid alleles");
-    if (called) check(bcf_add_filter(h, r, bcf_hdr_id2int(h, BCF_DT_ID, "PASS")), "cannot add PASS");
+    if (called || conflicts || m.failed()) {
+        const char* id = called ? "PASS" : (conflicts ? "ModelConflict" : "NoFit");
+        check(bcf_add_filter(h, r, bcf_hdr_id2int(h, BCF_DT_ID, id)), "cannot set FILTER");
+    }
     auto info = [&](const char* key, const string& value) {
         check(bcf_update_info_string(h, r, key, value.c_str()), key);
     };
@@ -380,6 +437,8 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     number("FS", bias.fs);
     number("ERR", m ? m.error : missing());
     number("SIG", m ? m.sigma : missing());
+    info("FIT", fit_status(m));
+    if (!m.alternatives.empty()) info("OTHER_FITS", other_fits(m));
     info("CONT", a.context);
     string warn = warning(m);
     if (warn != ".") info("WARN", warn);
@@ -423,6 +482,16 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     };
     check(bcf_update_genotypes(h, r, gt.data(), gt.size()), "GT");
     floats(m.inverted ? "QVAL_INV" : "QVAL", q);
+    if (!m.alternatives.empty()) {
+        vector<float> lo(n), hi(n);
+        for (size_t i = 0; i < n; ++i) {
+            auto range = m.range(i);
+            lo[i] = range.first;
+            hi[i] = range.second;
+        }
+        floats("QVAL_LO", lo);
+        floats("QVAL_HI", hi);
+    }
     ints("DP", dp);
     ints("RO", ro);
     ints("AO", ao);

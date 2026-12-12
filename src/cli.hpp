@@ -19,10 +19,19 @@ struct Options : ModelOptions {
 };
 struct Stats {
     uint64_t positions = 0, fitted = 0, limited = 0, capped = 0, written = 0;
+    uint64_t multiple = 0, failed = 0;
+    void observe(const Fit& m) {
+        fitted += bool(m);
+        limited += m.limited;
+        failed += m.failed();
+        multiple += !m.alternatives.empty();
+    }
     void add(const Stats& s) {
         positions += s.positions;
         fitted += s.fitted;
         limited += s.limited;
+        failed += s.failed;
+        multiple += s.multiple;
         capped += s.capped;
         written += s.written;
     }

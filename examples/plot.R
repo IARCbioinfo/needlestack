@@ -44,6 +44,8 @@ plot_calls <- function(path) {
         }
         label <- sprintf("%s:%s  %s > %s%s", f[1],f[2],f[4],f[5],
                          if (inverse) " (inverted, AO axis shows RO)" else "")
+        if ("QVAL_LO" %in% tags)
+            label <- paste0(label, " (primary fit only, see FT and QVAL_LO)")
         plot_rob_nb(fit, 10^(-threshold/10), plot_title=label, sbs=get_field("SOR"),
                     names=labels, plot_labels=show_labels, add_contours=FALSE)
         pages <- pages + 1L

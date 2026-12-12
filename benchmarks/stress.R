@@ -5,6 +5,7 @@ args <- commandArgs(trailingOnly = TRUE)
 stopifnot(length(args) == 1)
 binary <- normalizePath(args[1], mustWork = TRUE)
 source("bin/glm_rob_nb.r")
+source("benchmarks/equations.R")
 set.seed(42)
 options(scipen = 99)
 
@@ -37,27 +38,43 @@ for (group in groups) {
         paste(c("panel",i,".","A","T",".","PASS",".","DP:AD",sample), collapse = "\t")
     })
     writeLines(c(header, rows), input)
-    out <- system2(binary, c("annotate", "--quiet", "--min-dp", 1, "--min-ao", 1,
-                             if (first$extra) "--extra-robust", shQuote(input)), stdout = TRUE)
-    records <- strsplit(out[!startsWith(out, "#")], "\t")
-    stopifnot(is.null(attr(out, "status")), length(records) == length(group))
-    for (fields in records) {
-        i <- as.integer(fields[2])
+    run <- function(option = NULL) {
+        out <- system2(binary, c("annotate", "--quiet", "--min-dp", 1, "--min-ao", 1,
+                                 option, if (first$extra) "--extra-robust", shQuote(input)), stdout = TRUE)
+        records <- strsplit(out[!startsWith(out, "#")], "\t")
+        stopifnot(is.null(attr(out, "status")), length(records) == length(group))
+        records
+    }
+    old <- run("--legacy-model")
+    new <- run()
+    for (j in seq_along(group)) {
+        i <- group[j]
+        stopifnot(as.integer(old[[j]][2]) == i, as.integer(new[[j]][2]) == i)
         x <- cases[[i]]
         inv <- sum(x$ao > .8*x$dp) > n/2
         y <- if (inv) x$dp-x$ao else x$ao
         legacy <- glmrob.nb(y, x$dp, min_coverage = 1, min_reads = 1, extra_rob = x$extra)
         key <- if (inv) "QVAL_INV" else "QVAL"
-        col <- match(key, strsplit(fields[9], ":")[[1]])
-        q <- as.numeric(vapply(strsplit(fields[-(1:9)], ":"), "[", "", col))
-        stopifnot(length(q)==n, all(is.finite(q)), all(is.finite(legacy$GQ)))
-        results[[i]] <- data.frame(samples=n, limited=grepl("ITER_LIMIT",fields[8]),
-                                   delta=max(abs(q-legacy$GQ)), changed=sum((q>=50)!=(legacy$GQ>=50)))
+        q <- values(old[[j]], key)
+        stopifnot(length(q) == n, all(is.finite(q)), all(is.finite(legacy$GQ)),
+                  info(old[[j]], "FIT") == "LEGACY", all((q >= 50) == (legacy$GQ >= 50)))
+        checked <- check_fit(new[[j]], x$dp, y, key, legacy)
+        if (i == 68) stopifnot(checked["conflicts"] == 1, checked["solutions"] == 2)
+        results[[i]] <- c(samples = n, positive = sum(legacy$GQ >= 50),
+                          limited = grepl("ITER_LIMIT", old[[j]][8]),
+                          delta = max(abs(q - legacy$GQ)), checked)
     }
 }
 unlink(input)
-table <- do.call(rbind, results)
-print(aggregate(cbind(samples, changed) ~ limited, table, sum))
-print(aggregate(delta ~ limited, table, max))
-cat(sum(table$limited), "of", nrow(table), "fits flagged at the iteration limit\n")
-stopifnot(nrow(table)==length(cases), sum(table$changed)==0)
+tab <- as.data.frame(do.call(rbind, results))
+cat("Legacy solver versus R\n")
+print(aggregate(delta ~ limited, tab, max))
+cat(sum(tab$limited), "iteration limits in", nrow(tab), "fits\n")
+cat("Profile solver versus direct summation from printed VCF parameters\n")
+print(sapply(tab[, c("slope", "dispersion", "tails")], max))
+print(aggregate(cbind(samples, positive, conflicts, gained, lost, withheld) ~ solutions, tab, sum))
+print(table(tab$solutions))
+# Printed VCF parameters have six significant digits.
+stopifnot(nrow(tab) == length(cases), max(tab$delta[!tab$limited]) < .02,
+          max(tab$delta) < 1, max(tab$slope) < 1e-4, max(tab$dispersion) < 1e-3,
+          max(tab$tails) < .02)

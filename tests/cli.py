@@ -267,7 +267,7 @@ def test_junctions(d):
         header = f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:j\tLN:100\n@RG\tID:r\tSM:J{i}\n"
         reads = []
 
-        def add(cigar, seq, number=1, flag=0, pos=1):
+        def add(cigar, seq, number=1, flag=0, pos=1, reads=reads):
             for _ in range(number):
                 reads.append(
                     f"r{len(reads)}\t{flag}\tj\t{pos}\t60\t{cigar}\t*\t0\t0\t{seq}\t{'I' * len(seq)}\tRG:Z:r\n"
@@ -314,6 +314,82 @@ def test_junctions(d):
     assert info(inv)["WARN"] == "INV_REF" and info(inv)["RO"] == "20"
     assert float(samples(inv)[0]["QVAL_INV"]) > 50
     assert samples(inv)[1]["RO"] == "0"
+
+
+def test_fit_states(d):
+    # Case 68 of benchmarks/stress.R, then a flat dispersion profile,
+    # then all-zero background after high-AF exclusions.
+    # fmt: off
+    depths = [
+        47, 98, 168, 109, 64, 90, 148, 121, 278, 118, 156, 217, 138, 39, 112, 178,
+        54, 125, 27, 277, 211, 30, 233, 42, 116, 132, 46, 230, 92, 201, 59, 85,
+        139, 153, 139, 21, 156, 182, 68, 258, 61, 153, 82, 105, 18, 46, 238, 86,
+        59, 261, 67, 114, 69, 87, 57, 262, 187, 25, 260, 117, 186, 158, 238, 0,
+    ]
+    # fmt: on
+    support = {0: 4, 1: 60, 24: 1, 43: 1, 62: 1}
+    ref = d / "models.fa"
+    ref.write_text(">m\n" + "A" * 60 + "\n")
+    run(sam, "faidx", ref)
+    paths = []
+    for i, depth in enumerate(depths):
+        bam = d / f"M{i}.bam"
+        lines = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:60\n@RG\tID:r\tSM:M{i}\n"]
+        for pos, dp, ao in [
+            (1, depth, support.get(i, 0)),
+            (21, 100, 4 if i == 0 else 0),
+            (41, 100, 50 if i < 10 else 0),
+        ]:
+            for j in range(dp):
+                seq = "AAAA" + ("T" if j < ao else "A") + "AAAAA"
+                lines.append(
+                    f"r{pos}_{j}\t{16 * (j % 2)}\tm\t{pos}\t60\t10M\t*\t0\t0\t{seq}\tIIIIIIIIII\tRG:Z:r\n"
+                )
+        run(sam, "view", "-b", "-o", bam, "-", stdin="".join(lines).encode())
+        run(sam, "index", bam)
+        paths.append(bam)
+    pair = d / "models.tsv"
+    pair.write_text("TUMOR\tNORMAL\nM1\tM0\n")
+    args = [ns, "call", "-f", ref, "-B", "--min-dp", "1", "--pairs", pair]
+    a, b, c = records(run(*args, "--extra-robust", *paths))
+    assert a[6] == "PASS" and info(a)["WARN"] == "MULTIPLE_FITS"
+    assert info(a)["FIT"] == "SIG_MIN" and info(a)["OTHER_FITS"].endswith("|10")
+    normal, tumor = samples(a)[:2]
+    assert normal["FT"] == "ModelConflict" and normal["GT"] == "./."
+    assert abs(float(normal["QVAL_LO"]) - 21.37677) < 0.0001
+    assert abs(float(normal["QVAL_HI"]) - 71.669) < 0.001
+    assert tumor["STATUS"] == "UNKNOWN" and tumor["FT"] == "PASS"
+    assert samples(a)[-1]["FT"] == "NoDepth"
+    assert b[6] == "ModelConflict" and samples(b)[0]["GT"] == "./."
+    assert c[5:7] == [".", "NoFit"] and info(c)["FIT"] == "NO_BACKGROUND"
+    assert info(c)["ERR"] == info(c)["SIG"] == "."
+    assert all(x["QVAL"] == x["QVAL_minAF"] == "." and x["GT"] == "./." for x in samples(c))
+    # V1's cycling estimate stays available for comparison.
+    old = records(run(*args, "--legacy-model", "-r", "m:5-5", *paths))[0]
+    assert info(old)["FIT"] == "LEGACY" and info(old)["WARN"] == "ITER_LIMIT"
+    assert abs(float(samples(old)[0]["QVAL"]) - 21.49) < 0.02
+
+    # Annotation is per ALT. Preserve input genotypes and filters, even when
+    # one ALT has conflicting fits and the other has no remaining background.
+    header = (
+        "##fileformat=VCFv4.3\n##contig=<ID=m,length=60>\n"
+        '##FILTER=<ID=Test,Description="Input filter">\n'
+        '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Counts">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t"
+        + "\t".join(f"M{i}" for i in range(64))
+        + "\n"
+    )
+    cells = ["0/1:100:96,4,0"] + ["0/2:100:50,0,50"] * 10 + ["0/0:100:100,0,0"] * 53
+    line = "m\t5\t.\tA\tG,T\t90\tTest\t.\tGT:DP:AD\t" + "\t".join(cells) + "\n"
+    raw = run(ns, "annotate", "--extra-robust", "-Ob", "-", stdin=(header + line).encode())
+    row = records(run(bcf, "view", "-H", "-", stdin=raw))[0]
+    assert row[5:7] == ["90", "Test"] and samples(row)[0]["GT"] == "0/1"
+    assert info(row)["FIT"] == "SIG_MIN,NO_BACKGROUND"
+    assert info(row)["OTHER_FITS"].endswith("|10,.")
+    for key in ["QVAL", "QVAL_LO", "QVAL_HI"]:
+        assert samples(row)[0][key] == samples(b)[0][key] + ",."
 
 
 def test_annotation(d):
@@ -370,4 +446,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="needle test ") as folder:
         test_call(Path(folder))
         test_junctions(Path(folder))
+        test_fit_states(Path(folder))
         test_annotation(Path(folder))

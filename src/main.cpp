@@ -50,6 +50,7 @@ Model (both commands, requires at least 10 samples above minimum depth):
       --extra-af FLOAT   High-AF cutoff [0.2]
       --extra-min FLOAT  Lower excluded fraction, exclusive [0.1]
       --extra-max FLOAT  Upper excluded fraction, exclusive [0.5]
+      --legacy-model     Use the v1 solver for numerical comparisons only
 
 I/O (both commands):
   -t, --threads INT      Total threads [1]
@@ -104,6 +105,7 @@ Options parse(int argc, char** argv, bool ann) {
         EAF,
         EMIN,
         EMAX,
+        LEGACY,
         QUIET,
         NAMES,
         SNVS,
@@ -130,6 +132,7 @@ Options parse(int argc, char** argv, bool ann) {
                             {"extra-af", 1, nullptr, EAF},
                             {"extra-min", 1, nullptr, EMIN},
                             {"extra-max", 1, nullptr, EMAX},
+                            {"legacy-model", 0, nullptr, LEGACY},
                             {"reference", 1, nullptr, 'f'},
                             {"bam-list", 1, nullptr, 'b'},
                             {"region", 1, nullptr, 'r'},
@@ -236,6 +239,9 @@ Options parse(int argc, char** argv, bool ann) {
         case EMAX:
             o.extra_max = number(optarg);
             break;
+        case LEGACY:
+            o.legacy = true;
+            break;
         case QUIET:
             o.quiet = true;
             break;
@@ -320,8 +326,9 @@ int main(int argc, char** argv) {
         auto s = cmd == "call" ? call(opt, workers) : annotate(opt, workers);
         if (!opt.quiet)
             std::cerr << "needlestack: " << s.positions << " sites, " << s.fitted << " fits, "
-                      << s.written << " records, " << s.limited << " fits at iteration limit, "
-                      << s.capped << " sample depths capped\n";
+                      << s.written << " records, " << s.multiple << " multi-solution fits, " << s.failed
+                      << " unresolved models, " << s.limited << " at iteration limit, " << s.capped
+                      << " sample depths capped\n";
         return 0;
     } catch (const Usage& e) {
         std::cerr << "needlestack: " << e.what() << " (see --help)\n";

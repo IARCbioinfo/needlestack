@@ -1,5 +1,6 @@
-// Fixed numerical oracles from bin/glm_rob_nb.r, R 4.5.2.
+// Numerical oracles from direct summation in R and bin/glm_rob_nb.r.
 #include "model.hpp"
+#include "expectations.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -26,7 +27,38 @@ int main() {
     near(fisher_phred(3200000, 3200000, 1600000, 1600100), .159416428409349, 1e-5);
     near(fisher_phred(0, 1000, 1000, 0), 1000, 0);
 
+    // Independent sums over every integer in the Tukey window using
+    // dnbinom and digamma in R. Include both heavy tails and a nonzero left edge.
+    struct Oracle {
+        double mu, sigma, first, second, disp;
+    };
+    for (auto k : {Oracle{.1, .05, -.052572336951192, .0424721728151223, -1.07588385028691e-5},
+                   Oracle{30, .04, -.215004810101303, 51.0031954032615, .00313279005883504},
+                   Oracle{1800, .04, -9.17248691769695, 101619.696714982, .00573095195390891},
+                   Oracle{150000, .001, -19.2586086788803, 17751432.3275638, .000148614494591771},
+                   Oracle{150000, 10, -62550.0669335233, 52249774852.3754, .0304226049518693}}) {
+        double v = k.mu * (1 + k.mu * k.sigma);
+        auto moments = detail::slope_moments(k.mu, k.sigma);
+        near(moments.first, k.first, 1e-10 * std::sqrt(v));
+        near(moments.second, k.second, 1e-10 * v);
+        near(detail::dispersion_mean(k.mu, k.sigma), k.disp, 1e-10 * k.sigma);
+    }
+
     ModelOptions opt;
+    std::vector<Observation> sparse(30, {100, 0, 100});
+    sparse.back() = {100, 4, 96};
+    auto flat = fit(sparse, opt);
+    expect(flat.status == FitStatus::Lower && flat.alternatives.size() == 1, "flat profile");
+    // At the far end of the unidentified interval, count 1 enters the slope window.
+    auto& edge = flat.alternatives.front();
+    double mu = 100 * edge.error;
+    near(mu + 5 * std::sqrt(mu * (1 + edge.sigma * mu)), 1, 1e-9);
+    near(std::pow(1 + edge.sigma * mu, -1 / edge.sigma), 29. / 30, 1e-10);
+    near(flat.range(29).first, 38.83750812, 1e-6);
+    expect(flat.range(29).second > 50, "conflicting fits");
+
+    // Historical oracles retain the old 30-iteration limit and stopping rule.
+    opt.legacy = true;
     std::vector<Observation> data(20, {1000, 0, 1000});
     expect(!fit(data, opt), "no alternates");
     data.back() = {1000, 16, 984};

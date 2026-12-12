@@ -59,6 +59,8 @@ Pairs read_pairs(const std::string&, const std::vector<std::string>&);
 Record variant(const Options&, const Pairs&, const bcf_hdr_t*, const Allele&,
                const std::vector<Evidence>&, Stats&);
 std::string warning(const Fit&);
+const char* fit_status(const Fit&);
+std::string other_fits(const Fit&);
 
 class Writer {
     std::string path, tmp;

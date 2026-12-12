@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Native implementation of bin/glm_rob_nb.r (Aeberhard, Foll & Delhomme).
 #include "model.hpp"
+#include "expectations.hpp"
 
 #include <algorithm>
-#include <array>
 #include <boost/math/special_functions/beta.hpp>
 #include <boost/math/special_functions/digamma.hpp>
 #include <boost/math/tools/toms748_solve.hpp>
@@ -15,99 +15,20 @@
 namespace ns {
 namespace {
 constexpr double min_sigma = 1e-3, max_sigma = 10, tol = 1e-6;
-constexpr int iterations = 30, knots = 100;
-using Grid = std::array<double, knots>;
+constexpr int iterations = 30;
+using detail::log_gamma;
+using detail::square;
+using detail::weight;
 
-// The standard lgamma can write a process-global signgam.
-double log_gamma(double x) {
-    int sign;
-    return ::lgamma_r(x, &sign);
-}
-
-double square(double x) {
-    return x * x;
-}
-double weight(double r) {
-    return std::abs(r) < 1 ? square(1 - r * r) : 0;
-}
 double phred(double p) {
     return p >= 1 ? 0 : -10 * std::log10(std::max(p, 1e-100));
 }
 
 double tail(int y, double mu, double sigma) {
     if (!y) return 1;
-    return boost::math::ibeta(double(y), 1 / sigma, mu / (mu + 1 / sigma));
-}
-
-// Integral of the natural cubic interpolant, including R's one-unit linear
-// extrapolation at the right boundary. Solve for the second derivatives.
-double integral(const Grid& x, const Grid& y) {
-    Grid d{}, z{};
-    for (int i = 1; i < knots - 1; ++i) {
-        double l = x[i] - x[i - 1], h = x[i + 1] - x[i];
-        double den = 2 * (l + h) - l * d[i - 1];
-        d[i] = h / den;
-        z[i] = (6 * ((y[i + 1] - y[i]) / h - (y[i] - y[i - 1]) / l) - l * z[i - 1]) / den;
-    }
-    double sum = 0;
-    for (int i = knots - 2; i >= 0; --i) {
-        z[i] -= d[i] * z[i + 1];
-        double h = x[i + 1] - x[i];
-        sum += h * ((y[i] + y[i + 1]) / 2 - h * h * (z[i] + z[i + 1]) / 24);
-    }
-    constexpr int k = knots - 1;
-    double h = x[k] - x[k - 1];
-    return sum + y[k] + 0.5 * ((y[k] - y[k - 1]) / h + h * z[k - 1] / 6);
-}
-
-struct Moments {
-    double first = 0, second = 0;
-};
-
-// E[w psi_sigma] or the two slope moments E[w(Y-mu)] and E[w(Y-mu)^2].
-// One pass, shared mass and weights. For short support advance the NB mass
-// and digamma difference by recurrence instead of evaluating special functions.
-template <bool dispersion> Moments expected(double mu, double sigma) {
-    const double r = 1 / sigma, sd = std::sqrt(mu * (1 + sigma * mu));
-    const double width = (dispersion ? 3 : 5) * sd;
-    const double lo = std::max(0., std::ceil(mu - width)), hi = std::floor(mu + width);
-    const double logp = -std::log1p(mu * sigma), frac = mu / (mu + r);
-    Moments m;
-    auto mass = [&](double j) {
-        return std::exp(log_gamma(j + r) - log_gamma(r) - log_gamma(j + 1) + r * logp +
-                        j * std::log(frac));
-    };
-    if (hi - lo + 1 > 2 * knots) {
-        Grid x, a, b;
-        double psi = dispersion ? boost::math::digamma(r) : 0;
-        for (int i = 0; i < knots; ++i) {
-            double j = x[i] = std::nearbyint(lo + i * (hi - lo) / (knots - 1));
-            double delta = j - mu, v = weight(delta / width) * mass(j);
-            if constexpr (dispersion)
-                a[i] = v * (boost::math::digamma(j + r) - psi + logp - delta / (mu + r));
-            else {
-                a[i] = v * delta;
-                b[i] = a[i] * delta;
-            }
-        }
-        m.first = integral(x, a);
-        if constexpr (!dispersion) m.second = integral(x, b);
-        return m;
-    }
-    double prob = lo ? mass(lo) : std::exp(r * logp);
-    double psi = dispersion && lo ? boost::math::digamma(lo + r) - boost::math::digamma(r) : 0;
-    for (double j = lo; j <= hi; ++j) {
-        double delta = j - mu, v = weight(delta / width) * prob;
-        if constexpr (dispersion) {
-            m.first += v * (psi + logp - delta / (mu + r));
-            psi += 1 / (j + r);
-        } else {
-            m.first += v * delta;
-            m.second += v * delta * delta;
-        }
-        prob *= (j + r) * frac / (j + 1);
-    }
-    return m;
+    double r = 1 / sigma;
+    return mu > r ? boost::math::ibetac(r, double(y), r / (mu + r))
+                  : boost::math::ibeta(double(y), r, mu / (mu + r));
 }
 
 struct Group {
@@ -116,14 +37,17 @@ struct Group {
     double mu;
 };
 
+template <bool legacy = true>
 double dispersion_score(const std::vector<Group>& groups, const std::vector<Observation>& data,
-                        double sigma) {
+                        double sigma, double* scale = nullptr) {
     const double r = 1 / sigma;
     double score = 0;
     for (auto g : groups) {
         double mu = g.mu, width = 3 * std::sqrt(mu * (1 + sigma * mu));
         double logp = -std::log1p(mu * sigma);
-        score -= (g.end - g.start) * expected<true>(mu, sigma).first;
+        double mean = (g.end - g.start) * detail::dispersion_mean(mu, sigma, legacy);
+        score -= mean;
+        if (scale) *scale += std::abs(mean);
         for (size_t i = g.start; i < g.end; ++i) {
             int y = data[i].ao;
             double delta = y - mu, w = weight(delta / width);
@@ -133,7 +57,9 @@ double dispersion_score(const std::vector<Group>& groups, const std::vector<Obse
                 for (int j = 0; j < y; ++j) psi += 1 / (j + r);
             } else
                 psi = boost::math::digamma(y + r) - boost::math::digamma(r);
-            score += w * (psi + logp - delta / (mu + r));
+            double contribution = w * (psi + logp - delta / (mu + r));
+            score += contribution;
+            if (scale) *scale += std::abs(contribution);
         }
     }
     return score;
@@ -151,7 +77,144 @@ double dispersion(const std::vector<Group>& groups, const std::vector<Observatio
     return (root.first + root.second) * 0.5;
 }
 
-void estimate(std::vector<Observation>& data, int max_dp, Fit& result) {
+// Solve for the log error rate at a fixed dispersion. The ratio is one
+// weighted regression step, also a dimensionless measure of the residual.
+double slope_step(std::vector<Group>& groups, const std::vector<Observation>& data, double beta,
+                  double sigma) {
+    double numer = 0, denom = 0, error = std::exp(beta);
+    for (auto& g : groups) {
+        double mu = g.mu = error * g.dp;
+        double scale = 1 + sigma * mu, width = 5 * std::sqrt(mu * scale);
+        auto m = detail::slope_moments(mu, sigma);
+        double observed = 0;
+        for (size_t i = g.start; i < g.end; ++i) {
+            double delta = data[i].ao - mu;
+            observed += weight(delta / width) * delta;
+        }
+        double n = g.end - g.start;
+        numer += (observed - n * m.first) / scale;
+        denom += n * m.second / (scale * scale);
+    }
+    return numer / denom;
+}
+
+template <class F> double root(F f, double a, double b, double x, double y) {
+    boost::uintmax_t n = 64;
+    auto interval = boost::math::tools::toms748_solve(
+        f, a, b, x, y, [](double l, double h) { return h - l < 1e-10; }, n);
+    return (interval.first + interval.second) * .5;
+}
+
+struct Unresolved {};
+
+// Search from the robust initializer in the direction of the score. Accept
+// only a positive-to-negative crossing with a small residual.
+double slope(std::vector<Group>& groups, const std::vector<Observation>& data, double initial,
+             double sigma) {
+    auto f = [&](double beta) {
+        double step = slope_step(groups, data, beta, sigma);
+        if (!std::isfinite(step)) throw Unresolved{};
+        return step;
+    };
+    double a = initial, x = f(a);
+    if (std::abs(x) < 1e-10) return a;
+    double step = std::clamp(std::abs(x) * 1.25, .02, .5);
+    for (int i = 0; i < 64; ++i) {
+        double b = std::min(0., a + std::copysign(step, x));
+        if (b == a || b < -60) throw Unresolved{};
+        double y = f(b);
+        if (std::abs(y) < 1e-10) return b;
+        if ((x > 0) != (y > 0)) {
+            double beta = x > 0 ? root(f, a, b, x, y) : root(f, b, a, y, x);
+            if (std::abs(f(beta)) > 1e-7) throw Unresolved{};
+            return beta;
+        }
+        step = std::min(.5, step * 2);
+        a = b;
+        x = y;
+    }
+    throw Unresolved{};
+}
+
+// With tied depths and only zero inside the slope window, both equations
+// reduce to P(Y=0) = fraction of zeros. The dispersion is unidentified on
+// this interval. Retain its two ends instead of treating roundoff as a root.
+double flat_interval(const std::vector<Observation>& data, std::vector<Model>& found) {
+    size_t zeros = std::count_if(data.begin(), data.end(), [](auto o) { return !o.ao; });
+    if (!zeros || zeros == data.size()) return 0;
+    double log_rate = std::log1p(double(data.size() - zeros) / zeros);
+    auto mean = [&](double s) { return std::expm1(log_rate * s) / s; };
+    auto edge = [&](double s) {
+        double mu = mean(s);
+        return mu + 5 * std::sqrt(mu * (1 + s * mu)) - 1;
+    };
+    if (edge(min_sigma) >= 0) return 0;
+    double end = max_sigma;
+    if (edge(end) > 0) end = root(edge, min_sigma, end, edge(min_sigma), edge(end));
+    for (double s : {min_sigma, end}) found.push_back({mean(s) / data[0].dp, s, {}, {}});
+    return end;
+}
+
+// Follow the dispersion score after solving the conditional slope. A positive
+// score in r = 1/sigma points toward smaller sigma. Both endpoints may be
+// admissible, even with no interior negative-to-positive crossing.
+std::vector<Model> solve(std::vector<Group>& groups, const std::vector<Observation>& data,
+                         double initial) {
+    double beta = 0;
+    auto profile = [&](double sigma) {
+        beta = slope(groups, data, initial, sigma);
+        double scale = 0;
+        double score = dispersion_score<false>(groups, data, sigma, &scale);
+        if (!(scale > 0) || !std::isfinite(score)) throw Unresolved{};
+        return score / scale;
+    };
+    std::vector<Model> found;
+    double flat = groups.size() == 1 ? flat_interval(data, found) : 0;
+    if (flat == max_sigma) return found;
+    auto accept = [&](double sigma) {
+        // A redescending score can fit an isolated cluster. A background
+        // solution must give positive slope weight to most observations.
+        size_t active = 0;
+        for (auto g : groups) {
+            double width = 5 * std::sqrt(g.mu * (1 + sigma * g.mu));
+            for (size_t j = g.start; j < g.end; ++j) active += std::abs(data[j].ao - g.mu) < width;
+        }
+        if (2 * active > data.size()) found.push_back({std::exp(beta), sigma, {}, {}});
+    };
+    // Six log-spaced intervals per decade. This is a bounded search, not
+    // proof that an arbitrary redescending score has a unique solution.
+    constexpr int steps = 24;
+    constexpr double eps = 1e-10;
+    double prev = 0, lo = 0;
+    for (int i = 0; i <= steps; ++i) {
+        double sigma = i == 0 ? min_sigma : (i == steps ? max_sigma : std::pow(10., i / 6. - 3));
+        if (sigma <= flat) continue;
+        double hi;
+        try {
+            hi = profile(sigma);
+        } catch (const Unresolved&) {
+            prev = 0;
+            continue;
+        }
+        if ((i == 0 && hi >= -eps) || (i == steps && hi <= eps)) accept(sigma);
+        if (prev && lo < -eps && hi >= 0 && !(i == steps && hi <= eps)) {
+            try {
+                auto f = [&](double t) { return profile(std::exp(t)); };
+                double s = std::exp(root(f, std::log(prev), std::log(sigma), lo, hi));
+                // Redescending weights can cause jumps between modes. A narrow
+                // bracket alone is insufficient to identify a solution.
+                if (std::abs(profile(s)) < 1e-7) accept(s);
+            } catch (const Unresolved&) {
+                // A failed bracket does not invalidate a separate verified root.
+            }
+        }
+        lo = hi;
+        prev = sigma;
+    }
+    return found;
+}
+
+void estimate(std::vector<Observation>& data, int max_dp, Fit& result, bool legacy) {
     std::vector<double> af;
     double sum_dp = 0;
     for (auto o : data) {
@@ -179,6 +242,22 @@ void estimate(std::vector<Observation>& data, int max_dp, Fit& result) {
         ++groups.back().end;
         sigma += square(data[i].ao / mu - 1);
     }
+    if (!legacy) {
+        auto models = solve(groups, data, std::log(initial));
+        double median = std::max(quantile(.5), .1 * af.size() / sum_dp);
+        if (models.empty() && initial != median) models = solve(groups, data, std::log(median));
+        if (models.empty()) {
+            result.status = FitStatus::Unresolved;
+            return;
+        }
+        result.error = models.front().error;
+        result.sigma = models.front().sigma;
+        result.status = result.sigma == min_sigma   ? FitStatus::Lower
+                        : result.sigma == max_sigma ? FitStatus::Upper
+                                                    : FitStatus::Interior;
+        result.alternatives.assign(models.begin() + 1, models.end());
+        return;
+    }
     sigma = std::clamp(sigma / data.size(), min_sigma, max_sigma);
     double beta = std::log(initial);
     for (int outer = 0; outer < iterations; ++outer) {
@@ -188,7 +267,7 @@ void estimate(std::vector<Observation>& data, int max_dp, Fit& result) {
             double old = beta, numer = 0, denom = 0;
             for (auto g : groups) {
                 double mu = g.mu, v = mu * (1 + sigma * mu), width = 5 * std::sqrt(v);
-                auto m = expected<false>(mu, sigma);
+                auto m = detail::slope_moments(mu, sigma, true);
                 double observed = 0;
                 for (size_t i = g.start; i < g.end; ++i) {
                     double delta = data[i].ao - mu;
@@ -214,6 +293,7 @@ void estimate(std::vector<Observation>& data, int max_dp, Fit& result) {
     }
     result.sigma = sigma;
     result.error = std::min(1., std::exp(beta));
+    result.status = FitStatus::Legacy;
 }
 } // namespace
 
@@ -250,26 +330,45 @@ Fit fit(const std::vector<Observation>& obs, const ModelOptions& opt) {
     }
     if (enough < 10 || (!result.extra && (!max_ao || max_ao < opt.min_ao || max_af < opt.min_af)))
         return result;
-    std::sort(data.begin(), data.end(), [](auto a, auto b) { return a.dp < b.dp; });
+    std::sort(data.begin(), data.end(),
+              [&](auto a, auto b) { return a.dp == b.dp && !opt.legacy ? a.ao < b.ao : a.dp < b.dp; });
     size_t k = data.size();
     if (0.5 * (double(data[(k - 1) / 2].dp) + data[k / 2].dp) < opt.min_dp) return result;
     data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](auto o) { return o.dp > 0; }));
-    estimate(data, max_dp, result);
-
-    result.p.reserve(n);
-    for (auto o : obs) result.p.push_back(tail(count(o), result.error * o.dp, result.sigma));
-    std::vector<size_t> order(n);
-    std::iota(order.begin(), order.end(), 0);
-    std::sort(order.begin(), order.end(),
-              [&](size_t a, size_t b) { return result.p[a] < result.p[b]; });
-    double adjusted = 1;
-    result.q.resize(n);
-    for (size_t i = n; i > 0; --i) {
-        size_t j = order[i - 1];
-        adjusted = std::min(adjusted, result.p[j] * n / i);
-        result.q[j] = phred(adjusted);
+    if (!opt.legacy && !max_ao) {
+        result.status = FitStatus::NoBackground;
+        return result;
     }
+    estimate(data, max_dp, result, opt.legacy);
+    if (!result) return result;
+
+    auto score = [&](Model& model) {
+        model.p.reserve(n);
+        for (auto o : obs) model.p.push_back(tail(count(o), model.error * o.dp, model.sigma));
+        std::vector<size_t> order(n);
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(),
+                  [&](size_t a, size_t b) { return model.p[a] < model.p[b]; });
+        double adjusted = 1;
+        model.q.resize(n);
+        for (size_t i = n; i > 0; --i) {
+            size_t j = order[i - 1];
+            adjusted = std::min(adjusted, model.p[j] * n / i);
+            model.q[j] = phred(adjusted);
+        }
+    };
+    score(result);
+    for (auto& m : result.alternatives) score(m);
     return result;
+}
+
+std::pair<double, double> Fit::range(std::size_t sample) const {
+    double lo = q[sample], hi = lo;
+    for (auto& m : alternatives) {
+        lo = std::min(lo, m.q[sample]);
+        hi = std::max(hi, m.q[sample]);
+    }
+    return {lo, hi};
 }
 
 // Two-sided Fisher test as in fisher.test. X counts forward ALT reads.
@@ -315,7 +414,7 @@ double fisher_phred(int a, int b, int c, int d) {
     return phred(p);
 }
 
-Power::Power(const Fit& fit) : model(fit), sorted(fit.p), prefix(sorted.size() + 1) {
+Power::Power(const Model& fit) : model(fit), sorted(fit.p), prefix(sorted.size() + 1) {
     std::sort(sorted.begin(), sorted.end());
     for (size_t i = 0; i < sorted.size(); ++i)
         prefix[i + 1] = std::max(prefix[i], sorted[i] * (sorted.size() + 1 - i));

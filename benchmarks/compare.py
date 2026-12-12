@@ -27,7 +27,7 @@ def vcf(path):
                 raise ValueError(f"Bad or duplicated record at {key}")
             info = dict(item.split("=", 1) for item in fields[7].split(";"))
             samples = [dict(zip(fields[8].split(":"), s.split(":"))) for s in fields[9:]]
-            records[key] = (float(fields[5]), info, samples)
+            records[key] = (float(fields[5]) if fields[5] != "." else None, info, samples)
     if not records:
         raise ValueError(f"No calls in {path}")
     return names, records
@@ -82,6 +82,44 @@ def compare(old, new):
         f"{junctions} corrected junctions checked separately. Max |delta QVAL| {peak:.6g}. "
         f"{underflows} infinite legacy power scores now finite."
     )
+
+
+def compare_profile(old, new):
+    a, x = vcf(old)
+    b, y = vcf(new)
+    if a != b:
+        raise ValueError("Sample order changed")
+    for site in x.keys() & y.keys():
+        for sample, l, r in zip(a, x[site][2], y[site][2]):
+            for key in ("DP", "RO", "AO", "SB"):
+                if l[key] != r[key]:
+                    raise ValueError(f"{site} {sample} {key} changed with solver")
+
+    def decisions(rows):
+        hits, conflicts = set(), set()
+        for site, (qual, info, samples) in rows.items():
+            if qual is None:
+                raise ValueError(f"Unexpected unresolved fit at {site}")
+            for sample, cell in zip(a, samples):
+                q = cell.get("QVAL", cell.get("QVAL_INV"))
+                if float(cell.get("QVAL_LO", q)) >= 50:
+                    hits.add((site, sample))
+                elif float(cell.get("QVAL_HI", q)) >= 50:
+                    conflicts.add((site, sample))
+        return hits, conflicts
+
+    legacy, _ = decisions(x)
+    profile, conflicts = decisions(y)
+    print(
+        f"At QVAL 50: {len(legacy)} legacy positives, {len(profile)} profile positives, "
+        f"{len(conflicts)} conflicts. {len(profile - legacy)} gained, "
+        f"{len(legacy - profile - conflicts)} below threshold, "
+        f"{len(legacy & conflicts)} withheld after disagreement."
+    )
+    if x.keys() != y.keys():
+        print(
+            f"Only legacy: {sorted(x.keys() - y.keys())}, only profile: {sorted(y.keys() - x.keys())}"
+        )
 
 
 def main():
@@ -166,7 +204,12 @@ def main():
                     times[t].append(perf_counter() - start)
                     if path.read_bytes() != (d / "0.1.vcf").read_bytes():
                         raise ValueError("Native output differed between runs")
-                compare(d / "legacy.vcf", d / "0.1.vcf")
+            # Isolate v1 numerical compatibility from changes to the default
+            # solver. No timing includes this additional comparison.
+            historical = d / "historical.vcf"
+            subprocess.run([*cmd, "--legacy-model", "-o", historical, *bams], check=True, **kw)
+            compare(d / "legacy.vcf", historical)
+            compare_profile(historical, d / "0.1.vcf")
         for t, values in times.items():
             label = {0: "legacy", 1: "1 thread"}.get(t, f"{t} threads")
             median = statistics.median(values)

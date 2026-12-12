@@ -56,27 +56,50 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
         obs[i] = {depth, 0, int(depth - sum + counts[0])};
     }
     vector<float> err(k, missing()), sigma(k, missing()), q(n * k, missing()), inv(n * k, missing());
-    string warnings;
+    vector<float> lo, hi;
+    string warnings, statuses, others;
     for (int j = 0; j < k; ++j) {
         if (!compact)
             for (int i = 0; i < n; ++i) obs[i].ao = ad.data[i * (k + 1) + j + 1];
         auto m = fit(obs, o);
-        if (j) warnings += ',';
+        stats.observe(m);
+        if (j) {
+            warnings += ',';
+            statuses += ',';
+            others += ',';
+        }
         warnings += warning(m);
+        statuses += fit_status(m);
+        others += other_fits(m);
         if (!m) continue;
-        ++stats.fitted;
-        stats.limited += m.limited;
         err[j] = m.error;
         sigma[j] = m.sigma;
         auto& dst = m.inverted ? inv : q;
         for (int i = 0; i < n; ++i) dst[i * k + j] = m.q[i];
+        if (!m.alternatives.empty()) {
+            if (lo.empty()) {
+                lo.assign(n * k, missing());
+                hi.assign(n * k, missing());
+            }
+            for (int i = 0; i < n; ++i) {
+                auto range = m.range(i);
+                lo[i * k + j] = range.first;
+                hi[i * k + j] = range.second;
+            }
+        }
     }
     check(bcf_update_info_float(h, r, "ERR", err.data(), k), "ERR");
     check(bcf_update_info_float(h, r, "SIG", sigma.data(), k), "SIG");
+    check(bcf_update_info_string(h, r, "FIT", statuses.c_str()), "FIT");
     if (warnings.find_first_not_of(".,") != string::npos)
         check(bcf_update_info_string(h, r, "WARN", warnings.c_str()), "WARN");
     check(bcf_update_format_float(h, r, "QVAL", q.data(), n * k), "QVAL");
     check(bcf_update_format_float(h, r, "QVAL_INV", inv.data(), n * k), "QVAL_INV");
+    if (!lo.empty()) {
+        check(bcf_update_info_string(h, r, "OTHER_FITS", others.c_str()), "OTHER_FITS");
+        check(bcf_update_format_float(h, r, "QVAL_LO", lo.data(), n * k), "QVAL_LO");
+        check(bcf_update_format_float(h, r, "QVAL_HI", hi.data(), n * k), "QVAL_HI");
+    }
 }
 } // namespace
 Stats annotate(const Options& opt, Workers& workers) {
@@ -93,7 +116,8 @@ Stats annotate(const Options& opt, Workers& workers) {
             bcf_hdr_id2type(h.get(), BCF_HL_FMT, id) != BCF_HT_INT)
             throw runtime_error("missing integer FORMAT/" + string(tag));
     }
-    for (auto tag : {"ERR", "SIG", "WARN", "QVAL", "QVAL_INV"}) {
+    for (auto tag :
+         {"ERR", "SIG", "WARN", "FIT", "OTHER_FITS", "QVAL", "QVAL_INV", "QVAL_LO", "QVAL_HI"}) {
         int id = bcf_hdr_id2int(h.get(), BCF_DT_ID, tag);
         if (bcf_hdr_idinfo_exists(h.get(), tag[0] == 'Q' ? BCF_HL_FMT : BCF_HL_INFO, id))
             throw runtime_error("annotation field already defined: " + string(tag));

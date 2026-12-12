@@ -29,7 +29,7 @@ bcftools index calls.vcf.gz
 
 # Read a path list and stream uncompressed BCF to another Unix tool.
 needlestack call -f reference.fa -b samples.txt -r 17:7572815-7579962 -Ou |
-    bcftools view -i 'QUAL>=80' -Oz -o selected.vcf.gz
+    bcftools view -f PASS -i 'QUAL>=80' -Oz -o selected.vcf.gz
 
 # Score all ALT alleles in an existing multi-sample file.
 needlestack annotate -t 4 -o scored.bcf cohort.vcf.gz
@@ -84,8 +84,25 @@ For each allele, the fitted mean is `ERR × DP` and variance is `mean + SIG × m
 - `QVAL` is the Phred-scaled Benjamini–Hochberg correction of inclusive upper-tail probabilities **across samples for one allele**, capped at 1,000. QUAL is the largest sample score. A record normally requires a sample with QVAL at least 50 passing its strand filter. Choose SOR, RVSB or FS with `--sb-type` and set `--sb-snv` and `--sb-indel`. Default limits are permissive.
 - `FORMAT/AF` is AO/DP. `INFO/AF` follows Needlestack's convention of reporting the fraction of covered samples reaching the model threshold before strand filtering. `SB` lists forward and reverse reference and alternate counts.
 - When more than half the cohort has ALT fraction above 0.8, the model tests reference support and reports `QVAL_INV` and `WARN=INV_REF`. Annotation uses DP minus total alternate counts for this test. `--extra-robust` excludes samples above 0.2 AF when their fraction is strictly between 0.1 and 0.5 and more than ten samples remain. It then scores the full cohort.
-- `--all-snvs --min-ao 0 --min-dp 1` requests all three substitutions at each covered canonical base. `NO_FIT` indicates an ineligible model with missing scores. `ITER_LIMIT` marks a fit that reached an iteration limit. Treat scores from iteration-limited fits as provisional even when far from a threshold. They can depend on the iteration limit.
-- On emitted records `FORMAT/FT` is `PASS` for a positive call or an adequately powered negative. `StrandBias`, `LowPower`, `NoDepth` and `NoFit` give a missing genotype. A significant observation that fails the strand limit retains its score and counts. By default a record needs at least one passing call.
+- `--all-snvs --min-ao 0 --min-dp 1` requests all three substitutions at each covered canonical base. An allele that fails the cohort gates has `FIT=SKIPPED` and missing scores.
+- `FORMAT/FT` is `PASS` for a positive call or an adequately powered negative. `StrandBias`, `LowPower`, `NoDepth`, `ModelConflict` and `NoFit` give a missing genotype. A significant observation that fails the strand limit retains its score and counts.
+
+### Fit diagnostics
+
+**Select `FILTER=PASS` for sites and inspect each sample's `GT` and `FT`.** The caller also writes filtered records for failed fits and conflicting results. A single high QVAL can occur in either a strand-filtered sample or a sample where two fits disagree.
+
+The default solver checks the two robust estimating equations and the allowed dispersion limits. `INFO/FIT` distinguishes an interior solution (`INTERIOR`) from a constrained one (`SIG_MIN` at 0.001 or `SIG_MAX` at 10). When there are several solutions, the lowest-dispersion solution supplies `ERR`, `SIG`, `QVAL` or `QVAL_INV`, and QUAL. `WARN=MULTIPLE_FITS` flags the allele and `OTHER_FITS` lists the other rate and dispersion pairs. The search is bounded and may miss solutions.
+
+| Result | Interpretation |
+|---|---|
+| `QVAL_LO`, `QVAL_HI` | Minimum and maximum sample scores over the detected solutions. Emitted for multiple fits. |
+| `FT=ModelConflict` | The scores straddle the call threshold. Other samples can still be called. With no passing sample, the record gets `FILTER=ModelConflict`. |
+| `FIT=NO_BACKGROUND` | Only zero counts remain after extra-robust exclusions. |
+| `FIT=UNRESOLVED` | No solution passed the numerical and background checks. |
+
+For a failed fit the caller writes `FILTER=NoFit` with counts and missing model scores. Annotation preserves the original genotypes, QUAL and FILTER and reports each ALT separately. A positive call must reach threshold under every accepted fit. The power score is also the minimum across fits. The [validation results](benchmarks/README.md) show how these choices can reduce sensitivity.
+
+Use `--legacy-model` for numerical comparisons with v1. It restores the approximate spline calculation and original stopping rule. `WARN=ITER_LIMIT` marks provisional scores. The native counting, strand, interval and paired-call rules still apply.
 
 ### Indel evidence
 
@@ -105,7 +122,7 @@ Read ends at the anchor, reference skips, adjacent insertion/deletion replacemen
 | Powered negative | Positive | `GERMLINE_UNCONFIRMED` |
 | Filtered, underpowered or absent | Positive | `GERMLINE_UNCONFIRMABLE` |
 
-With no positive partner, `STATUS` is missing. A separate cohort check replaces a candidate somatic label with `POSSIBLE_CONTAMINATION_FROM_…` when other samples have germline, uncertain positive or significant strand-filtered evidence for the same allele. The suffix names samples with evidence, excluding negative partners. Review their `FT`, strand counts and other shared variants. A single shared allele cannot establish contamination or identify its source.
+With no positive partner, `STATUS` is missing. A separate cohort check replaces a candidate somatic label with `POSSIBLE_CONTAMINATION_FROM_…` when another sample has a germline call, an uncertain positive, conflicting model scores or significant strand-filtered evidence at the same allele. The suffix names samples with evidence, excluding negative partners. Review their `FT`, strand counts and other shared variants. A single shared allele cannot establish contamination or identify its source.
 
 See the [benchmarks and compatibility notes](benchmarks/README.md) for numerical comparisons, deliberate differences from v1 and remaining validation limits.
 
