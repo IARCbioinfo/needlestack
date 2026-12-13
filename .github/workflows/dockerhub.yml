@@ -1,0 +1,73 @@
+name: Publish to Docker Hub
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: dockerhub-${{ github.ref }}
+
+jobs:
+  publish:
+    if: github.repository == 'IARCbioinfo/needlestack' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      IMAGE: iarcbioinfo/needlestack
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Check the release tag
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF" != "refs/tags/$TAG" ]]; then
+            echo "::error::Expected a release tag of the form vX.Y.Z"
+            exit 1
+          fi
+
+      - name: Build and test the release image
+        run: |
+          docker build -f docker/native.Dockerfile -t "$IMAGE:$TAG" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=${TAG#v}" .
+          version=$(docker run --rm "$IMAGE:$TAG" needlestack --version)
+          if [[ "$version" != "needlestack ${TAG#v} "* ]]; then
+            echo "::error::Release $TAG does not match $version. Check CMakeLists.txt and NEEDLESTACK_DEV_BUILD."
+            exit 1
+          fi
+          docker run --rm "$IMAGE:$TAG" bcftools --version
+
+      - name: Refuse to replace an existing Docker Hub tag
+        run: |
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+            "https://hub.docker.com/v2/namespaces/iarcbioinfo/repositories/needlestack/tags/$TAG")
+          case "$status" in
+            404) ;;
+            200) echo "::error::$IMAGE:$TAG already exists"; exit 1 ;;
+            *) echo "::error::Could not check Docker Hub tag (HTTP $status)"; exit 1 ;;
+          esac
+
+      - name: Sign in to Docker Hub with GitHub OIDC
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        env:
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+        with:
+          username: iarcbioinfo
+
+      - name: Push the tested image and record its digest
+        run: |
+          docker push "$IMAGE:$TAG"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{.Manifest.Digest}}')
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Image pushed, but Docker Hub returned no valid digest. Inspect $IMAGE:$TAG before retrying."
+            exit 1
+          fi
+          echo "Published \`$IMAGE:$TAG\` (linux/amd64) from \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "Pull by digest with \`docker pull $IMAGE@$digest\`." >> "$GITHUB_STEP_SUMMARY"

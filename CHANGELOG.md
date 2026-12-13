@@ -7,7 +7,7 @@ See [Moving from v1](USAGE.md#moving-from-v1) for the option mapping and an anal
 ### Running Needlestack
 
 - `needlestack call` reads indexed BAM or CRAM directly. `needlestack annotate` adds scores to a multi-sample VCF or BCF. Both accept `-t` for threads and `-o` for a relative or absolute output path. Use `--force` to replace a regular file. [Output formats and streams](USAGE.md#files-and-streams) include compressed VCF, binary BCF and stdin for annotation.
-- [Nextflow is optional](USAGE.md#nextflow). The project now launches DSL2 with `--bams` or `--annotate`. Calling distributes intervals across tasks, keeps every sample in each task and produces an indexed VCF. [The native image](USAGE.md#containers) contains Needlestack and bcftools. GitHub Actions tests the executable and image.
+- [Nextflow is optional](USAGE.md#nextflow). The project now launches DSL2 with `--bams` or `--annotate`. Calling distributes intervals across tasks, keeps every sample in each task and produces an indexed VCF. [The native image](USAGE.md#containers) contains Needlestack and bcftools. When maintainers publish a stable GitHub release, [GitHub Actions](RELEASING.md#publish-after-approval) publishes the Linux AMD64 image to Docker Hub under the same version tag.
 - Generate a PDF for selected calls with [plot.R](examples/plot.R). Alignment plots and automatic per-variant reports remain part of v1.1.
 
 ### Changes that can affect results

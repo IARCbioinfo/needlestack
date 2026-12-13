@@ -232,7 +232,9 @@ nextflow run . --annotate cohort.bcf --threads 4 --outdir scores
 
 ### Containers
 
-Build the [native image](docker/native.Dockerfile) from the source root. It includes Needlestack and bcftools. R and Nextflow run outside the image. This example assumes all inputs, including the paths in `files.txt`, are accessible relative to the mounted working directory.
+For a published v2 release, use the exact Linux AMD64 image tag listed in the [release notes](https://github.com/IARCbioinfo/needlestack/releases) or pin the digest for reproducibility. The [Docker Hub repository](https://hub.docker.com/r/iarcbioinfo/needlestack/tags) also hosts the original pipeline's dependencies. Its `latest` tag does not track v2.
+
+To try the development version, build the [native image](docker/native.Dockerfile) from the source root. It includes Needlestack and bcftools. R and Nextflow run outside the image. This example assumes all inputs, including the paths in `files.txt`, are accessible relative to the mounted working directory.
 
 ```sh
 docker build -f docker/native.Dockerfile -t needlestack:local .
