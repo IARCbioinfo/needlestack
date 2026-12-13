@@ -1,20 +1,26 @@
-# Change Log
+# Changelog
 
-## Unreleased native CLI
+## Unreleased · Needlestack 2
 
-- Added `needlestack call` and `needlestack annotate`, threaded execution, indexed BAM and CRAM input, streaming VCF and BCF, and [optional Nextflow sharding](examples/nextflow/main.nf). The original workflow remains available.
-- Removed the default depth limit. Corrected [paired power and strand filters](https://github.com/IARCbioinfo/needlestack/issues/197), [indel junction counts](https://github.com/IARCbioinfo/needlestack/issues/198) and [BED coordinates](https://github.com/IARCbioinfo/needlestack/issues/200). BAQ remains enabled.
-- Added [fit diagnostics](README.md#fit-diagnostics) and explicit solver selection. `compat` enforces full-cohort thresholds before exclusions and restores v1 scores with a `ZERO_BACKGROUND` warning when only zeros remain. The profile solver and its agreement rule now require `--solver profile`. See [validation results and limitations](benchmarks/README.md).
-- Annotation uses the larger of DP and sum(AD) to retain depth after splitting multiallelic records. DP is optional. Fully missing AD contributes zero observations. Use `--ad-depth` to model sum(AD) alone. Input fields are preserved.
-- Corrected opposite-strand SOR, inverted strand tests, unlisted potential donors and mate counting at zero base quality. Tumours can share one matched normal.
-- Limited capped replay to affected columns and accelerated clipped and extended CIGARs. BGZF queue coordinators no longer consume compute slots. Outputs respect umask and support symlinks to FIFOs and character devices.
-- Added explicit BAQ recomputation, safe output replacement, FIFO and device support, optional BGZF workers and capped pileup batching. Fixed low-error plots. Extended the DSL2 example with manifests, regions, calling options and annotation.
-- Native `call` keeps numeric [QUAL](README.md#filtering-by-qual) for ranking. On PASS sites only accepted calls contribute. Filtered sites report the highest primary score for diagnosis. QUAL is missing when there is no fit. The header explains the difference from VCF probability semantics and the REF test at `INV_REF`. `INFO/NS_CALL_FRAC` replaces the former use of `INFO/AF`. Diagnostic SNVs carry explicit site filters.
-- Skipped alignments without sequence and corrected depth-cap diagnostics. Standard output aliases now work with regular files and sockets.
-- Added the required ID and quoted the settings in structured Needlestack header lines. The plotting example accepts both header formats.
-- Validated contig names, encoded special characters in donor names within `FORMAT/STATUS` and converted ambiguous bases in deletion REF alleles according to VCF 4.3.
-- The experimental profile solver searches from the filtered mean and median and retains both dispersion limits on nearly flat zero-count profiles.
-- GitHub Actions runs the Release, ASan/UBSan and TSan tests and builds and smoke-tests the native container on pushes and pull requests. Disabled CircleCI jobs for v2 and removed the obsolete deployment script.
+See [Moving from v1](USAGE.md#moving-from-v1) for the option mapping and an analysis checklist. Existing studies can still use the [v1.1 tag](LEGACY.md).
+
+### Running Needlestack
+
+- `needlestack call` reads indexed BAM or CRAM directly. `needlestack annotate` adds scores to a multi-sample VCF or BCF. Both accept `-t` for threads and `-o` for a relative or absolute output path. Use `--force` to replace a regular file. [Output formats and streams](USAGE.md#files-and-streams) include compressed VCF, binary BCF and stdin for annotation.
+- [Nextflow is optional](USAGE.md#nextflow). The project now launches DSL2 with `--bams` or `--annotate`. Calling distributes intervals across tasks, keeps every sample in each task and produces an indexed VCF. [The native image](USAGE.md#containers) contains Needlestack and bcftools. GitHub Actions tests the executable and image.
+- Generate a PDF for selected calls with [plot.R](examples/plot.R). Alignment plots and automatic per-variant reports remain part of v1.1.
+
+### Changes that can affect results
+
+- [BED](https://github.com/IARCbioinfo/needlestack/issues/200) intervals now use zero-based, half-open coordinates. Depth is unlimited by default. `-d` caps usable bases after filtering. Overlapping mates count once even at base quality zero. BAQ stays enabled, with `-E` to recompute or `-B` to disable it.
+- [Indel counts](https://github.com/IARCbioinfo/needlestack/issues/198) distinguish uninterrupted junctions from competing indels. Ambiguous inserted bases cannot produce an ALT allele. Strand filters now use the appropriate SNV or indel limit, detect complete strand separation and test REF at inverted sites.
+- [Tumour–normal classification](https://github.com/IARCbioinfo/needlestack/issues/197) uses each tumour's own normal to assess power. Rejected normal evidence can lead to `UNKNOWN`. Multiple tumours can share one normal without implicating each other in a contamination warning.
+- [Annotation](USAGE.md#annotation-depth) uses AD[0] for REF support and the larger of DP and summed AD for depth. DP is optional. Completely missing AD contributes zero observations. For unsplit records, `--ad-depth` uses assigned counts alone.
+
+### Reading the output
+
+- [Filter sites on PASS before QUAL](README.md#filtering-by-qual). Only accepted calls set PASS quality. Filtered records may retain a diagnostic score. Check sample `FT` for missing genotypes. `INFO/NS_CALL_FRAC` replaces the historical use of `INFO/AF`. `FORMAT/AF` remains AO/DP. Annotation preserves the original caller's fields.
+- [Fit diagnostics](USAGE.md#fit-diagnostics) flag unreliable estimates, including `ZERO_BACKGROUND` after exclusion. The default `compat` retains historical fitting. The experimental `profile` solver withholds calls when solutions disagree. This can reduce sensitivity. See the [comparisons and limitations](benchmarks/README.md).
 
 ## [v1.1](https://github.com/IARCbioinfo/needlestack/tree/v1.1) (2019-05-21)
 [Full Changelog](https://github.com/IARCbioinfo/needlestack/compare/v1.0...v1.1)
@@ -130,4 +136,4 @@
 
 
 
-\* *This Change Log was automatically generated by [github_changelog_generator](https://github.com/skywinder/Github-Changelog-Generator)*
+\* *The v1.1 and earlier entries were generated by [github_changelog_generator](https://github.com/skywinder/Github-Changelog-Generator)*
