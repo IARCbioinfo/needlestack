@@ -1,20 +1,28 @@
-# Needlestack
+<p align="center">
+  <img src="assets/needlestack-logo.png" alt="Needlestack" width="60%"><img src="assets/needles.jpg" alt="A pile of sewing needles" width="11%">
+</p>
+
+# Multi-sample variant calling
 
 > [!NOTE]
-> **The original Nextflow pipeline described in the [2020 paper](https://doi.org/10.1093/nargab/lqaa021) is still available.** The Supplementary Methods specify [v1.0](https://github.com/IARCbioinfo/needlestack/tree/v1.0) for somatic variant calling. For the later [v1.1 release](https://github.com/IARCbioinfo/needlestack/tree/v1.1), see the [reproduction guide](LEGACY.md).
+> **The original Nextflow pipeline described in the [2020 paper](https://doi.org/10.1093/nargab/lqaa021) remains available.** The Supplementary Methods specify [v1.0](https://github.com/IARCbioinfo/needlestack/tree/v1.0) for somatic variant calling. The subsequent [v1.1 release](https://github.com/IARCbioinfo/needlestack/tree/v1.1) is also available.
 >
-> This README covers **Needlestack 2**, a rewrite still under [validation](benchmarks/README.md). See [Moving from v1](#moving-from-v1) for changes that can affect your results.
+> **Needlestack 2** is a complete rewrite of the original implementation. It retains the published statistical model by default and introduces several corrections that can affect individual calls. See [Moving from v1](#moving-from-v1) and the [benchmark results](benchmarks/README.md).
 
-Needlestack looks for rare variants in a group of samples sequenced under similar conditions. At each position it estimates how often a particular base change occurs as a sequencing error. A sample with an unusually high number of supporting reads for its depth is a candidate carrier. With matched normals, Needlestack can also classify calls as somatic or germline.
+Needlestack detects rare variants in samples sequenced under similar conditions. We originally developed it to detect somatic mutations in deeply sequenced cell-free DNA. It also works with exome and whole-genome data. With matched normals, Needlestack can classify calls as somatic or germline.
+
+For each candidate allele at each position, Needlestack fits a [robust negative binomial regression](USAGE.md#scores-and-genotypes) across samples. The model estimates how many reads would support the allele through sequencing error alone at a given depth. For each sample it tests whether the observed count is unusually high, then corrects for multiple testing across samples.
 
 | Starting material | Command | Result |
 |---|---|---|
 | One indexed BAM or CRAM per sample and a reference FASTA | `needlestack call` | SNVs and simple indels, with genotypes, filters and optional tumour–normal classifications |
 | A multi-sample VCF or BCF with allele depths | `needlestack annotate` | The original records with a score for each sample and ALT allele where a model could be fitted |
 
+[Quick start](#quick-start) · [TP53 example](#try-it-on-tp53) · [User guide](USAGE.md) · [Nextflow](#parallel-execution) · [Releases](https://github.com/IARCbioinfo/needlestack/releases)
+
 ## Choosing a cohort
 
-We recommend at least **20 samples** from the same assay. Both commands require at least ten. A tumour and its matched normal alone are too few to estimate the background. Include them in a larger series processed together.
+We recommend at least **20 samples** from the same assay. By default, fitting an allele requires a median depth of at least 30 reads and at least ten samples with more than 30 reads each. A tumour and its matched normal alone are too few to estimate the background. Include them in a larger series processed together.
 
 Differences in library preparation, alignment or sequencing chemistry can look like variants. Conversely, a variant present in many samples, such as a recurrent tumour hotspot, may look like background. [Common alleles](USAGE.md#common-alleles) need particular care.
 
@@ -22,7 +30,7 @@ Differences in library preparation, alignment or sequencing chemistry can look l
 
 To build from source, use a C++17 compiler, CMake 3.18 or later, pkg-config, HTSlib ≥ 1.17 and Boost headers ≥ 1.71. On Ubuntu 24.04 the packages are `g++ make cmake pkg-config libhts-dev libboost-dev`. On macOS, install the command line tools and the Homebrew packages `cmake pkg-config boost htslib`.
 
-Get the v2 development branch.
+For the development version, clone the v2 branch. For a published v2 release, replace `codex/native-cli` with the corresponding Git tag.
 
 ```sh
 git clone --branch codex/native-cli https://github.com/IARCbioinfo/needlestack.git
@@ -36,6 +44,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j 4
 export PATH="$PWD/build:$PATH"
 needlestack --version
+needlestack --help
 ```
 
 For a local installation, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. You can also [build a container](USAGE.md#containers). Neither command requires R, samtools or Nextflow.
@@ -54,27 +63,35 @@ bcftools index results/tp53.vcf.gz
 bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%FILTER\t%INFO/WARN\n' results/tp53.vcf.gz
 ```
 
-With the linked dataset and default settings, expect 11 PASS records across 7,148 bases. At `17:7578210`, inspect the samples carrying the T>C substitution.
+With the linked dataset and default settings, Needlestack fits 66 alleles across 7,148 bases and reports 11 PASS records. Four carry [fit warnings](#fit-diagnostics). To see which samples have the T>C call at `17:7578210`, run the following query.
 
 ```sh
 bcftools query -r 17:7578210-7578210 -i 'GT="alt"' \
     -f '[%SAMPLE\t%GT\t%FT\t%DP\t%AO\t%AF\t%QVAL\n]' results/tp53.vcf.gz
 ```
 
-For example, sample `NA07357` has 18 C reads out of 41 (44%), a heterozygous genotype and a QVAL of about 138. Another sample at the same site scores 274, which sets the site QUAL. Other samples at a PASS site can have missing genotypes. Check each sample's `GT` and `FT`.
+Needlestack calls the C allele in three samples. In `NA07357`, 18 of 41 reads (44%) support C. Its genotype is `0/1` and its QVAL is 138. The highest QVAL among accepted calls is 274 in `NA12413`, which sets the site QUAL. A PASS site can still have missing genotypes, so check each sample's `GT` and `FT`.
 
-To see the fitted error rate and individual samples, pipe a selection of records to the [plotting script](examples/plot.R) from the source checkout. This step requires base R. See [how to read the plot](USAGE.md#reading-a-regression-plot).
+To plot this substitution, pipe the record to the [plotting script](examples/plot.R) from the source checkout. This step requires base R.
 
 ```sh
 bcftools view -r 17:7578210-7578210 results/tp53.vcf.gz |
-    Rscript examples/plot.R --labels results/tp53.pdf
+    Rscript examples/plot.R results/tp53.pdf
 ```
+
+<p align="center">
+  <img src="assets/tp53.png" width="540" alt="TP53 at 17:7578210. Three samples have 18, 19 and 94 reads supporting C, well above the counts predicted by the error model.">
+</p>
+
+Each point represents one sample. The three red points stand out above the fitted background. The sample at the upper right is `NA12413`, with 94 C reads out of 207. Add `--labels` before the PDF filename to show sample names. See [how to read the plot](USAGE.md#reading-a-regression-plot).
 
 ## Usage
 
 ### Call variants from alignments
 
-Use coordinate-sorted, indexed alignments and the indexed FASTA used for alignment. The contig names and lengths must match. By default, each file supplies one unique sample name from the read group `SM` tag. Use `--use-file-name` to take the name from the filename instead.
+Use coordinate-sorted, indexed alignments and the indexed FASTA used for alignment. The contig names and lengths must match. Needlestack counts the events in the alignments without local haplotype assembly. See [read filtering, realignment and BAQ](USAGE.md#read-counts).
+
+By default, each file supplies one unique sample name from the read group `SM` tag. Use `--use-file-name` to take the name from the filename instead.
 
 ```sh
 mkdir -p results
@@ -122,7 +139,7 @@ This retains nine of the 11 TP53 records. Use **FILTER and QUAL together**. On P
 
 Check `INFO/FIT` and `INFO/WARN` even on PASS sites. The default `--solver compat` keeps the v1 numerical estimates and reports when the fit looks unreliable. In particular, if `SIG=0.001` and `WARN` contains `DISPERSION_RESIDUAL`, the model may underestimate variability and give a high score to sequencing noise.
 
-Use `--solver profile` for a sensitivity analysis. It can withhold real variants when alternative fits disagree. In the [TP53 comparison](benchmarks/README.md#tp53-cross-check), it detected 39 of 43 panel-supported carriers, compared with 42 for the default. See the [warning and filter reference](USAGE.md#fit-diagnostics) before interpreting differences.
+Use the experimental `--solver profile` for a sensitivity analysis. It can withhold real variants when alternative fits disagree. In the [TP53 comparison](benchmarks/README.md#tp53-cross-check), it detected 39 of 43 panel-supported carriers, compared with 42 for the default. See the [warning and filter reference](USAGE.md#fit-diagnostics) before interpreting differences.
 
 ## Parallel execution
 
@@ -156,6 +173,8 @@ See the [full option mapping and result changes](USAGE.md#moving-from-v1), [chan
 
 Delhomme TM et al. [Needlestack: an ultra-sensitive variant caller for multi-sample next generation sequencing data](https://doi.org/10.1093/nargab/lqaa021). *NAR Genomics and Bioinformatics* 2(2), lqaa021 (2020). The robust estimator derives from [Aeberhard, Cantoni and Heritier](https://doi.org/10.1111/biom.12212).
 
-The original work received support from the US National Cancer Institute (R21CA175979) and the French Institut national du cancer. See [contributors](AUTHORS.txt) and the [GPL license](LICENSE.txt).
+Studies using the original caller include analyses of [circulating tumour DNA in small-cell lung cancer](https://doi.org/10.1016/j.ebiom.2016.06.032), [KRAS mutations in plasma from a pancreatic cancer case-control study](https://doi.org/10.18632/oncotarget.12386) and [urinary TERT promoter mutations in urothelial cancer](https://doi.org/10.1016/j.ebiom.2019.05.004).
+
+The original work received support from the US National Cancer Institute (R21CA175979) and the French Institut national du cancer (TABAC 17-022). See [contributors](AUTHORS.txt) and the [GPL license](LICENSE.txt).
 
 For help, [open an issue](https://github.com/IARCbioinfo/needlestack/issues) with `needlestack --version`, the command, the error message and a minimal example without patient identifiers. Maintainers can follow the [release checklist](RELEASING.md).
