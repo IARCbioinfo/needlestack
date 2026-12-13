@@ -5,7 +5,8 @@ from pathlib import Path
 
 from cli import bcf, fixtures, ns, records, run, sam
 
-workflow = Path(__file__).resolve().parents[1] / "examples/nextflow/main.nf"
+project = Path(__file__).resolve().parents[1]
+workflow = project / "examples/nextflow/main.nf"
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     reads = root / "input files"
@@ -35,3 +36,12 @@ with tempfile.TemporaryDirectory() as folder:
                    cwd=root, check=True)
     actual = run(bcf, "view", "-H", root / "directory/needlestack.vcf.gz")
     assert records(actual) == records(run(ns, "call", "-f", ref, "-B", *bams))
+
+    # Launch the repository as a project. A staged BED must exclude the other calls.
+    bed = root / "targets.bed"
+    bed.write_text("chr1\t9\t20\n")
+    subprocess.run(["nextflow", "run", project, "--ref", ref, "--parts", "2",
+                    "--bams", reads, "--bed", bed, "--no_baq", "--outdir", "panel"],
+                   cwd=root, check=True)
+    actual = records(run(bcf, "view", "-H", root / "panel/needlestack.vcf.gz"))
+    assert actual and actual == records(run(ns, "call", "-f", ref, "-r", "chr1:10-20", "-B", *bams))
