@@ -1,0 +1,10 @@
+# The repository webhook still serves v1.2b and errors on a missing config.
+# Remove this file when that hook is retired. All v2 tests run on GitHub Actions.
+version: 2.1
+jobs:
+  migrated-to-github-actions:
+    type: no-op
+workflows:
+  legacy:
+    when: false
+    jobs: [migrated-to-github-actions]

@@ -20,6 +20,8 @@ needlestack --help
 
 For a tagged release add `-DNEEDLESTACK_DEV_BUILD=OFF` when configuring CMake to drop the development suffix. For a local installation, use `cmake --install build --prefix "$HOME/.local"`. A multi-stage [container recipe](docker/native.Dockerfile) runs both tests and packages the caller and bcftools. Build it from this directory with `docker build -f docker/native.Dockerfile -t needlestack:dev .`.
 
+[GitHub Actions](.github/workflows/ci.yml) runs the model and CLI tests in Release, with AddressSanitizer and UndefinedBehaviorSanitizer together, and with ThreadSanitizer separately. The Container job builds the image and runs `needlestack --version` inside it. The [comparisons against the R implementation](benchmarks/README.md#run-locally) run separately from CI.
+
 ## Usage
 
 Use a homogeneous cohort prepared and sequenced under comparable conditions, ideally at least 20 samples. The model learns systematic errors from this cohort. Differences in sample preparation or sequencing chemistry can look like variants. Common polymorphisms and recurrent tumour hotspots can enter the background.
