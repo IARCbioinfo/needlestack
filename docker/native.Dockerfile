@@ -5,7 +5,9 @@ WORKDIR /src
 COPY CMakeLists.txt .
 COPY src src
 COPY tests tests
-RUN cmake -S . -B /build -DCMAKE_BUILD_TYPE=Release && \
+ARG NEEDLESTACK_DEV_BUILD
+RUN cmake -S . -B /build -DCMAKE_BUILD_TYPE=Release \
+        ${NEEDLESTACK_DEV_BUILD:+-DNEEDLESTACK_DEV_BUILD=$NEEDLESTACK_DEV_BUILD} && \
     cmake --build /build -j2 && ctest --test-dir /build --output-on-failure && \
     cmake --install /build --prefix /install --strip
 
