@@ -14,7 +14,7 @@
 - Added the required ID and quoted the settings in structured Needlestack header lines. The plotting example accepts both header formats.
 - Validated contig names, encoded special characters in donor names within `FORMAT/STATUS` and converted ambiguous bases in deletion REF alleles according to VCF 4.3.
 - The experimental profile solver searches from the filtered mean and median and retains both dispersion limits on nearly flat zero-count profiles.
-- Added release and sanitizer jobs. CircleCI now tests the native container without publishing legacy test outputs.
+- GitHub Actions runs the Release, ASan/UBSan and TSan tests and builds and smoke-tests the native container on pushes and pull requests. Removed the CircleCI configuration and its obsolete deployment script.
 
 ## [v1.1](https://github.com/IARCbioinfo/needlestack/tree/v1.1) (2019-05-21)
 [Full Changelog](https://github.com/IARCbioinfo/needlestack/compare/v1.0...v1.1)

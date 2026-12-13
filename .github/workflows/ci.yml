@@ -34,7 +34,9 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1
       TSAN_OPTIONS: halt_on_error=1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
@@ -49,3 +51,16 @@ jobs:
         run: |
           ctest --test-dir build -N | grep -q 'Test #.*: cli'
           ctest --test-dir build --output-on-failure --timeout 180
+
+  container:
+    name: Container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test the native image
+        run: docker build -f docker/native.Dockerfile -t needlestack:ci .
+      - name: Check the installed executable
+        run: docker run --rm needlestack:ci needlestack --version
