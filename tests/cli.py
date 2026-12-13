@@ -537,6 +537,8 @@ def test_junctions(d):
             add("10M1I1D10M", "A" * 10 + "C" + "A" * 10)
             add("10M1D1I10M", "A" * 10 + "C" + "A" * 10)
             add("10M1I10M", "A" * 10 + "N" + "A" * 10)
+            # No reference base exists inside an insertion to resolve '=' (#175).
+            add("10M2I10M", "A" * 10 + "C=" + "A" * 10, 4)
             add("10M1I10M", "A" * 9 + "TC" + "A" * 10)
         else:
             add("20M", "A" * 20, 100)
@@ -558,7 +560,7 @@ def test_junctions(d):
     assert all(r["DP"] == "100" and r["RO"] == "70" for r in by_alt.values())
     assert all(info(r)["DP"] == "2000" and info(r)["RO"] == "1970" for r in rows)
     snv = records(run(*args, "-L", bed, "--all-snvs", "--no-indels", *files))[0]
-    assert samples(snv)[0]["DP"] == "109" and samples(snv)[0]["RO"] == "108"
+    assert samples(snv)[0]["DP"] == "113" and samples(snv)[0]["RO"] == "112"
     inv = records(run(*args, "-r", "j:40-40", *files))[0]
     assert {"INV_REF", "SINGLE_SUPPORT"} <= set(info(inv)["WARN"].split("/"))
     assert info(inv)["RO"] == "20"
