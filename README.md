@@ -1,13 +1,16 @@
 # Needlestack
 
+> [!NOTE]
+> **The original Nextflow pipeline described in the [2020 paper](https://doi.org/10.1093/nargab/lqaa021) is still available.** The Supplementary Methods specify [v1.0](https://github.com/IARCbioinfo/needlestack/tree/v1.0) for somatic variant calling. For the later [v1.1 release](https://github.com/IARCbioinfo/needlestack/tree/v1.1), see the [reproduction guide](LEGACY.md).
+>
+> This README covers **Needlestack 2**, a rewrite still under [validation](benchmarks/README.md). See [Moving from v1](#moving-from-v1) for changes that can affect your results.
+
 Needlestack looks for rare variants in a group of samples sequenced under similar conditions. At each position it estimates how often a particular base change occurs as a sequencing error. A sample with an unusually high number of supporting reads for its depth is a candidate carrier. With matched normals, Needlestack can also classify calls as somatic or germline.
 
 | Starting material | Command | Result |
 |---|---|---|
 | One indexed BAM or CRAM per sample and a reference FASTA | `needlestack call` | SNVs and simple indels, with genotypes, filters and optional tumour–normal classifications |
 | A multi-sample VCF or BCF with allele depths | `needlestack annotate` | The original records with a score for each sample and ALT allele where a model could be fitted |
-
-**Version 2 is in development.** If you use the [v1.1 pipeline](LEGACY.md), read [Moving from v1](#moving-from-v1) before comparing results. The [published study](https://doi.org/10.1093/nargab/lqaa021) describes the original method. [Validation of v2](benchmarks/README.md) is ongoing.
 
 ## Choosing a cohort
 
