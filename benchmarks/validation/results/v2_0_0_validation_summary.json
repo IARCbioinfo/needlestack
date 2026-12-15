@@ -1,4 +1,13 @@
 {
+  "provenance_audit": {
+    "suite": "release",
+    "expected_tasks": 75,
+    "counts": {
+      "ok_nonempty_vcf": 75
+    },
+    "all_valid": true,
+    "problems": []
+  },
   "runtime_and_memory": {
     "c1_core_n15_v200": {
       "task_id": "c1_core_n15_v200",
@@ -14,19 +23,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpw_ukx5h6/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpw_ukx5h6/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 117.449,
       "n_emitted_records": 941,
@@ -50,19 +59,19 @@
         "--no-extra-robust"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpbiq1bzvx/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpbiq1bzvx/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--no-extra-robust"
       ],
       "wall_sec": 127.933,
@@ -85,19 +94,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmp_yrllam6/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmp_yrllam6/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 136.281,
       "n_emitted_records": 1983,
@@ -121,19 +130,19 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmpmg7b5470/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmpmg7b5470/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--legacy-model"
       ],
       "wall_sec": 363.558,
@@ -156,19 +165,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "1",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpk8883ite/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpk8883ite/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 1088.124,
       "n_emitted_records": 2421,
@@ -190,19 +199,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmp9bnxhffy/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmp9bnxhffy/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 192.755,
       "n_emitted_records": 2421,
@@ -224,19 +233,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_targets_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_targets_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmpuns_ghk3/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmpuns_ghk3/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 598.112,
       "n_emitted_records": 7413,
@@ -260,19 +269,19 @@
         "--legacy-gt"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_targets_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_targets_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmpuqsbzrpm/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmpuqsbzrpm/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--legacy-gt"
       ],
       "wall_sec": 563.745,
@@ -298,19 +307,19 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_targets_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_targets_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmp6bele0yl/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmp6bele0yl/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--min-qval",
         "0"
       ],
@@ -339,21 +348,21 @@
       ],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmp9rdvsekb/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmp9rdvsekb/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmp9rdvsekb/tn_pairs.txt"
+        "<TMP_DIR>/tn_pairs.txt"
       ],
       "wall_sec": 126.498,
       "n_emitted_records": 1991,
@@ -384,21 +393,21 @@
       ],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmp6h5y8ajp/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmp6h5y8ajp/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmp6h5y8ajp/tn_pairs.txt"
+        "<TMP_DIR>/tn_pairs.txt"
       ],
       "wall_sec": 215.647,
       "n_emitted_records": 2168,
@@ -425,21 +434,21 @@
       ],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmpkcmf_6mn/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmpkcmf_6mn/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmpkcmf_6mn/tn_pairs.txt"
+        "<TMP_DIR>/tn_pairs.txt"
       ],
       "wall_sec": 133.463,
       "n_emitted_records": 2084,
@@ -522,21 +531,21 @@
       ],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmpvhyqc9p8/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmpvhyqc9p8/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmpvhyqc9p8/tn_pairs.txt"
+        "<TMP_DIR>/tn_pairs.txt"
       ],
       "wall_sec": 145.483,
       "n_emitted_records": 2084,
@@ -565,21 +574,21 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmp3hn0soyu/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmp3hn0soyu/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmp3hn0soyu/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--legacy-model"
       ],
       "wall_sec": 251.137,
@@ -610,21 +619,21 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmpl4h_8sc6/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmpl4h_8sc6/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmpl4h_8sc6/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-qval",
         "0"
       ],
@@ -656,21 +665,21 @@
         "20"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmphccbvsf9/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmphccbvsf9/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmphccbvsf9/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20"
       ],
@@ -704,21 +713,21 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmp8fp0xaa6/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmp8fp0xaa6/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmp8fp0xaa6/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20",
         "--min-qval",
@@ -752,21 +761,21 @@
         "30"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpgwmlgfj_/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpgwmlgfj_/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpgwmlgfj_/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "30"
       ],
@@ -798,21 +807,21 @@
         "20"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmpq5cz0jai/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmpq5cz0jai/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmpq5cz0jai/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20"
       ],
@@ -846,21 +855,21 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmpwlb5hqqa/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmpwlb5hqqa/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmpwlb5hqqa/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20",
         "--min-qval",
@@ -894,21 +903,21 @@
         "30"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmpyp0ep2q1/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmpyp0ep2q1/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmpyp0ep2q1/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "30"
       ],
@@ -941,21 +950,21 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0ih7t5pq/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0ih7t5pq/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0ih7t5pq/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "30",
         "--legacy-model"
@@ -988,21 +997,21 @@
         "20"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmp3wsrwu1w/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmp3wsrwu1w/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmp3wsrwu1w/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20"
       ],
@@ -1036,21 +1045,21 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmpfsv3wbo6/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmpfsv3wbo6/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmpfsv3wbo6/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20",
         "--min-qval",
@@ -1084,21 +1093,21 @@
         "20"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpkwpvlln9/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpkwpvlln9/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpkwpvlln9/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20"
       ],
@@ -1132,21 +1141,21 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpu6a21f42/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpu6a21f42/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpu6a21f42/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20",
         "--min-qval",
@@ -1180,21 +1189,21 @@
         "30"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpvpd400bz/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpvpd400bz/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpvpd400bz/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "30"
       ],
@@ -1226,21 +1235,21 @@
         "20"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmp21z9zed2/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmp21z9zed2/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmp21z9zed2/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20"
       ],
@@ -1274,21 +1283,21 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmphajkhuwy/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmphajkhuwy/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmphajkhuwy/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20",
         "--min-qval",
@@ -1322,21 +1331,21 @@
         "20"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmpn156tnvd/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmpn156tnvd/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmpn156tnvd/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20"
       ],
@@ -1370,21 +1379,21 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_c2b_seqc2_hc_hg38.bed",
+        "<WORK_DIR>/targets/final_c2b_seqc2_hc_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmplccu_vgi/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmplccu_vgi/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmplccu_vgi/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--min-dp",
         "20",
         "--min-qval",
@@ -1413,19 +1422,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmp0ou71ko0/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmp0ou71ko0/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -1452,19 +1461,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmpa2cn3kty/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmpa2cn3kty/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -1491,19 +1500,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmpymgypv7p/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmpymgypv7p/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -1527,19 +1536,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmpshfqkxg5/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmpshfqkxg5/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 504.649,
       "n_emitted_records": 534,
@@ -1564,19 +1573,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmpn5moid8y/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmpn5moid8y/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -1600,19 +1609,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpgm0x9fh1/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpgm0x9fh1/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 581.793,
       "n_emitted_records": 454,
@@ -1637,19 +1646,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxxzg5tpj/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxxzg5tpj/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -1678,19 +1687,19 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmpf6mb098l/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmpf6mb098l/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25",
         "--min-qval",
@@ -1718,19 +1727,19 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmpqcn5hlax/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmpqcn5hlax/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--legacy-model"
       ],
       "wall_sec": 323.114,
@@ -1753,19 +1762,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmp76dqip1l/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmp76dqip1l/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 308.312,
       "n_emitted_records": 384,
@@ -1790,19 +1799,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmpq2qvr4u6/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmpq2qvr4u6/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -1828,19 +1837,19 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmp1i92935e/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmp1i92935e/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--legacy-model"
       ],
       "wall_sec": 293.492,
@@ -1863,19 +1872,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmpgjo_yqv9/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmpgjo_yqv9/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 258.387,
       "n_emitted_records": 307,
@@ -1900,19 +1909,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmpkggmj7q2/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmpkggmj7q2/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -1939,19 +1948,19 @@
         "0"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3b_ultradeep80_hg38.bed",
+        "<WORK_DIR>/targets/cohort3b_ultradeep80_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmpzkdfzvpx/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmpzkdfzvpx/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-d",
         "0"
       ],
@@ -1978,19 +1987,19 @@
         "50000"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3b_ultradeep80_hg38.bed",
+        "<WORK_DIR>/targets/cohort3b_ultradeep80_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmphxn7l6vv/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmphxn7l6vv/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-d",
         "50000"
       ],
@@ -2014,19 +2023,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmpo3kpgtt8/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmpo3kpgtt8/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 1920.977,
       "n_emitted_records": 7036,
@@ -2051,19 +2060,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpz9qk59x2/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpz9qk59x2/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -2087,19 +2096,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmprgz7dnp8/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmprgz7dnp8/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 1747.731,
       "n_emitted_records": 6691,
@@ -2124,19 +2133,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmpzmedtgbv/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmpzmedtgbv/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -2160,19 +2169,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpi8fxb6xk/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpi8fxb6xk/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 1924.055,
       "n_emitted_records": 7649,
@@ -2197,19 +2206,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpuhgt3fnm/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpuhgt3fnm/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -2233,19 +2242,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpz70m1m9y/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpz70m1m9y/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 1238.694,
       "n_emitted_records": 5947,
@@ -2270,19 +2279,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmp71dqx026/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmp71dqx026/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -2306,19 +2315,19 @@
       "pairs": [],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmpatlwctan/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmpatlwctan/calls.vcf"
+        "<TMP_DIR>/calls.vcf"
       ],
       "wall_sec": 1093.787,
       "n_emitted_records": 5570,
@@ -2343,19 +2352,19 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+        "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmpug0yc6no/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmpug0yc6no/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "-Q",
         "25"
       ],
@@ -2384,21 +2393,21 @@
       ],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmp11bp5j03/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmp11bp5j03/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmp11bp5j03/tn_pairs.txt"
+        "<TMP_DIR>/tn_pairs.txt"
       ],
       "wall_sec": 167.532,
       "n_emitted_records": 2104,
@@ -2427,21 +2436,21 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmph9s01xta/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmph9s01xta/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_13/tmph9s01xta/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--legacy-model"
       ],
       "wall_sec": 281.415,
@@ -2471,21 +2480,21 @@
         "-B"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmpelle9c2r/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmpelle9c2r/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_12/tmpelle9c2r/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "-B"
       ],
       "wall_sec": 104.427,
@@ -2516,21 +2525,21 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmpjvvhiury/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmpjvvhiury/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmpjvvhiury/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "-Q",
         "25"
       ],
@@ -2559,21 +2568,21 @@
       ],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmp0o0k_e3x/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmp0o0k_e3x/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_10/tmp0o0k_e3x/tn_pairs.txt"
+        "<TMP_DIR>/tn_pairs.txt"
       ],
       "wall_sec": 154.902,
       "n_emitted_records": 2086,
@@ -2602,21 +2611,21 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmp3go2ut9g/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmp3go2ut9g/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_11/tmp3go2ut9g/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--legacy-model"
       ],
       "wall_sec": 236.944,
@@ -2644,21 +2653,21 @@
       ],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmph4ttjf94/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmph4ttjf94/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_6/tmph4ttjf94/tn_pairs.txt"
+        "<TMP_DIR>/tn_pairs.txt"
       ],
       "wall_sec": 160.584,
       "n_emitted_records": 2083,
@@ -2687,21 +2696,21 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxi6r4yzy/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxi6r4yzy/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxi6r4yzy/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--legacy-model"
       ],
       "wall_sec": 241.67,
@@ -2731,21 +2740,21 @@
         "-B"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpwxu1mnjx/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpwxu1mnjx/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_8/tmpwxu1mnjx/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "-B"
       ],
       "wall_sec": 93.333,
@@ -2776,21 +2785,21 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpgbx1_l7e/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpgbx1_l7e/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_7/tmpgbx1_l7e/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "-Q",
         "25"
       ],
@@ -2819,21 +2828,21 @@
       ],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmpm7363hl2/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmpm7363hl2/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_14/tmpm7363hl2/tn_pairs.txt"
+        "<TMP_DIR>/tn_pairs.txt"
       ],
       "wall_sec": 131.417,
       "n_emitted_records": 2053,
@@ -2862,21 +2871,21 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--legacy-model"
       ],
       "wall_sec": 227.2,
@@ -2906,21 +2915,21 @@
         "-B"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmpd6ajc9d9/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmpd6ajc9d9/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_16/tmpd6ajc9d9/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "-B"
       ],
       "wall_sec": 95.005,
@@ -2951,21 +2960,21 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0au6gcip/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0au6gcip/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0au6gcip/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "-Q",
         "25"
       ],
@@ -2994,21 +3003,21 @@
       ],
       "extra_args": [],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpl8xdhk7_/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpl8xdhk7_/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_2/tmpl8xdhk7_/tn_pairs.txt"
+        "<TMP_DIR>/tn_pairs.txt"
       ],
       "wall_sec": 139.275,
       "n_emitted_records": 2094,
@@ -3037,21 +3046,21 @@
         "--legacy-model"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmpus7q32hm/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmpus7q32hm/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_5/tmpus7q32hm/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "--legacy-model"
       ],
       "wall_sec": 242.444,
@@ -3081,21 +3090,21 @@
         "-B"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmpc7l61j1j/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmpc7l61j1j/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_4/tmpc7l61j1j/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "-B"
       ],
       "wall_sec": 98.583,
@@ -3126,21 +3135,21 @@
         "25"
       ],
       "command": [
-        "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+        "<WORK_DIR>/toolchain/needlestack-v2.0.0",
         "call",
         "--threads",
         "32",
         "--reference",
-        "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+        "<REF_DIR>/Homo_sapiens_assembly38.fasta",
         "--bed",
-        "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+        "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
         "--bam-list",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmpsccekg68/bams.list",
+        "<TMP_DIR>/bams.list",
         "--force",
         "--output",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmpsccekg68/calls.vcf",
+        "<TMP_DIR>/calls.vcf",
         "--pairs",
-        "/usr/local/scratch/follm/ns2fix_1056552_3/tmpsccekg68/tn_pairs.txt",
+        "<TMP_DIR>/tn_pairs.txt",
         "-Q",
         "25"
       ],
@@ -3234,6 +3243,54 @@
           "precision_wilson_95": [
             0.71148,
             0.94866
+          ]
+        },
+        "homopolymer_INDEL": {
+          "truth_total": 70,
+          "tp_exact": 7,
+          "tp": 7,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 63,
+          "abstain_low_power": 2,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 0,
+          "unemitted": 61,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.1,
+          "recall_wilson_95": [
+            0.04929,
+            0.19233
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.64567,
+            1.0
+          ]
+        },
+        "non_homopolymer_INDEL": {
+          "truth_total": 174,
+          "tp_exact": 20,
+          "tp": 20,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 154,
+          "abstain_low_power": 11,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 1,
+          "fn_powered_neg": 1,
+          "unemitted": 141,
+          "fp": 4,
+          "fp_per_mb": 0.985,
+          "recall": 0.11494,
+          "recall_wilson_95": [
+            0.07565,
+            0.17087
+          ],
+          "precision": 0.83333,
+          "precision_wilson_95": [
+            0.64147,
+            0.93321
           ]
         },
         "dosage": {
@@ -4063,6 +4120,54 @@
             0.94866
           ]
         },
+        "homopolymer_INDEL": {
+          "truth_total": 70,
+          "tp_exact": 7,
+          "tp": 7,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 63,
+          "abstain_low_power": 2,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 0,
+          "unemitted": 61,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.1,
+          "recall_wilson_95": [
+            0.04929,
+            0.19233
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.64567,
+            1.0
+          ]
+        },
+        "non_homopolymer_INDEL": {
+          "truth_total": 174,
+          "tp_exact": 20,
+          "tp": 20,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 154,
+          "abstain_low_power": 11,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 1,
+          "fn_powered_neg": 1,
+          "unemitted": 141,
+          "fp": 4,
+          "fp_per_mb": 0.985,
+          "recall": 0.11494,
+          "recall_wilson_95": [
+            0.07565,
+            0.17087
+          ],
+          "precision": 0.83333,
+          "precision_wilson_95": [
+            0.64147,
+            0.93321
+          ]
+        },
         "dosage": {
           "evaluated_tp": 955,
           "exact_concordance": 0.99791,
@@ -4815,14 +4920,18 @@
     "dosage_llr_vs_legacy_gt_same_carriers": {
       "ALL": {
         "shared_detected_carriers": 39182,
+        "true_het": 28655,
+        "true_hom": 10527,
         "binomial_llr": {
           "exact": 39063,
+          "total_errors": 119,
           "concordance": 0.99696,
           "het_called_hom": 20,
           "hom_called_het": 99
         },
         "legacy_75pct_gt": {
           "exact": 39023,
+          "total_errors": 159,
           "concordance": 0.99594,
           "het_called_hom": 97,
           "hom_called_het": 62
@@ -4830,14 +4939,18 @@
       },
       "dp_lt20": {
         "shared_detected_carriers": 1372,
+        "true_het": 1156,
+        "true_hom": 216,
         "binomial_llr": {
           "exact": 1345,
+          "total_errors": 27,
           "concordance": 0.98032,
           "het_called_hom": 15,
           "hom_called_het": 12
         },
         "legacy_75pct_gt": {
           "exact": 1296,
+          "total_errors": 76,
           "concordance": 0.94461,
           "het_called_hom": 69,
           "hom_called_het": 7
@@ -4845,19 +4958,350 @@
       },
       "dp_ge20": {
         "shared_detected_carriers": 37810,
+        "true_het": 27499,
+        "true_hom": 10311,
         "binomial_llr": {
           "exact": 37718,
+          "total_errors": 92,
           "concordance": 0.99757,
           "het_called_hom": 5,
           "hom_called_het": 87
         },
         "legacy_75pct_gt": {
           "exact": 37727,
+          "total_errors": 83,
           "concordance": 0.9978,
           "het_called_hom": 28,
           "hom_called_het": 55
         }
-      }
+      },
+      "SNV": {
+        "shared_detected_carriers": 38031,
+        "true_het": 27669,
+        "true_hom": 10362,
+        "binomial_llr": {
+          "exact": 37971,
+          "total_errors": 60,
+          "concordance": 0.99842,
+          "het_called_hom": 20,
+          "hom_called_het": 40
+        },
+        "legacy_75pct_gt": {
+          "exact": 37910,
+          "total_errors": 121,
+          "concordance": 0.99682,
+          "het_called_hom": 95,
+          "hom_called_het": 26
+        }
+      },
+      "INDEL": {
+        "shared_detected_carriers": 1151,
+        "true_het": 986,
+        "true_hom": 165,
+        "binomial_llr": {
+          "exact": 1092,
+          "total_errors": 59,
+          "concordance": 0.94874,
+          "het_called_hom": 0,
+          "hom_called_het": 59
+        },
+        "legacy_75pct_gt": {
+          "exact": 1113,
+          "total_errors": 38,
+          "concordance": 0.96699,
+          "het_called_hom": 2,
+          "hom_called_het": 36
+        }
+      },
+      "dp_lt20_SNV": {
+        "shared_detected_carriers": 1312,
+        "true_het": 1113,
+        "true_hom": 199,
+        "binomial_llr": {
+          "exact": 1292,
+          "total_errors": 20,
+          "concordance": 0.98476,
+          "het_called_hom": 15,
+          "hom_called_het": 5
+        },
+        "legacy_75pct_gt": {
+          "exact": 1243,
+          "total_errors": 69,
+          "concordance": 0.94741,
+          "het_called_hom": 67,
+          "hom_called_het": 2
+        }
+      },
+      "dp_lt20_INDEL": {
+        "shared_detected_carriers": 60,
+        "true_het": 43,
+        "true_hom": 17,
+        "binomial_llr": {
+          "exact": 53,
+          "total_errors": 7,
+          "concordance": 0.88333,
+          "het_called_hom": 0,
+          "hom_called_het": 7
+        },
+        "legacy_75pct_gt": {
+          "exact": 53,
+          "total_errors": 7,
+          "concordance": 0.88333,
+          "het_called_hom": 2,
+          "hom_called_het": 5
+        }
+      },
+      "dp_ge20_SNV": {
+        "shared_detected_carriers": 36719,
+        "true_het": 26556,
+        "true_hom": 10163,
+        "binomial_llr": {
+          "exact": 36679,
+          "total_errors": 40,
+          "concordance": 0.99891,
+          "het_called_hom": 5,
+          "hom_called_het": 35
+        },
+        "legacy_75pct_gt": {
+          "exact": 36667,
+          "total_errors": 52,
+          "concordance": 0.99858,
+          "het_called_hom": 28,
+          "hom_called_het": 24
+        }
+      },
+      "dp_ge20_INDEL": {
+        "shared_detected_carriers": 1091,
+        "true_het": 943,
+        "true_hom": 148,
+        "binomial_llr": {
+          "exact": 1039,
+          "total_errors": 52,
+          "concordance": 0.95234,
+          "het_called_hom": 0,
+          "hom_called_het": 52
+        },
+        "legacy_75pct_gt": {
+          "exact": 1060,
+          "total_errors": 31,
+          "concordance": 0.97159,
+          "het_called_hom": 0,
+          "hom_called_het": 31
+        }
+      },
+      "dp_ge20_SNV_MHC_chr6": {
+        "shared_detected_carriers": 6445,
+        "true_het": 4870,
+        "true_hom": 1575,
+        "binomial_llr": {
+          "exact": 6427,
+          "total_errors": 18,
+          "concordance": 0.99721,
+          "het_called_hom": 5,
+          "hom_called_het": 13
+        },
+        "legacy_75pct_gt": {
+          "exact": 6423,
+          "total_errors": 22,
+          "concordance": 0.99659,
+          "het_called_hom": 14,
+          "hom_called_het": 8
+        }
+      },
+      "dp_ge20_SNV_nonMHC": {
+        "shared_detected_carriers": 30274,
+        "true_het": 21686,
+        "true_hom": 8588,
+        "binomial_llr": {
+          "exact": 30252,
+          "total_errors": 22,
+          "concordance": 0.99927,
+          "het_called_hom": 0,
+          "hom_called_het": 22
+        },
+        "legacy_75pct_gt": {
+          "exact": 30244,
+          "total_errors": 30,
+          "concordance": 0.99901,
+          "het_called_hom": 14,
+          "hom_called_het": 16
+        }
+      },
+      "dp_ge20_llr_hom_called_het_af_breakdown": {
+        "INDEL__af_0.75_0.85": 6,
+        "INDEL__af_0.85_0.90": 15,
+        "INDEL__af_lt0.75": 31,
+        "SNV__af_0.75_0.85": 4,
+        "SNV__af_0.85_0.90": 7,
+        "SNV__af_lt0.75": 24
+      },
+      "dp_ge20_hom_to_het_examples": [
+        {
+          "site": "chr6:31138723:TC>T",
+          "vtype": "INDEL",
+          "mhc_chr6": true,
+          "sample": "HG00262",
+          "dp": 309,
+          "ro": 45,
+          "ao": 264,
+          "af": 0.8544,
+          "site_err": 0.0016998
+        },
+        {
+          "site": "chr6:31139946:AC>A",
+          "vtype": "INDEL",
+          "mhc_chr6": true,
+          "sample": "NA12812",
+          "dp": 88,
+          "ro": 9,
+          "ao": 79,
+          "af": 0.8977,
+          "site_err": 0.00108406
+        },
+        {
+          "site": "chr6:31139946:AC>A",
+          "vtype": "INDEL",
+          "mhc_chr6": true,
+          "sample": "NA20524",
+          "dp": 53,
+          "ro": 6,
+          "ao": 47,
+          "af": 0.8868,
+          "site_err": 0.00108406
+        },
+        {
+          "site": "chr6:31980644:TCTC>T",
+          "vtype": "INDEL",
+          "mhc_chr6": true,
+          "sample": "NA20524",
+          "dp": 62,
+          "ro": 7,
+          "ao": 55,
+          "af": 0.8871,
+          "site_err": 0.00124281
+        },
+        {
+          "site": "chr6:32043592:G>T",
+          "vtype": "SNV",
+          "mhc_chr6": true,
+          "sample": "NA20769",
+          "dp": 46,
+          "ro": 9,
+          "ao": 37,
+          "af": 0.8043,
+          "site_err": 0.00178268
+        },
+        {
+          "site": "chr6:32067826:C>T",
+          "vtype": "SNV",
+          "mhc_chr6": true,
+          "sample": "NA20524",
+          "dp": 28,
+          "ro": 4,
+          "ao": 24,
+          "af": 0.8571,
+          "site_err": 0.000254895
+        },
+        {
+          "site": "chr6:32067826:C>T",
+          "vtype": "SNV",
+          "mhc_chr6": true,
+          "sample": "NA20769",
+          "dp": 51,
+          "ro": 9,
+          "ao": 42,
+          "af": 0.8235,
+          "site_err": 0.000254895
+        },
+        {
+          "site": "chr6:32741402:A>G",
+          "vtype": "SNV",
+          "mhc_chr6": true,
+          "sample": "HG00126",
+          "dp": 33,
+          "ro": 4,
+          "ao": 29,
+          "af": 0.8788,
+          "site_err": 0.00123044
+        },
+        {
+          "site": "chr6:32746090:C>T",
+          "vtype": "SNV",
+          "mhc_chr6": true,
+          "sample": "NA20771",
+          "dp": 76,
+          "ro": 10,
+          "ao": 66,
+          "af": 0.8684,
+          "site_err": 0.000833476
+        },
+        {
+          "site": "chr6:32978086:CTTTA>C",
+          "vtype": "INDEL",
+          "mhc_chr6": true,
+          "sample": "HG00251",
+          "dp": 65,
+          "ro": 13,
+          "ao": 52,
+          "af": 0.8,
+          "site_err": 7.63451e-06
+        },
+        {
+          "site": "chr6:152337006:C>A",
+          "vtype": "SNV",
+          "mhc_chr6": false,
+          "sample": "NA11992",
+          "dp": 23,
+          "ro": 3,
+          "ao": 20,
+          "af": 0.8696,
+          "site_err": 0.00110476
+        },
+        {
+          "site": "chr7:100064888:GTAGT>G",
+          "vtype": "INDEL",
+          "mhc_chr6": false,
+          "sample": "NA12812",
+          "dp": 71,
+          "ro": 10,
+          "ao": 61,
+          "af": 0.8592,
+          "site_err": 5.83852e-06
+        },
+        {
+          "site": "chr7:100755390:TACA>T",
+          "vtype": "INDEL",
+          "mhc_chr6": false,
+          "sample": "NA20799",
+          "dp": 88,
+          "ro": 13,
+          "ao": 75,
+          "af": 0.8523,
+          "site_err": 5.94909e-06
+        },
+        {
+          "site": "chr9:133390826:AG>A",
+          "vtype": "INDEL",
+          "mhc_chr6": false,
+          "sample": "NA20541",
+          "dp": 44,
+          "ro": 5,
+          "ao": 39,
+          "af": 0.8864,
+          "site_err": 0.0014089
+        },
+        {
+          "site": "chr9:136394230:C>CT",
+          "vtype": "INDEL",
+          "mhc_chr6": false,
+          "sample": "NA12399",
+          "dp": 112,
+          "ro": 13,
+          "ao": 99,
+          "af": 0.8839,
+          "site_err": 0.000248292
+        }
+      ]
     },
     "c1_core_n50_v200_t32": {
       "giab_hg001": {
@@ -4934,6 +5378,54 @@
           "precision": 1.0,
           "precision_wilson_95": [
             0.86202,
+            1.0
+          ]
+        },
+        "homopolymer_INDEL": {
+          "truth_total": 52,
+          "tp_exact": 6,
+          "tp": 6,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 46,
+          "abstain_low_power": 2,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 0,
+          "unemitted": 44,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.11538,
+          "recall_wilson_95": [
+            0.05397,
+            0.22972
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.60967,
+            1.0
+          ]
+        },
+        "non_homopolymer_INDEL": {
+          "truth_total": 126,
+          "tp_exact": 18,
+          "tp": 18,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 108,
+          "abstain_low_power": 10,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 1,
+          "fn_powered_neg": 1,
+          "unemitted": 96,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.14286,
+          "recall_wilson_95": [
+            0.09231,
+            0.21453
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.82412,
             1.0
           ]
         },
@@ -5498,6 +5990,54 @@
           "precision": 1.0,
           "precision_wilson_95": [
             0.80639,
+            1.0
+          ]
+        },
+        "homopolymer_INDEL": {
+          "truth_total": 52,
+          "tp_exact": 5,
+          "tp": 5,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 47,
+          "abstain_low_power": 0,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 0,
+          "unemitted": 47,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.09615,
+          "recall_wilson_95": [
+            0.04177,
+            0.2061
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.56552,
+            1.0
+          ]
+        },
+        "non_homopolymer_INDEL": {
+          "truth_total": 126,
+          "tp_exact": 11,
+          "tp": 11,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 115,
+          "abstain_low_power": 4,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 1,
+          "unemitted": 110,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.0873,
+          "recall_wilson_95": [
+            0.04945,
+            0.14958
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.74117,
             1.0
           ]
         },
@@ -6096,6 +6636,54 @@
             1.0
           ]
         },
+        "homopolymer_INDEL": {
+          "truth_total": 52,
+          "tp_exact": 4,
+          "tp": 4,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 48,
+          "abstain_low_power": 0,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 0,
+          "unemitted": 48,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.07692,
+          "recall_wilson_95": [
+            0.03032,
+            0.18174
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.51011,
+            1.0
+          ]
+        },
+        "non_homopolymer_INDEL": {
+          "truth_total": 126,
+          "tp_exact": 7,
+          "tp": 7,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 119,
+          "abstain_low_power": 3,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 0,
+          "unemitted": 116,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.05556,
+          "recall_wilson_95": [
+            0.02717,
+            0.11024
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.64567,
+            1.0
+          ]
+        },
         "dosage": {
           "evaluated_tp": 298,
           "exact_concordance": 1.0,
@@ -6643,6 +7231,54 @@
           "precision": 1.0,
           "precision_wilson_95": [
             0.74117,
+            1.0
+          ]
+        },
+        "homopolymer_INDEL": {
+          "truth_total": 52,
+          "tp_exact": 3,
+          "tp": 3,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 49,
+          "abstain_low_power": 0,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 0,
+          "unemitted": 49,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.05769,
+          "recall_wilson_95": [
+            0.01981,
+            0.15643
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.4385,
+            1.0
+          ]
+        },
+        "non_homopolymer_INDEL": {
+          "truth_total": 126,
+          "tp_exact": 8,
+          "tp": 8,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 118,
+          "abstain_low_power": 2,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 0,
+          "unemitted": 116,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.06349,
+          "recall_wilson_95": [
+            0.03252,
+            0.12029
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.67559,
             1.0
           ]
         },
@@ -7194,6 +7830,54 @@
           "precision": 1.0,
           "precision_wilson_95": [
             0.85135,
+            1.0
+          ]
+        },
+        "homopolymer_INDEL": {
+          "truth_total": 52,
+          "tp_exact": 6,
+          "tp": 6,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 46,
+          "abstain_low_power": 3,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 0,
+          "fn_powered_neg": 0,
+          "unemitted": 43,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.11538,
+          "recall_wilson_95": [
+            0.05397,
+            0.22972
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.60967,
+            1.0
+          ]
+        },
+        "non_homopolymer_INDEL": {
+          "truth_total": 126,
+          "tp_exact": 16,
+          "tp": 16,
+          "nearby_unmatched_indel_pairs_5bp": 0,
+          "missed_total": 110,
+          "abstain_low_power": 6,
+          "abstain_model_conflict": 0,
+          "abstain_strand_bias": 1,
+          "fn_powered_neg": 0,
+          "unemitted": 103,
+          "fp": 0,
+          "fp_per_mb": 0.0,
+          "recall": 0.12698,
+          "recall_wilson_95": [
+            0.0797,
+            0.19634
+          ],
+          "precision": 1.0,
+          "precision_wilson_95": [
+            0.80639,
             1.0
           ]
         },
@@ -7783,6 +8467,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 63,
         "SOMATIC": 104,
@@ -7796,26 +8501,80 @@
         "GERMLINE_CONFIRMED": 96,
         "NEG_StrandBias": 1
       },
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 54,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_3_6pct": {
-          "truth": 7,
-          "tp": 5,
-          "recall": 0.7143
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
         },
         "vaf_6_15pct": {
-          "truth": 24,
-          "tp": 20,
-          "recall": 0.8333
+          "truth": 33,
+          "tp": 11,
+          "recall": 0.3333
         },
         "vaf_ge15pct": {
-          "truth": 89,
+          "truth": 129,
+          "tp": 87,
+          "recall": 0.6744
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 5,
+          "recall": 0.3846
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 20,
+          "recall": 0.5128
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
           "tp": 79,
-          "recall": 0.8876
+          "recall": 0.6695
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 5,
+          "recall": 0.3846
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 20,
+          "recall": 0.5128
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
+          "tp": 79,
+          "recall": 0.6695
         }
       },
       "fp_examples": []
@@ -7909,6 +8668,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 58,
         "SOMATIC": 111,
@@ -7921,32 +8701,87 @@
         "GERMLINE_CONFIRMED": 65,
         "UNKNOWN": 6
       },
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 54,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_3_6pct": {
-          "truth": 7,
+          "truth": 10,
           "tp": 6,
-          "recall": 0.8571
+          "recall": 0.6
         },
         "vaf_6_15pct": {
-          "truth": 24,
-          "tp": 21,
-          "recall": 0.875
+          "truth": 33,
+          "tp": 13,
+          "recall": 0.3939
         },
         "vaf_ge15pct": {
-          "truth": 89,
+          "truth": 129,
+          "tp": 92,
+          "recall": 0.7132
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 6,
+          "recall": 0.4615
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 21,
+          "recall": 0.5385
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
           "tp": 84,
-          "recall": 0.9438
+          "recall": 0.7119
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 6,
+          "recall": 0.4615
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 21,
+          "recall": 0.5385
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
+          "tp": 84,
+          "recall": 0.7119
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140841423:C>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 81,
           "t_ao": 4,
           "t_af": 0.0494,
@@ -8049,6 +8884,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 63,
         "SOMATIC": 104,
@@ -8062,26 +8918,80 @@
         "GERMLINE_CONFIRMED": 96,
         "NEG_StrandBias": 1
       },
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 54,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_3_6pct": {
-          "truth": 7,
-          "tp": 5,
-          "recall": 0.7143
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
         },
         "vaf_6_15pct": {
-          "truth": 24,
-          "tp": 20,
-          "recall": 0.8333
+          "truth": 33,
+          "tp": 11,
+          "recall": 0.3333
         },
         "vaf_ge15pct": {
-          "truth": 89,
+          "truth": 129,
+          "tp": 87,
+          "recall": 0.6744
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 5,
+          "recall": 0.3846
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 20,
+          "recall": 0.5128
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
           "tp": 79,
-          "recall": 0.8876
+          "recall": 0.6695
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 5,
+          "recall": 0.3846
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 20,
+          "recall": 0.5128
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
+          "tp": 79,
+          "recall": 0.6695
         }
       },
       "fp_examples": []
@@ -8175,6 +9085,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 55,
         "SOMATIC": 102,
@@ -8190,26 +9121,80 @@
         "GERMLINE_CONFIRMED": 95,
         "NEG_StrandBias": 1
       },
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 54,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_3_6pct": {
-          "truth": 7,
-          "tp": 3,
-          "recall": 0.4286
+          "truth": 10,
+          "tp": 4,
+          "recall": 0.4
         },
         "vaf_6_15pct": {
-          "truth": 24,
-          "tp": 20,
-          "recall": 0.8333
+          "truth": 33,
+          "tp": 11,
+          "recall": 0.3333
         },
         "vaf_ge15pct": {
-          "truth": 89,
+          "truth": 129,
+          "tp": 87,
+          "recall": 0.6744
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 3,
+          "recall": 0.2308
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 20,
+          "recall": 0.5128
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
           "tp": 79,
-          "recall": 0.8876
+          "recall": 0.6695
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 3,
+          "recall": 0.2308
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 20,
+          "recall": 0.5128
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
+          "tp": 79,
+          "recall": 0.6695
         }
       },
       "fp_examples": []
@@ -8303,6 +9288,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 15,
+        "tp_exact": 15,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.68182,
+        "recall_95": [
+          0.47319,
+          0.83639
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.79612,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 55,
         "SOMATIC": 109,
@@ -8316,17 +9322,97 @@
         "UNKNOWN": 10,
         "GERMLINE_CONFIRMED": 98
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 14,
+          "recall": 0.4242
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 89,
+          "recall": 0.6899
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 5,
+          "recall": 0.3846
+        },
+        "vaf_6_15pct": {
+          "truth": 30,
+          "tp": 16,
+          "recall": 0.5333
+        },
+        "vaf_ge15pct": {
+          "truth": 125,
+          "tp": 87,
+          "recall": 0.696
+        },
+        "vaf_lt1.5pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 109,
-          "recall": 0.6264
+        "ao_0_covered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 5,
+          "recall": 0.3846
+        },
+        "vaf_6_15pct": {
+          "truth": 30,
+          "tp": 16,
+          "recall": 0.5333
+        },
+        "vaf_ge15pct": {
+          "truth": 125,
+          "tp": 87,
+          "recall": 0.696
+        },
+        "vaf_lt1.5pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr17:7676340:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 130,
           "t_ao": 8,
           "t_af": 0.0615,
@@ -8428,6 +9514,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 2,
+        "tp_exact": 2,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.09091,
+        "recall_95": [
+          0.0253,
+          0.27815
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.34238,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 67,
         "UNKNOWN": 102,
@@ -8441,26 +9548,80 @@
         "GERMLINE_CONFIRMED": 60,
         "NEG_StrandBias": 1
       },
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 54,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_3_6pct": {
-          "truth": 7,
+          "truth": 10,
           "tp": 1,
-          "recall": 0.1429
+          "recall": 0.1
         },
         "vaf_6_15pct": {
-          "truth": 24,
+          "truth": 33,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_ge15pct": {
-          "truth": 89,
+          "truth": 129,
           "tp": 4,
-          "recall": 0.0449
+          "recall": 0.031
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 1,
+          "recall": 0.0769
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
+          "tp": 4,
+          "recall": 0.0339
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 1,
+          "recall": 0.0769
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
+          "tp": 4,
+          "recall": 0.0339
         }
       },
       "fp_examples": []
@@ -8532,22 +9693,46 @@
         "tp_exact": 0,
         "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
-        "fp_somatic": 0,
-        "fp_per_mb": 0.0,
+        "fp_somatic": 1,
+        "fp_per_mb": 0.309,
         "recall": null,
         "recall_95": null,
-        "precision": null,
-        "precision_95": null,
+        "precision": 0.0,
+        "precision_95": [
+          0.0,
+          0.79345
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
+      "non_homopolymer_INDEL": {
+        "truth_total": 0,
+        "tp_somatic": 0,
+        "tp_exact": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 4,
+        "fp_per_mb": 1.237,
+        "recall": null,
+        "recall_95": null,
+        "precision": 0.0,
+        "precision_95": [
+          0.0,
+          0.48989
+        ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {},
       "status_on_germline_truth": null,
+      "expected_truth_vaf_strata": null,
+      "observed_vaf_strata": {},
       "vaf_strata": {},
       "fp_examples": [
         {
           "site": "chr2:107995444:GGA>G",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 150,
           "t_ao": 25,
           "t_af": 0.1667,
@@ -8562,6 +9747,7 @@
         {
           "site": "chr4:92473964:T>TTGTG",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 180,
           "t_ao": 17,
           "t_af": 0.0944,
@@ -8578,6 +9764,7 @@
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 283,
           "t_ao": 30,
           "t_af": 0.106,
@@ -8595,6 +9782,7 @@
         {
           "site": "chr8:80126365:T>TG",
           "vtype": "INDEL",
+          "homopolymer_indel": true,
           "t_dp": 126,
           "t_ao": 5,
           "t_af": 0.0397,
@@ -8612,6 +9800,7 @@
         {
           "site": "chr9:63836331:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 259,
           "t_ao": 18,
           "t_af": 0.0695,
@@ -8626,6 +9815,7 @@
         {
           "site": "chr9:63854015:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 453,
           "t_ao": 21,
           "t_af": 0.0464,
@@ -8640,6 +9830,7 @@
         {
           "site": "chr9:63864293:A>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 565,
           "t_ao": 18,
           "t_af": 0.0319,
@@ -8654,6 +9845,7 @@
         {
           "site": "chr12:100989975:A>AGATGGATGGATG",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 109,
           "t_ao": 12,
           "t_af": 0.1101,
@@ -8668,6 +9860,7 @@
         {
           "site": "chr18:40171121:CT>C",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 121,
           "t_ao": 9,
           "t_af": 0.0744,
@@ -8746,6 +9939,24 @@
         "tp_exact": 0,
         "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
+        "fp_somatic": 1,
+        "fp_per_mb": 0.309,
+        "recall": null,
+        "recall_95": null,
+        "precision": 0.0,
+        "precision_95": [
+          0.0,
+          0.79345
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
+      "non_homopolymer_INDEL": {
+        "truth_total": 0,
+        "tp_somatic": 0,
+        "tp_exact": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
         "recall": null,
@@ -8757,11 +9968,14 @@
       },
       "status_on_somatic_truth": {},
       "status_on_germline_truth": null,
+      "expected_truth_vaf_strata": null,
+      "observed_vaf_strata": {},
       "vaf_strata": {},
       "fp_examples": [
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 283,
           "t_ao": 30,
           "t_af": 0.106,
@@ -8779,6 +9993,7 @@
         {
           "site": "chr8:80126365:T>TG",
           "vtype": "INDEL",
+          "homopolymer_indel": true,
           "t_dp": 126,
           "t_ao": 5,
           "t_af": 0.0397,
@@ -8796,6 +10011,7 @@
         {
           "site": "chr9:63836331:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 259,
           "t_ao": 18,
           "t_af": 0.0695,
@@ -8810,6 +10026,7 @@
         {
           "site": "chr9:63854015:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 453,
           "t_ao": 21,
           "t_af": 0.0464,
@@ -8824,6 +10041,7 @@
         {
           "site": "chr9:63864293:A>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 565,
           "t_ao": 18,
           "t_af": 0.0319,
@@ -8926,22 +10144,60 @@
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 31,
+        "tp_somatic": 1,
+        "tp_exact": 1,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 2,
+        "fp_per_mb": 0.618,
+        "recall": 0.03226,
+        "recall_95": [
+          0.00572,
+          0.16194
+        ],
+        "precision": 0.33333,
+        "precision_95": [
+          0.06149,
+          0.79234
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 104,
         "SOMATIC": 25,
         "NOT_CALLED_LowPower": 1
       },
       "status_on_germline_truth": null,
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 57,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 46,
+          "tp": 12,
+          "recall": 0.2609
+        },
+        "vaf_3_6pct": {
+          "truth": 14,
+          "tp": 7,
+          "recall": 0.5
+        },
+        "vaf_lt1.5pct": {
+          "truth": 70,
+          "tp": 6,
+          "recall": 0.0857
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 17,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_1.5_3pct": {
-          "truth": 35,
+          "truth": 37,
           "tp": 1,
-          "recall": 0.0286
+          "recall": 0.027
         },
         "vaf_3_6pct": {
           "truth": 29,
@@ -8954,7 +10210,34 @@
           "recall": 0.6667
         },
         "vaf_lt1.5pct": {
-          "truth": 6,
+          "truth": 44,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 17,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 37,
+          "tp": 1,
+          "recall": 0.027
+        },
+        "vaf_3_6pct": {
+          "truth": 29,
+          "tp": 22,
+          "recall": 0.7586
+        },
+        "vaf_6_15pct": {
+          "truth": 3,
+          "tp": 2,
+          "recall": 0.6667
+        },
+        "vaf_lt1.5pct": {
+          "truth": 44,
           "tp": 0,
           "recall": 0.0
         }
@@ -8963,6 +10246,7 @@
         {
           "site": "chr2:107995444:GGA>G",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 150,
           "t_ao": 25,
           "t_af": 0.1667,
@@ -8977,6 +10261,7 @@
         {
           "site": "chr4:92473964:T>TTGTG",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 164,
           "t_ao": 34,
           "t_af": 0.2073,
@@ -8995,6 +10280,7 @@
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 292,
           "t_ao": 26,
           "t_af": 0.089,
@@ -9012,6 +10298,7 @@
         {
           "site": "chr9:63854015:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 442,
           "t_ao": 25,
           "t_af": 0.0566,
@@ -9026,6 +10313,7 @@
         {
           "site": "chr9:63864293:A>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 506,
           "t_ao": 13,
           "t_af": 0.0257,
@@ -9040,6 +10328,7 @@
         {
           "site": "chr11:63599713:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 135,
           "t_ao": 6,
           "t_af": 0.0444,
@@ -9056,6 +10345,7 @@
         {
           "site": "chr19:56907774:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 68,
           "t_ao": 8,
           "t_af": 0.1176,
@@ -9160,22 +10450,65 @@
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 31,
+        "tp_somatic": 10,
+        "tp_exact": 10,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 4,
+        "fp_per_mb": 1.237,
+        "recall": 0.32258,
+        "recall_95": [
+          0.18569,
+          0.49859
+        ],
+        "precision": 0.71429,
+        "precision_95": [
+          0.45351,
+          0.88279
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 68,
         "SOMATIC": 60,
         "UNKNOWN": 2
       },
       "status_on_germline_truth": null,
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 24,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 36,
+          "tp": 16,
+          "recall": 0.4444
+        },
+        "vaf_3_6pct": {
+          "truth": 46,
+          "tp": 30,
+          "recall": 0.6522
+        },
+        "vaf_6_15pct": {
+          "truth": 14,
+          "tp": 12,
+          "recall": 0.8571
+        },
+        "vaf_lt1.5pct": {
+          "truth": 34,
+          "tp": 2,
+          "recall": 0.0588
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 11,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_1.5_3pct": {
-          "truth": 39,
+          "truth": 41,
           "tp": 5,
-          "recall": 0.1282
+          "recall": 0.122
         },
         "vaf_3_6pct": {
           "truth": 39,
@@ -9193,7 +10526,39 @@
           "recall": 0.0
         },
         "vaf_lt1.5pct": {
-          "truth": 3,
+          "truth": 14,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 11,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 41,
+          "tp": 5,
+          "recall": 0.122
+        },
+        "vaf_3_6pct": {
+          "truth": 39,
+          "tp": 32,
+          "recall": 0.8205
+        },
+        "vaf_6_15pct": {
+          "truth": 24,
+          "tp": 23,
+          "recall": 0.9583
+        },
+        "vaf_ge15pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_lt1.5pct": {
+          "truth": 14,
           "tp": 0,
           "recall": 0.0
         }
@@ -9202,6 +10567,7 @@
         {
           "site": "chr2:107995444:GGA>G",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 140,
           "t_ao": 16,
           "t_af": 0.1143,
@@ -9216,6 +10582,7 @@
         {
           "site": "chr4:92473964:T>TTGTG",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 171,
           "t_ao": 12,
           "t_af": 0.0702,
@@ -9232,6 +10599,7 @@
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 272,
           "t_ao": 20,
           "t_af": 0.0735,
@@ -9246,6 +10614,7 @@
         {
           "site": "chr9:63854015:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 456,
           "t_ao": 23,
           "t_af": 0.0504,
@@ -9260,6 +10629,7 @@
         {
           "site": "chr13:85813845:G>GTCTATCTATCTACCTATCTA",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 127,
           "t_ao": 11,
           "t_af": 0.0866,
@@ -9277,6 +10647,7 @@
         {
           "site": "chr20:5621735:AT>A",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 120,
           "t_ao": 6,
           "t_af": 0.05,
@@ -9381,15 +10752,63 @@
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 31,
+        "tp_somatic": 22,
+        "tp_exact": 22,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 4,
+        "fp_per_mb": 1.237,
+        "recall": 0.70968,
+        "recall_95": [
+          0.53408,
+          0.83904
+        ],
+        "precision": 0.84615,
+        "precision_95": [
+          0.66469,
+          0.9385
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 33,
         "SOMATIC": 94,
         "UNKNOWN": 3
       },
       "status_on_germline_truth": null,
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 9,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 23,
+          "tp": 8,
+          "recall": 0.3478
+        },
+        "vaf_3_6pct": {
+          "truth": 36,
+          "tp": 28,
+          "recall": 0.7778
+        },
+        "vaf_6_15pct": {
+          "truth": 49,
+          "tp": 46,
+          "recall": 0.9388
+        },
+        "vaf_ge15pct": {
+          "truth": 11,
+          "tp": 10,
+          "recall": 0.9091
+        },
+        "vaf_lt1.5pct": {
+          "truth": 11,
+          "tp": 2,
+          "recall": 0.1818
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 4,
           "tp": 0,
           "recall": 0.0
         },
@@ -9414,7 +10833,39 @@
           "recall": 0.9
         },
         "vaf_lt1.5pct": {
-          "truth": 5,
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 4,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 15,
+          "tp": 4,
+          "recall": 0.2667
+        },
+        "vaf_3_6pct": {
+          "truth": 35,
+          "tp": 29,
+          "recall": 0.8286
+        },
+        "vaf_6_15pct": {
+          "truth": 56,
+          "tp": 52,
+          "recall": 0.9286
+        },
+        "vaf_ge15pct": {
+          "truth": 10,
+          "tp": 9,
+          "recall": 0.9
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
           "tp": 0,
           "recall": 0.0
         }
@@ -9423,6 +10874,7 @@
         {
           "site": "chr2:107995444:GGA>G",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 131,
           "t_ao": 22,
           "t_af": 0.1679,
@@ -9437,6 +10889,7 @@
         {
           "site": "chr4:92473964:T>TTGTG",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 160,
           "t_ao": 15,
           "t_af": 0.0938,
@@ -9453,6 +10906,7 @@
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 321,
           "t_ao": 35,
           "t_af": 0.109,
@@ -9471,6 +10925,7 @@
         {
           "site": "chr7:95515195:T>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 130,
           "t_ao": 9,
           "t_af": 0.0692,
@@ -9487,6 +10942,7 @@
         {
           "site": "chr7:95517601:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 152,
           "t_ao": 6,
           "t_af": 0.0395,
@@ -9503,6 +10959,7 @@
         {
           "site": "chr9:63836331:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 229,
           "t_ao": 17,
           "t_af": 0.0742,
@@ -9517,6 +10974,7 @@
         {
           "site": "chr12:100989975:A>AGATGGATGGATG",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 77,
           "t_ao": 8,
           "t_af": 0.1039,
@@ -9533,6 +10991,7 @@
         {
           "site": "chr13:85813845:G>GTCTATCTATCTACCTATCTA",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 144,
           "t_ao": 13,
           "t_af": 0.0903,
@@ -9637,15 +11096,63 @@
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 31,
+        "tp_somatic": 21,
+        "tp_exact": 21,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.67742,
+        "recall_95": [
+          0.50141,
+          0.81431
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.84536,
+          1.0
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 39,
         "SOMATIC": 89,
         "UNKNOWN": 2
       },
       "status_on_germline_truth": null,
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 9,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 23,
+          "tp": 8,
+          "recall": 0.3478
+        },
+        "vaf_3_6pct": {
+          "truth": 36,
+          "tp": 27,
+          "recall": 0.75
+        },
+        "vaf_6_15pct": {
+          "truth": 49,
+          "tp": 44,
+          "recall": 0.898
+        },
+        "vaf_ge15pct": {
+          "truth": 11,
+          "tp": 8,
+          "recall": 0.7273
+        },
+        "vaf_lt1.5pct": {
+          "truth": 11,
+          "tp": 2,
+          "recall": 0.1818
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 4,
           "tp": 0,
           "recall": 0.0
         },
@@ -9670,7 +11177,39 @@
           "recall": 0.7
         },
         "vaf_lt1.5pct": {
-          "truth": 5,
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 4,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 15,
+          "tp": 4,
+          "recall": 0.2667
+        },
+        "vaf_3_6pct": {
+          "truth": 35,
+          "tp": 27,
+          "recall": 0.7714
+        },
+        "vaf_6_15pct": {
+          "truth": 56,
+          "tp": 51,
+          "recall": 0.9107
+        },
+        "vaf_ge15pct": {
+          "truth": 10,
+          "tp": 7,
+          "recall": 0.7
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
           "tp": 0,
           "recall": 0.0
         }
@@ -9679,6 +11218,7 @@
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 321,
           "t_ao": 35,
           "t_af": 0.109,
@@ -9697,6 +11237,7 @@
         {
           "site": "chr9:63836331:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 229,
           "t_ao": 17,
           "t_af": 0.0742,
@@ -9799,14 +11340,84 @@
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 31,
+        "tp_somatic": 25,
+        "tp_exact": 25,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 3,
+        "fp_per_mb": 0.928,
+        "recall": 0.80645,
+        "recall_95": [
+          0.6372,
+          0.90813
+        ],
+        "precision": 0.89286,
+        "precision_95": [
+          0.72804,
+          0.96288
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "SOMATIC": 110,
         "UNEMITTED": 16,
         "UNKNOWN": 4
       },
       "status_on_germline_truth": null,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 26,
+          "tp": 15,
+          "recall": 0.5769
+        },
+        "vaf_6_15pct": {
+          "truth": 42,
+          "tp": 38,
+          "recall": 0.9048
+        },
+        "vaf_ge15pct": {
+          "truth": 60,
+          "tp": 57,
+          "recall": 0.95
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 2,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 6,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 14,
+          "tp": 9,
+          "recall": 0.6429
+        },
+        "vaf_6_15pct": {
+          "truth": 45,
+          "tp": 41,
+          "recall": 0.9111
+        },
+        "vaf_ge15pct": {
+          "truth": 63,
+          "tp": 60,
+          "recall": 0.9524
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
+        "ao_0_covered": {
           "truth": 2,
           "tp": 0,
           "recall": 0.0
@@ -9836,6 +11447,7 @@
         {
           "site": "chr4:92473964:T>TTGTG",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 170,
           "t_ao": 20,
           "t_af": 0.1176,
@@ -9852,6 +11464,7 @@
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 323,
           "t_ao": 44,
           "t_af": 0.1362,
@@ -9870,6 +11483,7 @@
         {
           "site": "chr9:63864293:A>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 495,
           "t_ao": 23,
           "t_af": 0.0465,
@@ -9884,6 +11498,7 @@
         {
           "site": "chr9:63872888:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 258,
           "t_ao": 9,
           "t_af": 0.0349,
@@ -9898,6 +11513,7 @@
         {
           "site": "chr12:100989975:A>AGATGGATGGATG",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 84,
           "t_ao": 10,
           "t_af": 0.119,
@@ -9915,6 +11531,7 @@
         {
           "site": "chr13:85813845:G>GTCTATCTATCTACCTATCTA",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 124,
           "t_ao": 20,
           "t_af": 0.1613,
@@ -10020,14 +11637,74 @@
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 31,
+        "tp_somatic": 28,
+        "tp_exact": 28,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 2,
+        "fp_per_mb": 0.618,
+        "recall": 0.90323,
+        "recall_95": [
+          0.751,
+          0.96654
+        ],
+        "precision": 0.93333,
+        "precision_95": [
+          0.78677,
+          0.98152
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "SOMATIC": 117,
         "UNEMITTED": 8,
         "UNKNOWN": 5
       },
       "status_on_germline_truth": null,
+      "expected_truth_vaf_strata": {
+        "vaf_3_6pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 32,
+          "tp": 25,
+          "recall": 0.7812
+        },
+        "vaf_ge15pct": {
+          "truth": 96,
+          "tp": 91,
+          "recall": 0.9479
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 2,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 5,
+          "tp": 3,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 23,
+          "tp": 19,
+          "recall": 0.8261
+        },
+        "vaf_ge15pct": {
+          "truth": 100,
+          "tp": 95,
+          "recall": 0.95
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
+        "ao_0_covered": {
           "truth": 2,
           "tp": 0,
           "recall": 0.0
@@ -10052,6 +11729,7 @@
         {
           "site": "chr4:92473964:T>TTGTG",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 179,
           "t_ao": 11,
           "t_af": 0.0615,
@@ -10068,6 +11746,7 @@
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 461,
           "t_ao": 49,
           "t_af": 0.1063,
@@ -10086,6 +11765,7 @@
         {
           "site": "chr9:63864293:A>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 511,
           "t_ao": 18,
           "t_af": 0.0352,
@@ -10100,6 +11780,7 @@
         {
           "site": "chr9:63864406:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 427,
           "t_ao": 30,
           "t_af": 0.0703,
@@ -10114,6 +11795,7 @@
         {
           "site": "chr13:85813845:G>GTCTATCTATCTACCTATCTA",
           "vtype": "INDEL",
+          "homopolymer_indel": false,
           "t_dp": 92,
           "t_ao": 25,
           "t_af": 0.2717,
@@ -10220,14 +11902,74 @@
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 31,
+        "tp_somatic": 25,
+        "tp_exact": 25,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.80645,
+        "recall_95": [
+          0.6372,
+          0.90813
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.86681,
+          1.0
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "SOMATIC": 106,
         "UNEMITTED": 20,
         "UNKNOWN": 4
       },
       "status_on_germline_truth": null,
+      "expected_truth_vaf_strata": {
+        "vaf_3_6pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 32,
+          "tp": 21,
+          "recall": 0.6562
+        },
+        "vaf_ge15pct": {
+          "truth": 96,
+          "tp": 84,
+          "recall": 0.875
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 2,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 5,
+          "tp": 2,
+          "recall": 0.4
+        },
+        "vaf_6_15pct": {
+          "truth": 23,
+          "tp": 17,
+          "recall": 0.7391
+        },
+        "vaf_ge15pct": {
+          "truth": 100,
+          "tp": 87,
+          "recall": 0.87
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
+        "ao_0_covered": {
           "truth": 2,
           "tp": 0,
           "recall": 0.0
@@ -10252,6 +11994,7 @@
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 461,
           "t_ao": 49,
           "t_af": 0.1063,
@@ -10270,6 +12013,7 @@
         {
           "site": "chr9:63864293:A>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 511,
           "t_ao": 18,
           "t_af": 0.0352,
@@ -10284,6 +12028,7 @@
         {
           "site": "chr9:63864406:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 427,
           "t_ao": 30,
           "t_af": 0.0703,
@@ -10371,16 +12116,37 @@
         "tp_exact": 6,
         "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
-        "fp_somatic": 0,
-        "fp_per_mb": 0.0,
+        "fp_somatic": 2,
+        "fp_per_mb": 0.618,
         "recall": 0.66667,
         "recall_95": [
           0.3542,
           0.87942
         ],
+        "precision": 0.75,
+        "precision_95": [
+          0.40928,
+          0.92852
+        ],
+        "germline_truth_total": null,
+        "germline_leaked_as_somatic": null
+      },
+      "non_homopolymer_INDEL": {
+        "truth_total": 31,
+        "tp_somatic": 25,
+        "tp_exact": 25,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.80645,
+        "recall_95": [
+          0.6372,
+          0.90813
+        ],
         "precision": 1.0,
         "precision_95": [
-          0.60967,
+          0.86681,
           1.0
         ],
         "germline_truth_total": null,
@@ -10392,8 +12158,47 @@
         "UNKNOWN": 3
       },
       "status_on_germline_truth": null,
+      "expected_truth_vaf_strata": {
+        "vaf_3_6pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 32,
+          "tp": 24,
+          "recall": 0.75
+        },
+        "vaf_ge15pct": {
+          "truth": 96,
+          "tp": 85,
+          "recall": 0.8854
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 2,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 5,
+          "tp": 3,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 23,
+          "tp": 19,
+          "recall": 0.8261
+        },
+        "vaf_ge15pct": {
+          "truth": 100,
+          "tp": 88,
+          "recall": 0.88
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
+        "ao_0_covered": {
           "truth": 2,
           "tp": 0,
           "recall": 0.0
@@ -10418,6 +12223,7 @@
         {
           "site": "chr1:230486621:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 197,
           "t_ao": 8,
           "t_af": 0.0406,
@@ -10432,6 +12238,7 @@
         {
           "site": "chr1:236210669:C>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 175,
           "t_ao": 6,
           "t_af": 0.0343,
@@ -10446,6 +12253,7 @@
         {
           "site": "chr1:236213683:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 82,
           "t_ao": 5,
           "t_af": 0.061,
@@ -10460,6 +12268,7 @@
         {
           "site": "chr1:236233600:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 90,
           "t_ao": 5,
           "t_af": 0.0556,
@@ -10474,6 +12283,7 @@
         {
           "site": "chr2:218699940:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 73,
           "t_ao": 5,
           "t_af": 0.0685,
@@ -10488,6 +12298,7 @@
         {
           "site": "chr2:218715642:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 119,
           "t_ao": 6,
           "t_af": 0.0504,
@@ -10502,6 +12313,7 @@
         {
           "site": "chr2:238803470:T>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 145,
           "t_ao": 6,
           "t_af": 0.0414,
@@ -10516,6 +12328,7 @@
         {
           "site": "chr4:87209407:G>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 120,
           "t_ao": 5,
           "t_af": 0.0417,
@@ -10530,6 +12343,7 @@
         {
           "site": "chr4:87244855:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 68,
           "t_ao": 5,
           "t_af": 0.0735,
@@ -10544,6 +12358,7 @@
         {
           "site": "chr4:139949028:G>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 184,
           "t_ao": 7,
           "t_af": 0.038,
@@ -10558,6 +12373,7 @@
         {
           "site": "chr4:139950060:G>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 191,
           "t_ao": 6,
           "t_af": 0.0314,
@@ -10572,6 +12388,7 @@
         {
           "site": "chr4:139965342:G>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 202,
           "t_ao": 6,
           "t_af": 0.0297,
@@ -10586,6 +12403,7 @@
         {
           "site": "chr4:139965350:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 176,
           "t_ao": 6,
           "t_af": 0.0341,
@@ -10600,6 +12418,7 @@
         {
           "site": "chr6:72445341:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 565,
           "t_ao": 9,
           "t_af": 0.0159,
@@ -10614,6 +12433,7 @@
         {
           "site": "chr6:76409750:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 119,
           "t_ao": 5,
           "t_af": 0.042,
@@ -10630,6 +12450,7 @@
         {
           "site": "chr6:142802526:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 149,
           "t_ao": 9,
           "t_af": 0.0604,
@@ -10644,6 +12465,7 @@
         {
           "site": "chr6:142848722:C>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 97,
           "t_ao": 6,
           "t_af": 0.0619,
@@ -10658,6 +12480,7 @@
         {
           "site": "chr7:82139800:A>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 149,
           "t_ao": 6,
           "t_af": 0.0403,
@@ -10672,6 +12495,7 @@
         {
           "site": "chr7:82146423:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 461,
           "t_ao": 49,
           "t_af": 0.1063,
@@ -10688,6 +12512,7 @@
         {
           "site": "chr7:88418755:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 173,
           "t_ao": 10,
           "t_af": 0.0578,

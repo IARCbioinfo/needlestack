@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate Needlestack baseline (v1.1 vs pre-v2) and release (v2.0.0 + R2) multi-sample validation cohorts (Python 3.10+)."""
+"""Evaluate Needlestack baseline (v1.1 vs pre-v2), release (v2.0.0), and #201 multi-sample validation cohorts (Python 3.10+)."""
 
 import argparse
 import csv
@@ -8,6 +8,7 @@ import gzip
 import json
 import math
 import random
+import re
 import statistics
 import subprocess
 import tempfile
@@ -346,8 +347,11 @@ def load_seqc2_lbx_dilutions() -> dict[str, dict]:
     return out
 
 
-def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_name="NA12878"):
-    res = {"SNV": Counter(), "INDEL": Counter(), "ALL": Counter(), "dosage": Counter(), "fp_list": [], "fn_list": []}
+def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_name="NA12878", skip_bootstrap: bool = False):
+    res = {
+        "SNV": Counter(), "INDEL": Counter(), "homopolymer_INDEL": Counter(), "non_homopolymer_INDEL": Counter(),
+        "ALL": Counter(), "dosage": Counter(), "fp_list": [], "fn_list": [],
+    }
     locus_bins = defaultdict(lambda: [0, 0])
     called_pos_keys, unmatched_fp_indels, unmatched_fn_indels = set(), [], []
 
@@ -358,26 +362,30 @@ def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_
         if not sm:
             continue
         vt = "SNV" if vtype(key[2], key[3]) == "SNV" else "INDEL"
+        ind_sub = ("homopolymer_INDEL" if is_homopolymer_context(key[0], key[1], seqs) else "non_homopolymer_INDEL") if vt == "INDEL" else None
+        grps = (vt, ind_sub, "ALL") if ind_sub else (vt, "ALL")
         is_alt_call = (not rec["inv_ref"] and sm["tested_pos"] and sm["alt_dosage"] in (1, 2)) or (
             rec["inv_ref"] and sm["alt_dosage"] in (1, 2) and rec["filter"] in ("PASS", ".")
         )
         if is_alt_call:
             called_pos_keys.add(key)
             if key in giab_truth:
-                for grp in (vt, "ALL"):
+                for grp in grps:
                     res[grp]["tp"] += 1
                 true_d = giab_truth[key]
                 res["dosage"][f"true{true_d}_call{sm['alt_dosage']}"] += 1
                 res["dosage"]["exact_match" if true_d == sm["alt_dosage"] else "mismatch"] += 1
             else:
-                res[vt]["fp"] += 1
-                res["ALL"]["fp"] += 1
+                for grp in grps:
+                    res[grp]["fp"] += 1
                 if vt == "INDEL":
                     unmatched_fp_indels.append(key)
                 res["fp_list"].append({"site": f"{key[0]}:{key[1]}:{key[2]}>{key[3]}", "vtype": vt, "dp": sm["dp"], "ao": sm["ao"], "qval": sm["qval"], "warns": sorted(rec["warns"]), "sig": rec["sig"]})
 
     for key, true_d in giab_truth.items():
         vt = "SNV" if vtype(key[2], key[3]) == "SNV" else "INDEL"
+        ind_sub = ("homopolymer_INDEL" if is_homopolymer_context(key[0], key[1], seqs) else "non_homopolymer_INDEL") if vt == "INDEL" else None
+        grps = (vt, ind_sub, "ALL") if ind_sub else (vt, "ALL")
         bkey = (key[0], key[1] // 100000)
         locus_bins[bkey][1] += 1
         if key in called_pos_keys:
@@ -398,7 +406,7 @@ def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_
                 reason = "Abstain_LowPower_or_NoFit"
             else:
                 reason = "FN_PoweredNegative"
-        for grp in (vt, "ALL"):
+        for grp in grps:
             res[grp]["fn_or_abstain"] += 1
             res[grp][reason] += 1
         if len(res["fn_list"]) < 40:
@@ -407,7 +415,7 @@ def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_
     nearby_pairs = match_nearby_unmatched_indels_1to1(unmatched_fp_indels, unmatched_fn_indels, 5)
     summary = {}
     mb = hc_bp / 1e6
-    for grp in ("ALL", "SNV", "INDEL"):
+    for grp in ("ALL", "SNV", "INDEL", "homopolymer_INDEL", "non_homopolymer_INDEL"):
         c = res[grp]
         tp = c["tp"]
         tot, fp = tp + c["fn_or_abstain"], c["fp"]
@@ -415,7 +423,7 @@ def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_
         prec_p, prec_lo, prec_hi = wilson_ci(tp, tp + fp)
         summary[grp] = {
             "truth_total": tot, "tp_exact": tp, "tp": tp,
-            "nearby_unmatched_indel_pairs_5bp": nearby_pairs if grp != "SNV" else 0,
+            "nearby_unmatched_indel_pairs_5bp": nearby_pairs if grp in ("ALL", "INDEL") else 0,
             "missed_total": c["fn_or_abstain"], "abstain_low_power": c["Abstain_LowPower_or_NoFit"],
             "abstain_model_conflict": c["Abstain_ModelConflict"], "abstain_strand_bias": c["Abstain_StrandBias"],
             "fn_powered_neg": c["FN_PoweredNegative"], "unemitted": c["Unemitted"],
@@ -423,8 +431,9 @@ def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_
             "recall": fmt_prop(rec_p), "recall_wilson_95": fmt_ci(rec_lo, rec_hi),
             "precision": fmt_prop(prec_p), "precision_wilson_95": fmt_ci(prec_lo, prec_hi),
         }
-    boot_lo, boot_hi = cluster_bootstrap_recall(list(locus_bins.values()))
-    summary["ALL"]["recall_cluster_boot_95"] = fmt_ci(boot_lo, boot_hi)
+    if not skip_bootstrap:
+        boot_lo, boot_hi = cluster_bootstrap_recall(list(locus_bins.values()))
+        summary["ALL"]["recall_cluster_boot_95"] = fmt_ci(boot_lo, boot_hi)
     tot_dos = res["dosage"]["exact_match"] + res["dosage"]["mismatch"]
     dp_p, dp_lo, dp_hi = wilson_ci(res["dosage"]["exact_match"], tot_dos)
     summary["dosage"] = {"evaluated_tp": tot_dos, "exact_concordance": fmt_prop(dp_p), "concordance_95": fmt_ci(dp_lo, dp_hi), "matrix": dict(res["dosage"])}
@@ -512,12 +521,22 @@ def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=No
 
 
 def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_truth):
-    """Compare binomial LLR vs --legacy-gt 75% rule on the exact same accepted true carriers (#130)."""
-    buckets = {"ALL": Counter(), "dp_lt20": Counter(), "dp_ge20": Counter()}
+    """Compare binomial LLR vs --legacy-gt 75% rule on the exact same accepted true carriers, stratified by depth and variant class."""
+    bucket_names = [
+        "ALL", "dp_lt20", "dp_ge20", "SNV", "INDEL",
+        "dp_lt20_SNV", "dp_lt20_INDEL", "dp_ge20_SNV", "dp_ge20_INDEL",
+        "dp_ge20_SNV_MHC_chr6", "dp_ge20_SNV_nonMHC",
+    ]
+    buckets = {b: Counter() for b in bucket_names}
+    hom_called_het_af_bins = Counter()
+    examples_dp_ge20_hom_to_het = []
+
     for key, tinfo in nygc_truth.items():
         r_a, r_b = recs_llr.get(key), recs_legacy_gt.get(key)
         if not r_a or not r_b:
             continue
+        vt = "SNV" if vtype(key[2], key[3]) == "SNV" else "INDEL"
+        is_mhc = key[0] == "chr6" and 28500000 <= key[1] <= 33500000
         dos_map = tinfo["dosages"]
         for sm in cohort_samples:
             true_d = dos_map.get(sm)
@@ -530,8 +549,13 @@ def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_
             ok_b = (not r_b["inv_ref"] and cb["tested_pos"] and cb["alt_dosage"] in (1, 2)) or (r_b["inv_ref"] and cb["alt_dosage"] in (1, 2) and r_b["filter"] in ("PASS", "."))
             if not (ok_a and ok_b):
                 continue
-            for btag in ("ALL", "dp_lt20" if ca["dp"] < 20 else "dp_ge20"):
+            dp_tag = "dp_lt20" if ca["dp"] < 20 else "dp_ge20"
+            tags = ["ALL", dp_tag, vt, f"{dp_tag}_{vt}"]
+            if dp_tag == "dp_ge20" and vt == "SNV":
+                tags.append("dp_ge20_SNV_MHC_chr6" if is_mhc else "dp_ge20_SNV_nonMHC")
+            for btag in tags:
                 buckets[btag]["shared_detected_carriers"] += 1
+                buckets[btag][f"true_het" if true_d == 1 else "true_hom"] += 1
                 for label, d_call in (("llr", ca["alt_dosage"]), ("legacy_gt", cb["alt_dosage"])):
                     if d_call == true_d:
                         buckets[btag][f"{label}_exact"] += 1
@@ -539,25 +563,55 @@ def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_
                         buckets[btag][f"{label}_het_called_hom"] += 1
                     elif true_d == 2 and d_call == 1:
                         buckets[btag][f"{label}_hom_called_het"] += 1
+            if true_d == 2 and ca["alt_dosage"] == 1 and ca["dp"] >= 20:
+                af_v = ca["af"]
+                afb = "af_lt0.75" if af_v < 0.75 else ("af_0.75_0.85" if af_v < 0.85 else ("af_0.85_0.90" if af_v < 0.90 else "af_ge0.90"))
+                hom_called_het_af_bins[f"{vt}__{afb}"] += 1
+                if cb["alt_dosage"] == 2 and len(examples_dp_ge20_hom_to_het) < 15:
+                    examples_dp_ge20_hom_to_het.append({
+                        "site": f"{key[0]}:{key[1]}:{key[2]}>{key[3]}", "vtype": vt, "mhc_chr6": is_mhc,
+                        "sample": sm, "dp": ca["dp"], "ro": ca["ro"], "ao": ca["ao"],
+                        "af": round(af_v, 4), "site_err": r_a["err"],
+                    })
+
     out = {}
-    for btag, c in buckets.items():
+    for btag in bucket_names:
+        c = buckets[btag]
         n = c["shared_detected_carriers"]
         out[btag] = {
             "shared_detected_carriers": n,
+            "true_het": c["true_het"],
+            "true_hom": c["true_hom"],
             "binomial_llr": {
                 "exact": c["llr_exact"],
+                "total_errors": c["llr_het_called_hom"] + c["llr_hom_called_het"],
                 "concordance": fmt_prop(c["llr_exact"] / n if n else None),
                 "het_called_hom": c["llr_het_called_hom"],
                 "hom_called_het": c["llr_hom_called_het"],
             },
             "legacy_75pct_gt": {
                 "exact": c["legacy_gt_exact"],
+                "total_errors": c["legacy_gt_het_called_hom"] + c["legacy_gt_hom_called_het"],
                 "concordance": fmt_prop(c["legacy_gt_exact"] / n if n else None),
                 "het_called_hom": c["legacy_gt_het_called_hom"],
                 "hom_called_het": c["legacy_gt_hom_called_het"],
             },
         }
+    out["dp_ge20_llr_hom_called_het_af_breakdown"] = dict(sorted(hom_called_het_af_bins.items()))
+    out["dp_ge20_hom_to_het_examples"] = examples_dp_ge20_hom_to_het
     return out
+
+
+def _vaf_bin_somatic(vaf_val: float) -> str:
+    if vaf_val < 0.015:
+        return "vaf_lt1.5pct"
+    if vaf_val < 0.03:
+        return "vaf_1.5_3pct"
+    if vaf_val < 0.06:
+        return "vaf_3_6pct"
+    if vaf_val < 0.15:
+        return "vaf_6_15pct"
+    return "vaf_ge15pct"
 
 
 def evaluate_somatic_paired(
@@ -570,14 +624,43 @@ def evaluate_somatic_paired(
     hc_bp: int,
     seqs: dict,
     q0_records=None,
+    q0_samples: set[str] | None = None,
+    count_records: dict | None = None,
+    count_samples: set[str] | None = None,
+    count_has_all_snvs: bool = False,
+    nominal_purity: float = 1.0,
 ):
-    counts = {"ALL": Counter(), "SNV": Counter(), "INDEL": Counter(), "homopolymer_INDEL": Counter()}
+    counts = {
+        "ALL": Counter(), "SNV": Counter(), "INDEL": Counter(),
+        "homopolymer_INDEL": Counter(), "non_homopolymer_INDEL": Counter(),
+    }
     status_dist_on_truth = Counter()
     status_dist_on_germline = Counter() if germline_truth is not None else None
-    vaf_strata = defaultdict(Counter)
+    obs_vaf_strata = defaultdict(Counter)
+    exp_vaf_strata = defaultdict(Counter)
     fp_somatic, somatic_called_keys = [], set()
     unmatched_fp_indels, unmatched_fn_indels = [], []
     ct_ga_fp, snv_fp_total = 0, 0
+
+    # Resolve unbiased count source ONLY when tumor_sample is genuinely present in its sample header (Finding C).
+    eff_cnt_recs = None
+    eff_all_snvs = False
+    if count_records is not None and count_samples is not None and tumor_sample in count_samples:
+        eff_cnt_recs = count_records
+        eff_all_snvs = count_has_all_snvs
+    elif q0_records is not None:
+        inferred_q0_samples = q0_samples
+        if inferred_q0_samples is None and q0_records:
+            inferred_q0_samples = set(next(iter(q0_records.values()))["samples"].keys())
+        if inferred_q0_samples and tumor_sample in inferred_q0_samples:
+            eff_cnt_recs = q0_records
+            eff_all_snvs = False
+
+    pos_cov_index: dict[tuple[str, int], int] = {}
+    if eff_cnt_recs is not None and eff_all_snvs:
+        for ck, crec in eff_cnt_recs.items():
+            if len(ck[2]) == 1 and len(ck[3]) == 1 and tumor_sample in crec["samples"]:
+                pos_cov_index[(ck[0], ck[1])] = crec["samples"][tumor_sample]["dp"]
 
     for key, rec in records.items():
         if not in_bed(key[0], key[1], len(key[2]), hc_bed_by_chr):
@@ -587,6 +670,8 @@ def evaluate_somatic_paired(
         if not t_cell:
             continue
         vt = "SNV" if vtype(key[2], key[3]) == "SNV" else "INDEL"
+        is_hp_indel = vt == "INDEL" and is_homopolymer_context(key[0], key[1], seqs)
+        ind_sub = ("homopolymer_INDEL" if is_hp_indel else "non_homopolymer_INDEL") if vt == "INDEL" else None
         st = t_cell["status"]
         t_pos = t_cell["tested_pos"] and not rec["inv_ref"]
         is_somatic = t_pos and st == "SOMATIC"
@@ -597,11 +682,14 @@ def evaluate_somatic_paired(
             if key in somatic_truth:
                 counts[vt]["tp_somatic"] += 1
                 counts["ALL"]["tp_somatic"] += 1
-                if vt == "INDEL" and is_homopolymer_context(key[0], key[1], seqs):
-                    counts["homopolymer_INDEL"]["tp_somatic"] += 1
+                if ind_sub:
+                    counts[ind_sub]["tp_somatic"] += 1
             else:
                 counts[vt]["fp_somatic"] += 1
                 counts["ALL"]["fp_somatic"] += 1
+                if ind_sub:
+                    # Finding D: count homopolymer and non-homopolymer indel false positives symmetrically with TPs.
+                    counts[ind_sub]["fp_somatic"] += 1
                 if vt == "INDEL":
                     unmatched_fp_indels.append(key)
                 else:
@@ -610,6 +698,7 @@ def evaluate_somatic_paired(
                         ct_ga_fp += 1
                 fp_somatic.append({
                     "site": f"{key[0]}:{key[1]}:{key[2]}>{key[3]}", "vtype": vt,
+                    "homopolymer_indel": is_hp_indel if vt == "INDEL" else None,
                     "t_dp": t_cell["dp"], "t_ao": t_cell["ao"], "t_af": round(t_cell["af"], 4), "t_qval": t_cell["qval"],
                     "n_dp": n_cell["dp"] if n_cell else None, "n_ao": n_cell["ao"] if n_cell else None, "n_gt": n_cell["gt"] if n_cell else None,
                     "in_germline_truth": (key in germline_truth) if germline_truth is not None else None,
@@ -618,8 +707,9 @@ def evaluate_somatic_paired(
         elif is_contam and key in somatic_truth:
             counts[vt]["tp_flagged_contam"] += 1
             counts["ALL"]["tp_flagged_contam"] += 1
+            if ind_sub:
+                counts[ind_sub]["tp_flagged_contam"] += 1
 
-    # M9: evaluate germline leakage against the fixed independent germline_truth set (including unemitted alleles).
     gl_leaked = None
     if germline_truth is not None:
         gl_leaked = 0
@@ -635,23 +725,44 @@ def evaluate_somatic_paired(
             if t_pos and st == "SOMATIC":
                 gl_leaked += 1
 
-    for key in somatic_truth:
+    has_expected_tvaf = bool(somatic_truth) and all(isinstance(v, dict) and "TVAF" in v for v in somatic_truth.values())
+
+    for key, tinfo in somatic_truth.items():
         vt = "SNV" if vtype(key[2], key[3]) == "SNV" else "INDEL"
+        ind_sub = ("homopolymer_INDEL" if is_homopolymer_context(key[0], key[1], seqs) else "non_homopolymer_INDEL") if vt == "INDEL" else None
         counts[vt]["truth_total"] += 1
         counts["ALL"]["truth_total"] += 1
-        if vt == "INDEL" and is_homopolymer_context(key[0], key[1], seqs):
-            counts["homopolymer_INDEL"]["truth_total"] += 1
+        if ind_sub:
+            counts[ind_sub]["truth_total"] += 1
+
+        if has_expected_tvaf:
+            ev_bin = _vaf_bin_somatic(float(tinfo["TVAF"]) * nominal_purity)
+            exp_vaf_strata[ev_bin]["truth_total"] += 1
+            if key in somatic_called_keys:
+                exp_vaf_strata[ev_bin]["tp_somatic"] += 1
+
+        if eff_cnt_recs is not None:
+            crec = eff_cnt_recs.get(key)
+            ct = crec["samples"].get(tumor_sample) if crec else None
+            if ct is not None:
+                if ct["dp"] <= 0:
+                    vbin = "dp_0_uncovered"
+                elif ct["ao"] == 0:
+                    vbin = "ao_0_covered"
+                else:
+                    vbin = _vaf_bin_somatic(ct["af"])
+            elif eff_all_snvs:
+                cov_dp = pos_cov_index.get((key[0], key[1]), 0)
+                vbin = "ao_0_covered" if cov_dp > 0 else "dp_0_uncovered"
+            else:
+                vbin = "cohort_max_ao_lt3"
+            obs_vaf_strata[vbin]["truth_total"] += 1
+            if key in somatic_called_keys:
+                obs_vaf_strata[vbin]["tp_somatic"] += 1
 
         rec = records.get(key)
-        q0_rec = q0_records.get(key) if q0_records else rec
-        q0_t = q0_rec["samples"].get(tumor_sample) if q0_rec else None
-        obs_af = q0_t["af"] if (q0_t and q0_t["dp"] > 0) else None
-        vbin = "ao_lt3_unobserved" if obs_af is None else ("vaf_lt1.5pct" if obs_af < 0.015 else ("vaf_1.5_3pct" if obs_af < 0.03 else ("vaf_3_6pct" if obs_af < 0.06 else ("vaf_6_15pct" if obs_af < 0.15 else "vaf_ge15pct"))))
-        vaf_strata[vbin]["truth_total"] += 1
-
         if key in somatic_called_keys:
             status_dist_on_truth["SOMATIC"] += 1
-            vaf_strata[vbin]["tp_somatic"] += 1
         else:
             if vt == "INDEL":
                 unmatched_fn_indels.append(key)
@@ -664,7 +775,7 @@ def evaluate_somatic_paired(
     nearby_pairs = match_nearby_unmatched_indels_1to1(unmatched_fp_indels, unmatched_fn_indels, 5)
     mb = hc_bp / 1e6
     out = {}
-    for grp in ("ALL", "SNV", "INDEL", "homopolymer_INDEL"):
+    for grp in ("ALL", "SNV", "INDEL", "homopolymer_INDEL", "non_homopolymer_INDEL"):
         c = counts[grp]
         tp = c["tp_somatic"]
         tot, fp = c["truth_total"], c["fp_somatic"]
@@ -687,15 +798,27 @@ def evaluate_somatic_paired(
     out["ALL"]["ct_ga_fraction_of_snv_fp"] = round(ct_ga_fp / snv_fp_total, 4) if snv_fp_total else None
     out["status_on_somatic_truth"] = dict(status_dist_on_truth)
     out["status_on_germline_truth"] = dict(status_dist_on_germline) if status_dist_on_germline is not None else None
-    out["vaf_strata"] = {
-        k: {
-            "truth": v["truth_total"],
-            "tp": v["tp_somatic"],
-            "recall": round(v["tp_somatic"] / v["truth_total"], 4) if v["truth_total"] else None,
+
+    def _fmt_strata(st_map):
+        return {
+            k: {
+                "truth": v["truth_total"],
+                "tp": v["tp_somatic"],
+                "recall": round(v["tp_somatic"] / v["truth_total"], 4) if v["truth_total"] else None,
+            }
+            for k, v in sorted(st_map.items())
         }
-        for k, v in sorted(vaf_strata.items())
-    }
-    assert sum(v["tp"] for v in out["vaf_strata"].values()) == out["ALL"]["tp_somatic"]
+
+    out["expected_truth_vaf_strata"] = _fmt_strata(exp_vaf_strata) if has_expected_tvaf else None
+    out["observed_vaf_strata"] = _fmt_strata(obs_vaf_strata) if eff_cnt_recs is not None else None
+    out["vaf_strata"] = out["observed_vaf_strata"] if out["observed_vaf_strata"] is not None else out["expected_truth_vaf_strata"]
+
+    if out["expected_truth_vaf_strata"] is not None:
+        assert sum(v["tp"] for v in out["expected_truth_vaf_strata"].values()) == out["ALL"]["tp_somatic"]
+        assert sum(v["truth"] for v in out["expected_truth_vaf_strata"].values()) == out["ALL"]["truth_total"]
+    if out["observed_vaf_strata"] is not None:
+        assert sum(v["tp"] for v in out["observed_vaf_strata"].values()) == out["ALL"]["tp_somatic"]
+        assert sum(v["truth"] for v in out["observed_vaf_strata"].values()) == out["ALL"]["truth_total"]
     if germline_truth is not None:
         assert sum(out["status_on_germline_truth"].values()) == len(germline_truth)
     out["fp_examples"] = fp_somatic[:20]
@@ -924,17 +1047,167 @@ def _subset_q0_for_annotate(full_q0_vcf: Path, keep_samples: list[str], out_cnt_
                 fout.write("\t".join([p[0], p[1], ".", p[3], p[4], ".", ".", ".", "GT:DP:AD:SB:SOR", *cells]) + "\n")
 
 
-def evaluate_baseline_suite(work_dir: Path, seqs: dict, out_dir: Path):
+def validate_suite_completeness(
+    work_dir: Path,
+    ref_fasta: Path,
+    ns_bin: Path | None,
+    suite: str,
+    default_threads: int = 32,
+    v1_dir: Path | None = None,
+    converter_bin: Path | None = None,
+    baseline_ns_bin: Path | None = None,
+    strict: bool = True,
+) -> dict:
+    """Verify that every task in `suite` is present, succeeded, has a valid VCF header, and matches live or reconciled provenance."""
+    from run import binary_metadata, build_specs, compute_provenance_v2, inspect_vcf_integrity, probe_ns2_capabilities
+    from stage import DigestCache
+
+    dcache = DigestCache(work_dir / "provenance_digests.json")
+    eff_bin = baseline_ns_bin if (suite == "baseline" and baseline_ns_bin and baseline_ns_bin.exists()) else ns_bin
+    _, bin_digest = binary_metadata(eff_bin) if (eff_bin and eff_bin.exists()) else ("unknown", "missing")
+    caps = probe_ns2_capabilities(eff_bin)
+    s1, s2 = build_specs(work_dir, default_threads, suite=suite, ns2_caps=caps)
+
+    reconciled_path = work_dir / "runs_issue201/reconciled_provenance.json"
+    reconciled_tasks = {}
+    if reconciled_path.exists():
+        try:
+            reconciled_tasks = json.loads(reconciled_path.read_text()).get("suites", {}).get(suite, {}).get("tasks", {})
+        except json.JSONDecodeError:
+            reconciled_tasks = {}
+
+    counts = Counter()
+    problems = []
+    seen_ids = set()
+    for sp in [*s1, *s2]:
+        tid = sp["task_id"]
+        if tid in seen_ids:
+            counts["duplicate_task_id"] += 1
+            problems.append({"task_id": tid, "issue": "DUPLICATE_TASK_ID"})
+            continue
+        seen_ids.add(tid)
+        out_dir = Path(sp["out_dir"])
+        mpath, vpath = out_dir / "metrics.json", out_dir / "calls.vcf"
+        live_prov, _ = compute_provenance_v2(sp, ref_fasta, bin_digest, dcache, v1_dir, converter_bin)
+
+        if not mpath.exists() and sp.get("allow_expected_v1_failure"):
+            counts["ok_expected_v1_failure"] += 1
+            continue
+        if not mpath.exists():
+            counts["missing_metrics"] += 1
+            problems.append({"task_id": tid, "issue": "MISSING_METRICS"})
+            continue
+        try:
+            meta = json.loads(mpath.read_text())
+        except json.JSONDecodeError:
+            counts["corrupt_metrics"] += 1
+            problems.append({"task_id": tid, "issue": "CORRUPT_METRICS"})
+            continue
+        if meta.get("status") == "EXPECTED_V1_FAILURE" and sp.get("allow_expected_v1_failure"):
+            counts["ok_expected_v1_failure"] += 1
+            continue
+        if meta.get("status") != "OK":
+            counts["failed_status"] += 1
+            problems.append({"task_id": tid, "issue": f"STATUS_{meta.get('status')}"})
+            continue
+
+        vcheck = inspect_vcf_integrity(vpath)
+        if not vcheck["exists"]:
+            counts["missing_vcf"] += 1
+            problems.append({"task_id": tid, "issue": "MISSING_VCF"})
+            continue
+        if not vcheck["valid_header"]:
+            counts["invalid_vcf_header"] += 1
+            problems.append({"task_id": tid, "issue": "INVALID_OR_TRUNCATED_VCF"})
+            continue
+        if vcheck["n_records"] != meta.get("n_emitted_records"):
+            counts["record_count_mismatch"] += 1
+            problems.append({"task_id": tid, "issue": "RECORD_COUNT_MISMATCH", "vcf": vcheck["n_records"], "metrics": meta.get("n_emitted_records")})
+            continue
+
+        direct_prov_ok = (
+            meta.get("provenance_key") == live_prov
+            and (meta.get("vcf_sha256") in (None, vcheck["vcf_sha256"]))
+        )
+        rec_entry = reconciled_tasks.get(tid, {})
+        reconciled_ok = (
+            bool(rec_entry.get("verified_for_reuse"))
+            and rec_entry.get("computed_provenance_v2") == live_prov
+            and rec_entry.get("vcf_sha256") == vcheck["vcf_sha256"]
+        )
+        if not (direct_prov_ok or reconciled_ok):
+            counts["stale_provenance"] += 1
+            problems.append({"task_id": tid, "issue": "STALE_PROVENANCE"})
+            continue
+
+        if vcheck["n_records"] == 0:
+            counts["ok_empty_valid_vcf"] += 1
+        else:
+            counts["ok_nonempty_vcf"] += 1
+
+    dcache.save()
+    audit = {
+        "suite": suite,
+        "expected_tasks": len(s1) + len(s2),
+        "counts": dict(counts),
+        "all_valid": len(problems) == 0,
+        "problems": problems[:50],
+    }
+    if strict and problems:
+        raise RuntimeError(f"Suite {suite!r} failed completeness/provenance audit ({len(problems)} problem(s)): {problems[:5]}")
+    return audit
+
+
+def sanitize_portable_metrics(m: dict, work_dir: Path | None = None) -> dict:
+    """Strip host-specific cluster/home/temp paths from task metadata before writing tracked JSON summaries."""
+    def _clean_str(s: str) -> str:
+        if work_dir is not None:
+            ws = str(work_dir)
+            rs = str(work_dir.resolve())
+            if ws and ws != "/":
+                s = s.replace(ws, "<WORK_DIR>")
+            if rs and rs != "/":
+                s = s.replace(rs, "<WORK_DIR>")
+        s = re.sub(r"/(?:scratch|usr/local/scratch)/[^/\s\"']+/needlestack_val", "<WORK_DIR>", s)
+        s = re.sub(r"/(?:scratch|usr/local/scratch|tmp|var/folders)/[^\s\"']*?/tmp[A-Za-z0-9_]+", "<TMP_DIR>", s)
+        s = re.sub(r"/(?:scratch|usr/local/scratch)/[^/\s\"']+/[^\s\"']+", "<SCRATCH_PATH>", s)
+        s = re.sub(r"/data/references/[^\s\"']*/([^/\s\"']+)", r"<REF_DIR>/\1", s)
+        s = re.sub(r"/data/[^\s\"']+", "<DATA_PATH>", s)
+        s = re.sub(r"/(?:Users|home)/[^/\s\"']+", "<HOME>", s)
+        return s
+
+    def _walk(obj):
+        if isinstance(obj, str):
+            return _clean_str(obj)
+        if isinstance(obj, list):
+            return [_walk(x) for x in obj]
+        if isinstance(obj, dict):
+            return {k: _walk(v) for k, v in obj.items()}
+        return obj
+
+    return _walk(m)
+
+
+def evaluate_baseline_suite(work_dir: Path, seqs: dict, out_dir: Path, audit: dict | None = None):
     norm = work_dir / "public_data/normalized_truth"
     targets = work_dir / "targets"
     runs = work_dir / "runs"
+    runs_201 = work_dir / "runs_issue201"
     sampleb_gl = load_fixed_sampleb_germline(seqs)
     lbx_dil = load_seqc2_lbx_dilutions()
 
-    report = {"runtime_and_memory": {}, "cohort1": {}, "cohort2a": {}, "cohort2b": {}, "cohort3": {}, "warnings": {}}
+    tc_def_sm, tc_def_recs = parse_needlestack_vcf(runs_201 / "i201_truth_counts_c2a_c4_default/calls.vcf", seqs)
+    tc_wgs_sm, tc_wgs_recs = parse_needlestack_vcf(runs_201 / "i201_truth_counts_c2b_wgs/calls.vcf", seqs)
+    tc_def_set, tc_wgs_set = set(tc_def_sm), set(tc_wgs_sm)
+
+    report = {
+        "evaluation_note": "Corrected exact-allele, fixed-denominator, homopolymer-FP, and sample-verified VAF evaluation of archived historical baseline runs/.",
+        "provenance_audit": audit,
+        "runtime_and_memory": {}, "cohort1": {}, "cohort2a": {}, "cohort2b": {}, "cohort3": {}, "warnings": {},
+    }
     for mfile in sorted(runs.glob("*/metrics.json")):
         m = json.loads(mfile.read_text())
-        report["runtime_and_memory"][m["task_id"]] = m
+        report["runtime_and_memory"][m["task_id"]] = sanitize_portable_metrics(m, work_dir)
 
     c1_hc_bed, c1_hc_bp = load_bed_intervals(targets / "final_c1_giab_hc_hg38.bed")
     giab_truth = load_giab_truth(norm / "giab_hg001_c1_norm.vcf.gz", c1_hc_bed, seqs)
@@ -951,22 +1224,36 @@ def evaluate_baseline_suite(work_dir: Path, seqs: dict, out_dir: Path):
     c2a_hc_bed, c2a_hc_bp = load_bed_intervals(targets / "final_c2a_core2000_seqc2_hc_hg38.bed")
     c2a_som_truth = load_somatic_truth(norm / "seqc2_c2a_somatic_norm.vcf.gz", c2a_hc_bed, seqs)
     c2a_gl_truth = {k: v for k, v in load_somatic_truth(norm / "hcc1395bl_c2a_germline_norm.vcf.gz", c2a_hc_bed, seqs).items() if k not in c2a_som_truth}
-    _, c2a_q0_compat = parse_needlestack_vcf(runs / "c2a_std_v2_compat_q0/calls.vcf", seqs)
+    c2a_q0_sm, c2a_q0_compat = parse_needlestack_vcf(runs / "c2a_std_v2_compat_q0/calls.vcf", seqs)
+    c2a_q0_set = set(c2a_q0_sm)
     for arm in ["c2a_std_v1_default", "c2a_std_v1_matched", "c2a_std_v2_compat", "c2a_std_v2_legacy", "c2a_std_v2_profile", "c2a_std_v2_compat_extra", "c2a_shared_v1_matched", "c2a_shared_v2_compat", "c2a_shared_v2_profile", "c2a_lownorm_v1_matched", "c2a_lownorm_v2_compat", "c2a_lownorm_v2_profile", "c2a_strictsb_v1_matched", "c2a_strictsb_v2_compat", "c2a_strictsb_v2_profile"]:
         _, recs = parse_needlestack_vcf(runs / arm / "calls.vcf", seqs)
         if recs:
             n_sm = "HCC1395BL_WES_N1_15x" if "lownorm" in arm else "HCC1395BL_WES_N1"
-            report["cohort2a"][arm] = evaluate_somatic_paired(recs, "HCC1395_WES_T1", n_sm, c2a_som_truth, c2a_gl_truth, c2a_hc_bed, c2a_hc_bp, seqs, c2a_q0_compat)
+            report["cohort2a"][arm] = evaluate_somatic_paired(
+                recs, "HCC1395_WES_T1", n_sm, c2a_som_truth, c2a_gl_truth, c2a_hc_bed, c2a_hc_bp, seqs,
+                q0_records=c2a_q0_compat, q0_samples=c2a_q0_set,
+                count_records=(tc_def_recs or None), count_samples=(tc_def_set or None), count_has_all_snvs=bool(tc_def_recs),
+            )
 
     c2b_hc_bed, c2b_hc_bp = load_bed_intervals(targets / "final_c2b_seqc2_hc_hg38.bed")
     c2b_som_truth = load_somatic_truth(norm / "seqc2_c2b_somatic_norm.vcf.gz", c2b_hc_bed, seqs)
-    for pur in ["0pct", "5pct", "10pct", "20pct", "50pct", "100pct"]:
-        _, q0_p = parse_needlestack_vcf(runs / f"c2b_{pur}_v2_compat_q0/calls.vcf", seqs)
+    pur_map = {"0pct": 0.0, "5pct": 0.05, "10pct": 0.10, "20pct": 0.20, "50pct": 0.50, "100pct": 1.0}
+    for pur, pfrac in pur_map.items():
+        q0_sm, q0_p = parse_needlestack_vcf(runs / f"c2b_{pur}_v2_compat_q0/calls.vcf", seqs)
+        q0_set = set(q0_sm)
         for slv in ["v1_default", "v1_matched", "v2_compat", "v2_legacy", "v2_profile"]:
             arm = f"c2b_{pur}_{slv}"
             _, recs = parse_needlestack_vcf(runs / arm / "calls.vcf", seqs)
             if recs or (runs / arm / "metrics.json").exists():
-                report["cohort2b"][arm] = evaluate_somatic_paired(recs, f"HCC1395_SPP_{pur}", "HCC1395BL_WGS_N1", {} if pur == "0pct" else c2b_som_truth, None, c2b_hc_bed, c2b_hc_bp, seqs, q0_p)
+                report["cohort2b"][arm] = evaluate_somatic_paired(
+                    recs, f"HCC1395_SPP_{pur}", "HCC1395BL_WGS_N1", {} if pur == "0pct" else c2b_som_truth,
+                    None, c2b_hc_bed, c2b_hc_bp, seqs,
+                    q0_records=q0_p, q0_samples=q0_set,
+                    count_records=(tc_wgs_recs if (tc_wgs_recs and pur != "0pct") else None),
+                    count_samples=(tc_wgs_set if (tc_wgs_recs and pur != "0pct") else None),
+                    count_has_all_snvs=bool(tc_wgs_recs), nominal_purity=pfrac,
+                )
 
     c3_ctr_bed, _ = load_bed_intervals(targets / "final_c3_avenio_ctr_hg38.bed")
     c3_neg_bed, c3_neg_bp = load_bed_intervals(targets / "final_c3_avenio_known_neg_hg38.bed")
@@ -1002,18 +1289,32 @@ def evaluate_baseline_suite(work_dir: Path, seqs: dict, out_dir: Path):
     print(f"Wrote validation_summary.json and TSV tables to {out_dir}")
 
 
-def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Path | None = None):
+def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Path | None = None, audit: dict | None = None):
     norm = work_dir / "public_data/normalized_truth"
     targets = work_dir / "targets"
     runs = work_dir / "runs_v2_0_0"
+    runs_201 = work_dir / "runs_issue201"
     sampleb_gl = load_fixed_sampleb_germline(seqs)
     lbx_dil = load_seqc2_lbx_dilutions()
+
+    # Load sample-specific unbiased truth-locus counts when available (Finding C).
+    tc_def_sm, tc_def_recs = parse_needlestack_vcf(runs_201 / "i201_truth_counts_c2a_c4_default/calls.vcf", seqs)
+    tc_q25_sm, tc_q25_recs = parse_needlestack_vcf(runs_201 / "i201_truth_counts_c2a_c4_q25/calls.vcf", seqs)
+    tc_nb_sm, tc_nb_recs = parse_needlestack_vcf(runs_201 / "i201_truth_counts_c2a_c4_nobaq/calls.vcf", seqs)
+    tc_wgs_sm, tc_wgs_recs = parse_needlestack_vcf(runs_201 / "i201_truth_counts_c2b_wgs/calls.vcf", seqs)
+    tc_by_mode = {
+        "default": (set(tc_def_sm), tc_def_recs),
+        "legacy": (set(tc_def_sm), tc_def_recs),
+        "q25": (set(tc_q25_sm), tc_q25_recs),
+        "nobaq": (set(tc_nb_sm), tc_nb_recs),
+    }
+    tc_wgs_set = set(tc_wgs_sm)
 
     rt = {}
     for mfile in sorted(runs.glob("*/metrics.json")):
         m = json.loads(mfile.read_text())
         if "provenance_key" in m:
-            rt[m["task_id"]] = m
+            rt[m["task_id"]] = sanitize_portable_metrics(m, work_dir)
 
     # 1. Cohort 1
     c1_hc_bed, c1_hc_bp = load_bed_intervals(targets / "final_c1_giab_hc_hg38.bed")
@@ -1062,33 +1363,53 @@ def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Pa
     del giab_core, nygc_core
     gc.collect()
 
-    # 2. Cohort 2A (unpaired controls vs artificial-pairs diagnostic)
+    # 2. Cohort 2A (unpaired controls vs artificial-pairs diagnostic; sample-verified observed VAF + expected TVAF)
     c2a_hc_bed, c2a_hc_bp = load_bed_intervals(targets / "final_c2a_core2000_seqc2_hc_hg38.bed")
     c2a_som = load_somatic_truth(norm / "seqc2_c2a_somatic_norm.vcf.gz", c2a_hc_bed, seqs)
     c2a_gl = {k: v for k, v in load_somatic_truth(norm / "hcc1395bl_c2a_germline_norm.vcf.gz", c2a_hc_bed, seqs).items() if k not in c2a_som}
-    _, c2a_q0 = parse_needlestack_vcf(runs / "c2a_std_v200_q0/calls.vcf", seqs)
+    c2a_q0_sm, c2a_q0 = parse_needlestack_vcf(runs / "c2a_std_v200_q0/calls.vcf", seqs)
+    c2a_q0_set = set(c2a_q0_sm)
+    c2a_shared_q0_sm, c2a_shared_q0 = parse_needlestack_vcf(runs_201 / "i201_c2a_shared_v200_q0/calls.vcf", seqs)
+    c2a_shared_q0_set = set(c2a_shared_q0_sm)
+    def_set, def_recs = tc_by_mode["default"]
     c2a_res = {}
     for tid in ["c2a_std_v200", "c2a_std_v200_legacy", "c2a_std_v200_artpairs", "c2a_shared_v200", "c2a_lownorm_v200"]:
         _, recs = parse_needlestack_vcf(runs / tid / "calls.vcf", seqs)
         if recs:
             n_sm = "HCC1395BL_WES_N1_15x" if "lownorm" in tid else "HCC1395BL_WES_N1"
-            c2a_res[tid] = evaluate_somatic_paired(recs, "HCC1395_WES_T1", n_sm, c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs, c2a_q0)
+            c2a_res[tid] = evaluate_somatic_paired(
+                recs, "HCC1395_WES_T1", n_sm, c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs,
+                q0_records=c2a_q0, q0_samples=c2a_q0_set,
+                count_records=(def_recs or None), count_samples=(def_set or None), count_has_all_snvs=bool(def_recs),
+                nominal_purity=1.0,
+            )
             if tid == "c2a_shared_v200":
-                c2a_res["c2a_shared_v200_T2"] = evaluate_somatic_paired(recs, "HCC1395_WES_T2", "HCC1395BL_WES_N1", c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs, c2a_q0)
+                c2a_res["c2a_shared_v200_T2"] = evaluate_somatic_paired(
+                    recs, "HCC1395_WES_T2", "HCC1395BL_WES_N1", c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs,
+                    q0_records=(c2a_shared_q0 or c2a_q0), q0_samples=(c2a_shared_q0_set or c2a_q0_set),
+                    count_records=(def_recs or None), count_samples=(def_set or None), count_has_all_snvs=bool(def_recs),
+                    nominal_purity=1.0,
+                )
 
     # 3. Cohort 2B (unpaired controls; germline truth unavailable for WGS tiles -> reported as None)
     c2b_hc_bed, c2b_hc_bp = load_bed_intervals(targets / "final_c2b_seqc2_hc_hg38.bed")
     c2b_som = load_somatic_truth(norm / "seqc2_c2b_somatic_norm.vcf.gz", c2b_hc_bed, seqs)
     c2b_res, c2b_kkt = {}, {}
-    for pur in ["0pct", "5pct", "10pct", "20pct", "50pct", "100pct"]:
-        _, q0_p = parse_needlestack_vcf(runs / f"c2b_{pur}_v200_dp20_q0/calls.vcf", seqs)
+    pur_map = {"0pct": 0.0, "5pct": 0.05, "10pct": 0.10, "20pct": 0.20, "50pct": 0.50, "100pct": 1.0}
+    for pur, pfrac in pur_map.items():
+        q0_sm, q0_p = parse_needlestack_vcf(runs / f"c2b_{pur}_v200_dp20_q0/calls.vcf", seqs)
+        q0_set = set(q0_sm)
         for sfx in ["dp20", "dp30", "legacy"]:
             tid = f"c2b_{pur}_v200_{sfx}"
             _, recs = parse_needlestack_vcf(runs / tid / "calls.vcf", seqs)
             if recs or (runs / tid / "metrics.json").exists():
                 c2b_res[tid] = evaluate_somatic_paired(
                     recs, f"HCC1395_SPP_{pur}", "HCC1395BL_WGS_N1",
-                    {} if pur == "0pct" else c2b_som, None, c2b_hc_bed, c2b_hc_bp, seqs, q0_p
+                    {} if pur == "0pct" else c2b_som, None, c2b_hc_bed, c2b_hc_bp, seqs,
+                    q0_records=q0_p, q0_samples=q0_set,
+                    count_records=(tc_wgs_recs if (tc_wgs_recs and pur != "0pct") else None),
+                    count_samples=(tc_wgs_set if (tc_wgs_recs and pur != "0pct") else None),
+                    count_has_all_snvs=bool(tc_wgs_recs), nominal_purity=pfrac,
                 )
                 if pur == "100pct":
                     c2b_kkt[tid] = cfdna_dispersion_stats(recs)
@@ -1156,7 +1477,12 @@ def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Pa
                         "bf_fp": bf_fp, "bg_lowvaf_per_donor": round(bg_calls / len(bg_sub), 3),
                     }
 
-    # 5. Cohort 3C (Expanded: matched N=78 Deduped vs PosDeduped, single-spike N=124, and 126-BAM scaling run)
+    # 5. Cohort 3C (Expanded: matched N=78 UMI-background vs PosDeduped-background, single-spike 125-BAM runs, and 126-BAM scaling run)
+    umi_bg_note = (
+        "Clinical background donors are UMI-deduplicated (Deduped), whereas SEQC2 SampleBf, SampleEp, and SampleDf "
+        "retain position-deduplicated inputs (PosDeduped); SampleBf false-positive counts reflect both SIG=0.001 floor "
+        "collapse on clean UMI backgrounds and this background-vs-control deduplication difference."
+    )
     c3c_umi_vs_pos = {}
     for tid, mix_sm in [
         ("c3_n78_Ep_v200_q13", "SEQC2_SampleEp_lowVAF"),
@@ -1171,7 +1497,16 @@ def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Pa
         sm_list, recs = parse_needlestack_vcf(runs / tid / "calls.vcf", seqs)
         if recs:
             dinfo = lbx_dil[mix_sm]
-            ev = evaluate_cfdna_lbx(recs, mix_sm, "SEQC2_SampleBf_0pct", [s for s in sm_list if s.startswith("LIBIO_")], c3_kp, sampleb_gl, c3_neg_bed, c3_neg_bp, dinfo["nominal_dilution"], dinfo["empirical_dilution"])
+            bg_list = [s for s in sm_list if s.startswith("LIBIO_")]
+            ev = evaluate_cfdna_lbx(recs, mix_sm, "SEQC2_SampleBf_0pct", bg_list, c3_kp, sampleb_gl, c3_neg_bed, c3_neg_bp, dinfo["nominal_dilution"], dinfo["empirical_dilution"])
+            is_dedup_bg = "_dedup_" in tid
+            ev["experiment_composition"] = {
+                "n_total_bams": len(sm_list),
+                "n_clinical_backgrounds": len(bg_list),
+                "clinical_background_processing": "UMI_Deduped" if is_dedup_bg else "PosDeduped",
+                "seqc2_control_and_spike_processing": "PosDeduped",
+                "interpretation_note": umi_bg_note if is_dedup_bg else "Matched position-deduplicated backgrounds and SEQC2 controls.",
+            }
             ev["dispersion"] = cfdna_dispersion_stats(recs)
             ev["runtime"] = rt.get(tid)
             c3c_umi_vs_pos[tid] = ev
@@ -1191,6 +1526,15 @@ def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Pa
             ev = evaluate_cfdna_lbx(recs, mix_sm, "SEQC2_SampleBf_0pct", libio_bg + p110902_bg, c3_kp, sampleb_gl, c3_neg_bed, c3_neg_bp, dinfo["nominal_dilution"], dinfo["empirical_dilution"])
             c_libio = sum(1 for r in recs.values() if not r["inv_ref"] for s in libio_bg if (c := r["samples"].get(s)) and c["tested_pos"] and c["alt_dosage"] in (1, 2) and c["af"] < 0.10)
             c_110902 = sum(1 for r in recs.values() if not r["inv_ref"] for s in p110902_bg if (c := r["samples"].get(s)) and c["tested_pos"] and c["alt_dosage"] in (1, 2) and c["af"] < 0.10)
+            ev["experiment_composition"] = {
+                "n_total_bams": len(sm_list),
+                "n_clinical_backgrounds": len(libio_bg) + len(p110902_bg),
+                "n_neg_controls": 1,
+                "n_spike_samples": 1,
+                "clinical_background_processing": "UMI_Deduped (76 PRJEB45628 + 47 PRJEB110902 = 123 donors)",
+                "seqc2_control_and_spike_processing": "PosDeduped (SampleBf + 1 spike = 2 samples; 125 BAMs total)",
+                "interpretation_note": umi_bg_note,
+            }
             ev["prjeb45628_76_bg_lowvaf_per_donor"] = round(c_libio / len(libio_bg), 3) if libio_bg else None
             ev["prjeb110902_47_bg_lowvaf_per_donor"] = round(c_110902 / len(p110902_bg), 3) if p110902_bg else None
             ev["dispersion"] = cfdna_dispersion_stats(recs)
@@ -1203,40 +1547,66 @@ def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Pa
         if recs:
             libio_bg = [s for s in sm_list if s.startswith("LIBIO_")]
             p110902_bg = [s for s in sm_list if s.startswith("PRJEB110902_")]
-            all_bg = libio_bg + p110902_bg
             c_libio = sum(1 for r in recs.values() if not r["inv_ref"] for s in libio_bg if (c := r["samples"].get(s)) and c["tested_pos"] and c["alt_dosage"] in (1, 2) and c["af"] < 0.10)
             c_110902 = sum(1 for r in recs.values() if not r["inv_ref"] for s in p110902_bg if (c := r["samples"].get(s)) and c["tested_pos"] and c["alt_dosage"] in (1, 2) and c["af"] < 0.10)
             c3c_n125_scaling[tid] = {
-                "note": "126-BAM scaling exercise co-fitting Ep and Df (shared spike-ins appear as doubletons; use c3c_n124_single_spike for singleton sensitivity).",
+                "note": "126-BAM combined scaling exercise (123 clinical UMI backgrounds + SampleBf + SampleEp + SampleDf; shared spike-ins appear as doubletons; use single-spike 125-BAM runs for singleton sensitivity).",
+                "experiment_composition": {
+                    "n_total_bams": len(sm_list),
+                    "n_clinical_backgrounds": len(libio_bg) + len(p110902_bg),
+                    "n_neg_controls": 1,
+                    "n_spike_samples": 2,
+                },
                 "prjeb45628_76_bg_lowvaf_per_donor": round(c_libio / len(libio_bg), 3) if libio_bg else None,
                 "prjeb110902_47_bg_lowvaf_per_donor": round(c_110902 / len(p110902_bg), 3) if p110902_bg else None,
                 "dispersion": cfdna_dispersion_stats(recs),
                 "runtime": rt.get(tid),
             }
 
-    # 6. Cohort 4 (FFPE WES)
+    # 6. Cohort 4 (FFPE WES: sample-specific unbiased counts per counting mode + SEQC2 TVAF expected VAF)
     c4_res = {}
     for tp in ["1h", "2h", "6h", "24h"]:
         for mode in ["default", "q25", "nobaq", "legacy"]:
             tid = f"c4_{tp}_v200_{mode}"
             _, recs = parse_needlestack_vcf(runs / tid / "calls.vcf", seqs)
             if recs:
-                ev = evaluate_somatic_paired(recs, f"HCC1395_FFPE_{tp}_T", f"HCC1395BL_FFPE_{tp}_N", c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs, c2a_q0)
+                m_set, m_recs = tc_by_mode[mode]
+                ev = evaluate_somatic_paired(
+                    recs, f"HCC1395_FFPE_{tp}_T", f"HCC1395BL_FFPE_{tp}_N",
+                    c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs,
+                    q0_records=c2a_q0, q0_samples=c2a_q0_set,
+                    count_records=(m_recs or None), count_samples=(m_set or None), count_has_all_snvs=bool(m_recs),
+                    nominal_purity=1.0,
+                )
                 ev["runtime"] = rt.get(tid)
                 c4_res[tid] = ev
     for mode in ["default", "legacy"]:
         tid = f"c4_24h_frozenN_v200_{mode}"
         _, recs = parse_needlestack_vcf(runs / tid / "calls.vcf", seqs)
         if recs:
-            ev = evaluate_somatic_paired(recs, "HCC1395_FFPE_24h_T", "HCC1395BL_WES_N1", c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs, c2a_q0)
+            m_set, m_recs = tc_by_mode[mode]
+            ev = evaluate_somatic_paired(
+                recs, "HCC1395_FFPE_24h_T", "HCC1395BL_WES_N1",
+                c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs,
+                q0_records=c2a_q0, q0_samples=c2a_q0_set,
+                count_records=(m_recs or None), count_samples=(m_set or None), count_has_all_snvs=bool(m_recs),
+                nominal_purity=1.0,
+            )
             ev["runtime"] = rt.get(tid)
             c4_res[tid] = ev
     for tid in ["c2a_std_v200", "c2a_std_v200_legacy"]:
         _, recs = parse_needlestack_vcf(runs / tid / "calls.vcf", seqs)
         if recs:
-            c4_res[f"ref_frozen_{tid}"] = evaluate_somatic_paired(recs, "HCC1395_WES_T1", "HCC1395BL_WES_N1", c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs, c2a_q0)
+            c4_res[f"ref_frozen_{tid}"] = evaluate_somatic_paired(
+                recs, "HCC1395_WES_T1", "HCC1395BL_WES_N1",
+                c2a_som, c2a_gl, c2a_hc_bed, c2a_hc_bp, seqs,
+                q0_records=c2a_q0, q0_samples=c2a_q0_set,
+                count_records=(def_recs or None), count_samples=(def_set or None), count_has_all_snvs=bool(def_recs),
+                nominal_purity=1.0,
+            )
 
     v2_summary = {
+        "provenance_audit": audit,
         "runtime_and_memory": rt,
         "cohort1": c1_res,
         "cohort2a": c2a_res,
@@ -1258,6 +1628,23 @@ def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Pa
 
 
 def self_test():
+    # Verify host/cluster path sanitization on task metrics.
+    cleaned = sanitize_portable_metrics(
+        {
+            "command": [
+                "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+                "-f", "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+                "-L", "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+                "-b", "/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/bams.list",
+                "-o", "/Users/follm/tmp/out.vcf",
+            ]
+        },
+        Path("/scratch/follm/needlestack_val"),
+    )
+    cleaned_json = json.dumps(cleaned)
+    assert "follm" not in cleaned_json and "/scratch/" not in cleaned_json and "/Users/" not in cleaned_json, cleaned_json
+    assert "<WORK_DIR>/targets/final_exome_core2000_hg38.bed" in cleaned_json
+
     seqs = {"chr1": "AAACGTAAAAACGT"}
     # M7a: pos == 1 deletion normalization must never yield empty ALT.
     assert normalize_allele("chr1", 1, "AA", "A", seqs) == ("chr1", 1, "AA", "A")
@@ -1298,28 +1685,222 @@ def self_test():
     assert r2["ALL"]["precision_95"][0] == 0.0 and 0.0 < r2["ALL"]["precision_95"][1] <= 1.0
 
     # Case 3: nearby SNV alone -> 0 TP in both overall and vaf_strata, plus fixed germline denominator (2) and None when absent.
-    r3 = evaluate_somatic_paired({("chr1", 13, "C", "T"): mk_rec(("chr1", 13, "C", "T"))}, "T", "N", som_truth, gl_truth, hc_bed, hc_bp, seqs)
+    q0_stub = {("chr1", 12, "ACG", "A"): {"samples": {"T": mk_cell(af=0.18), "N": mk_cell(st=".", pos_flag=False, af=0.0)}}}
+    r3 = evaluate_somatic_paired(
+        {("chr1", 13, "C", "T"): mk_rec(("chr1", 13, "C", "T"))},
+        "T", "N", som_truth, gl_truth, hc_bed, hc_bp, seqs, q0_records=q0_stub,
+    )
     assert r3["ALL"]["tp_somatic"] == 0 and sum(v["tp"] for v in r3["vaf_strata"].values()) == 0
     assert sum(r3["status_on_germline_truth"].values()) == 2 and r3["ALL"]["germline_truth_total"] == 2
     r3_nogl = evaluate_somatic_paired({}, "T", "N", som_truth, None, hc_bed, hc_bp, seqs)
     assert r3_nogl["ALL"]["germline_leaked_as_somatic"] is None and r3_nogl["status_on_germline_truth"] is None
+    assert r3_nogl["observed_vaf_strata"] is None
+
+    # Finding C regression test: passing a T1-only QVAL=0 dataset when evaluating T2 or FFPE must NEVER
+    # classify T2/FFPE true positives as unobserved (observed_vaf_strata must be None while expected_truth_vaf_strata works).
+    som_truth_tvaf = {("chr1", 12, "ACG", "A"): {"TVAF": "0.24"}}
+    t2_rec = {
+        "raw_pos": 12, "raw_ref": "ACG", "raw_alt": "A", "qual": 90.0, "filter": "PASS",
+        "info": {}, "warns": set(), "inv_ref": False, "sig": 0.01, "err": 1e-4,
+        "samples": {"T2_FFPE": mk_cell(st="SOMATIC", pos_flag=True, af=0.22), "N": mk_cell(st=".", pos_flag=False, af=0.0)},
+    }
+    r_missing_q0 = evaluate_somatic_paired(
+        {("chr1", 12, "ACG", "A"): t2_rec},
+        "T2_FFPE", "N", som_truth_tvaf, None, hc_bed, hc_bp, seqs, q0_records=q0_stub,
+    )
+    assert r_missing_q0["ALL"]["tp_somatic"] == 1
+    assert r_missing_q0["observed_vaf_strata"] is None
+    assert r_missing_q0["expected_truth_vaf_strata"]["vaf_ge15pct"] == {"truth": 1, "tp": 1, "recall": 1.0}
+    r_with_counts = evaluate_somatic_paired(
+        {("chr1", 12, "ACG", "A"): t2_rec},
+        "T2_FFPE", "N", som_truth_tvaf, None, hc_bed, hc_bp, seqs,
+        count_records={("chr1", 12, "ACG", "A"): t2_rec}, count_samples={"T2_FFPE", "N"}, count_has_all_snvs=True,
+    )
+    assert r_with_counts["observed_vaf_strata"]["vaf_ge15pct"] == {"truth": 1, "tp": 1, "recall": 1.0}
+
+    # Finding D regression test (reviewer counterexample on all-A reference):
+    # Truth AA>A, Calls AA>A and AAA>A -> homopolymer_INDEL precision MUST be 50% (0.5), never 100%.
+    seqs_all_a = {"chr1": "A" * 40}
+    hp_truth = {("chr1", 10, "AA", "A"): {"TVAF": "0.30"}}
+    hp_calls = {
+        ("chr1", 10, "AA", "A"): mk_rec(("chr1", 10, "AA", "A")),
+        ("chr1", 10, "AAA", "A"): mk_rec(("chr1", 10, "AAA", "A")),
+    }
+    r_hp = evaluate_somatic_paired(hp_calls, "T", "N", hp_truth, None, hc_bed, hc_bp, seqs_all_a)
+    assert r_hp["homopolymer_INDEL"]["tp_somatic"] == 1 and r_hp["homopolymer_INDEL"]["fp_somatic"] == 1
+    assert r_hp["homopolymer_INDEL"]["precision"] == 0.5, r_hp["homopolymer_INDEL"]
+    g_hp = evaluate_giab_hg001(
+        {k: {**v, "samples": {"NA12878": mk_cell(st=".")}} for k, v in hp_calls.items()},
+        {("chr1", 10, "AA", "A"): 1}, hc_bed, hc_bp, seqs_all_a, "NA12878",
+    )
+    assert g_hp["homopolymer_INDEL"]["tp"] == 1 and g_hp["homopolymer_INDEL"]["fp"] == 1 and g_hp["homopolymer_INDEL"]["precision"] == 0.5
 
     # M8: verify SampleEp (0.04) < SampleDf (0.20) dilution order and 29 fixed SampleB germline alleles.
     dils = load_seqc2_lbx_dilutions()
     assert dils["SEQC2_SampleEp_lowVAF"]["nominal_dilution"] == 0.04
     assert dils["SEQC2_SampleDf_ultralowVAF"]["nominal_dilution"] == 0.20
     assert len(load_fixed_sampleb_germline({})) == 29
+
+    # Fresh miniature end-to-end test: stage targets -> run --stage 1 (auto prepare_derived_inputs + 553c3f3 mock check)
+    # -> validate_suite_completeness (legitimate 0-record VCF vs missing/stale VCF) -> evaluate.
+    _mini_end_to_end_self_test()
     print("evaluate.py self-test OK")
+
+
+def _mini_end_to_end_self_test():
+    import shutil
+    from run import inspect_vcf_integrity, run_single_task
+
+    ns_bin = HERE.parents[1] / "build/needlestack"
+    sam_bin = shutil.which("samtools")
+    bcf_bin = shutil.which("bcftools")
+    bed_bin = shutil.which("bedtools")
+    if not (ns_bin.exists() and sam_bin and bcf_bin and bed_bin):
+        return
+
+    with tempfile.TemporaryDirectory(prefix="ns e2e mini ") as folder:
+        root = Path(folder)
+        seq = "ACGT" * 200
+        ref = root / "ref.fa"
+        ref.write_text(f">chr17\n{seq}\n")
+        subprocess.run([sam_bin, "faidx", str(ref)], check=True)
+
+        # Build miniature staged workspace (targets + truth VCFs + c1/c2a BAMs) WITHOUT running `--stage prep`,
+        # then verify `run.py --stage 1` auto-runs `prepare_derived_inputs()`!
+        targets = root / "targets"
+        truth = root / "public_data/truth"
+        (truth / "giab_hg001").mkdir(parents=True)
+        (truth / "seqc2_hcc1395").mkdir(parents=True)
+        (truth / "seqc2_lbx").mkdir(parents=True)
+        (root / "public_data/nygc_30x_panel").mkdir(parents=True)
+        (root / "public_data/c1_exome_bams").mkdir(parents=True)
+        (root / "public_data/c2a_wes_bams").mkdir(parents=True)
+        targets.mkdir(parents=True)
+
+        for bname in ("final_exome_targets_hg38.bed", "final_c1_giab_hc_hg38.bed", "final_c2b_seqc2_hc_hg38.bed", "cohort3_avenio_shared_hg38.bed"):
+            (targets / bname).write_text("chr17\t0\t300\n")
+        (truth / "giab_hg001/HG001_GRCh38_1_22_v4.2.1_benchmark.bed").write_text("chr17\t0\t300\n")
+        (truth / "seqc2_hcc1395/High-Confidence_Regions_v1.2.bed").write_text("chr17\t0\t300\n")
+
+        def write_bgz_vcf(path_gz: Path, body: str):
+            subprocess.run([bcf_bin, "view", "-Oz", "-o", str(path_gz), "-"], input=body.encode(), check=True)
+            subprocess.run([bcf_bin, "index", "-ft", str(path_gz)], check=True)
+
+        hdr_base = f"##fileformat=VCFv4.2\n##contig=<ID=chr17,length={len(seq)}>\n"
+        write_bgz_vcf(
+            truth / "giab_hg001/HG001_GRCh38_1_22_v4.2.1_benchmark.vcf.gz",
+            hdr_base + '##FORMAT=<ID=GT,Number=1,Type=String,Description="GT">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tNA12878\n'
+            f"chr17\t21\t.\t{seq[20]}\tT\t99\tPASS\t.\tGT\t0/1\n",
+        )
+        write_bgz_vcf(
+            root / "public_data/nygc_30x_panel/nygc_chr17.vcf.gz",
+            hdr_base + '##FORMAT=<ID=GT,Number=1,Type=String,Description="GT">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tNA12878\tHG00096\n'
+            f"chr17\t21\t.\t{seq[20]}\tT\t99\tPASS\t.\tGT\t0/1\t0/0\n",
+        )
+        som_hdr = hdr_base + '##INFO=<ID=TVAF,Number=1,Type=Float,Description="TVAF">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+        write_bgz_vcf(truth / "seqc2_hcc1395/high-confidence_sSNV_in_HC_regions_v1.2.1.vcf.gz", som_hdr + f"chr17\t41\t.\t{seq[40]}\tT\t99\tPASS\tTVAF=0.35\n")
+        write_bgz_vcf(truth / "seqc2_hcc1395/high-confidence_sINDEL_in_HC_regions_v1.2.1.vcf.gz", som_hdr)
+        subprocess.run(["gzip", "-c"], input=b"chr17\t0\t300\n", stdout=(truth / "seqc2_lbx/CTR_hg38.bed.gz").open("wb"), check=True)
+        subprocess.run(["gzip", "-c"], input=b"chr17\t0\t300\n", stdout=(truth / "seqc2_lbx/KnownNegatives_hg38.bed.gz").open("wb"), check=True)
+        write_bgz_vcf(truth / "seqc2_lbx/KnownPositives_hg19ToHg38.vcf.gz", som_hdr)
+
+        donors = [r["sample"] for r in csv.DictReader((MANIFESTS / "cohort1_50_1000g.tsv").open(), delimiter="\t")][:15]
+        for idx, sm in enumerate(donors):
+            sam_t = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr17\tLN:{len(seq)}\n@RG\tID:r\tSM:{sm}\n"]
+            for j in range(40):
+                rd = list(seq[:80])
+                if idx == 0 and j < 20:
+                    rd[20] = "T"
+                flag = 16 if (j % 2) else 0
+                sam_t.append(f"r{j}\t{flag}\tchr17\t1\t60\t80M\t*\t0\t0\t{''.join(rd)}\t{'I'*80}\tRG:Z:r\n")
+            bp = root / f"public_data/c1_exome_bams/{sm}.bam"
+            subprocess.run([sam_bin, "view", "-b", "-o", str(bp), "-"], input="".join(sam_t).encode(), check=True)
+            subprocess.run([sam_bin, "index", str(bp)], check=True)
+
+        for sm, is_tum in [("HCC1395_WES_T1", True), ("HCC1395BL_WES_N1", False), ("HCC1395BL_WES_N2", False)]:
+            sam_t = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr17\tLN:{len(seq)}\n@RG\tID:r\tSM:{sm}\n"]
+            for j in range(44):
+                rd = list(seq[:80])
+                if is_tum and j < 18:
+                    rd[40] = "T"
+                flag = 16 if (j % 2) else 0
+                sam_t.append(f"r{j}\t{flag}\tchr17\t1\t60\t80M\t*\t0\t0\t{''.join(rd)}\t{'I'*80}\tRG:Z:r\n")
+            bp = root / f"public_data/c2a_wes_bams/{sm}.bam"
+            subprocess.run([sam_bin, "view", "-b", "-o", str(bp), "-"], input="".join(sam_t).encode(), check=True)
+            subprocess.run([sam_bin, "index", str(bp)], check=True)
+
+        # Finding A2: execute `run.py --stage 1` directly without `--stage prep` and verify derived inputs + VCF output!
+        subprocess.run([
+            "python3", str(HERE / "run.py"),
+            "--suite", "release", "--stage", "1", "--threads", "2",
+            "--work-dir", str(root), "--reference", str(ref), "--needlestack", str(ns_bin),
+            "--task-filter", "^c1_core_n15_v200$",
+        ], check=True)
+        assert (root / "targets/final_exome_core2000_hg38.bed").exists()
+        assert (root / "public_data/c2a_wes_bams/HCC1395BL_WES_N1_15x.bam").exists()
+        v_c1 = root / "runs_v2_0_0/c1_core_n15_v200/calls.vcf"
+        assert inspect_vcf_integrity(v_c1) == {
+            "exists": True, "valid_header": True, "n_records": 1,
+            "samples": donors, "vcf_sha256": inspect_vcf_integrity(v_c1)["vcf_sha256"],
+        }
+
+        # Finding A3: mock a 553c3f3 binary that rejects --p-adjust, --legacy-gt, and --no-extra-robust,
+        # and verify `run.py --suite baseline --stage 1` succeeds end-to-end!
+        mock_553 = root / "needlestack_553c3f3_mock.py"
+        mock_553.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, sys\n"
+            "for bad in ('--p-adjust', '--legacy-gt', '--no-extra-robust', '--legacy-model'):\n"
+            "    if bad in sys.argv:\n"
+            "        sys.stderr.write(f'unknown option {bad}\\n'); sys.exit(2)\n"
+            "if '--help' in sys.argv:\n"
+            "    print('Usage: needlestack call [--solver compat|profile|legacy] [--extra-robust]'); sys.exit(0)\n"
+            f"os.execv({str(ns_bin)!r}, [{str(ns_bin)!r}, *sys.argv[1:]])\n"
+        )
+        mock_553.chmod(0o755)
+        subprocess.run([
+            "python3", str(HERE / "run.py"),
+            "--suite", "baseline", "--stage", "1", "--threads", "2", "--skip-v1",
+            "--work-dir", str(root), "--reference", str(ref), "--needlestack", str(mock_553),
+            "--task-filter", "^c1_core_N15_v2_compat$",
+        ], check=True)
+        assert inspect_vcf_integrity(root / "runs/c1_core_N15_v2_compat/calls.vcf")["n_records"] == 1
+
+        # Finding B: distinguish legitimate 0-record VCF from truncated/missing VCF and from stale provenance.
+        empty_dir = root / "empty_valid"
+        run_single_task(
+            {
+                "suite": "release", "task_id": "empty_ok", "out_dir": str(empty_dir),
+                "engine": "v2_native", "bams": [str(root / f"public_data/c1_exome_bams/{sm}.bam") for sm in donors],
+                "bed": str(targets / "final_exome_core2000_hg38.bed"), "threads": 1, "extra_args": ["--min-qval", "999"],
+            },
+            ref, ns_bin, None, None,
+        )
+        v_empty = inspect_vcf_integrity(empty_dir / "calls.vcf")
+        assert v_empty["valid_header"] and v_empty["n_records"] == 0
+        trunc_vcf = root / "trunc.vcf"
+        trunc_vcf.write_text("")
+        assert not inspect_vcf_integrity(trunc_vcf)["valid_header"]
+        try:
+            validate_suite_completeness(root, ref, ns_bin, suite="release", default_threads=2, strict=True)
+            raise AssertionError("Expected incomplete suite to fail strict completeness audit")
+        except RuntimeError:
+            pass
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--suite", choices=["release", "baseline"], default="release")
+    ap.add_argument("--suite", choices=["release", "baseline", "issue201", "all"], default="release")
     ap.add_argument("--from-json", type=Path, help="Export TSV summary tables directly from an existing validation_summary.json")
-    ap.add_argument("--work-dir", type=Path, help="Workspace containing targets, public_data/normalized_truth, and runs / runs_v2_0_0")
+    ap.add_argument("--work-dir", type=Path, help="Workspace containing targets, public_data/normalized_truth, and runs / runs_v2_0_0 / runs_issue201")
     ap.add_argument("--reference", type=Path, help="Indexed GRCh38 FASTA")
     ap.add_argument("--needlestack", "--needlestack-v2", dest="needlestack", type=Path, default=HERE.parents[1] / "build/needlestack")
+    ap.add_argument("--baseline-needlestack", type=Path, help="Optional historical 553c3f3 binary for baseline provenance checks")
+    ap.add_argument("--v1-dir", "--needlestack-v1-dir", dest="v1_dir", type=Path)
+    ap.add_argument("--converter", "--mpileup2readcounts", dest="converter", type=Path)
+    ap.add_argument("--threads", type=int, default=32, help="Expected default thread count for provenance audit")
+    ap.add_argument("--allow-partial", action="store_true", help="Record provenance audit warnings without aborting on missing/stale tasks")
     ap.add_argument("--out-dir", type=Path, required=False, default=HERE / "results")
     args = ap.parse_args()
     if args.self_test:
@@ -1333,11 +1914,36 @@ def main():
     if not args.work_dir or not args.reference:
         ap.error("--work-dir and --reference (or --from-json) are required")
 
+    strict = not args.allow_partial
     seqs = load_ref_contigs(args.reference, [f"chr{i}" for i in range(1, 23)])
     if args.suite == "baseline":
-        evaluate_baseline_suite(args.work_dir, seqs, args.out_dir)
-    else:
-        evaluate_release_suite(args.work_dir, seqs, args.out_dir, args.needlestack)
+        aud = validate_suite_completeness(
+            args.work_dir, args.reference, args.needlestack, "baseline",
+            default_threads=args.threads, v1_dir=args.v1_dir, converter_bin=args.converter,
+            baseline_ns_bin=args.baseline_needlestack, strict=strict,
+        )
+        evaluate_baseline_suite(args.work_dir, seqs, args.out_dir, audit=aud)
+    elif args.suite == "release":
+        aud = validate_suite_completeness(
+            args.work_dir, args.reference, args.needlestack, "release",
+            default_threads=args.threads, strict=strict,
+        )
+        evaluate_release_suite(args.work_dir, seqs, args.out_dir, args.needlestack, audit=aud)
+    elif args.suite == "issue201":
+        from issue201 import evaluate_issue201_suite
+        aud_rel = validate_suite_completeness(args.work_dir, args.reference, args.needlestack, "release", default_threads=args.threads, strict=strict)
+        aud_201 = validate_suite_completeness(args.work_dir, args.reference, args.needlestack, "issue201", default_threads=args.threads, strict=strict)
+        s201 = evaluate_issue201_suite(args.work_dir, seqs, args.out_dir)
+        s201["provenance_audit"] = {"release": aud_rel, "issue201": aud_201}
+        (args.out_dir / "issue201_validation_summary.json").write_text(json.dumps(s201, indent=2))
+    elif args.suite == "all":
+        from issue201 import evaluate_issue201_suite
+        aud_rel = validate_suite_completeness(args.work_dir, args.reference, args.needlestack, "release", default_threads=args.threads, strict=strict)
+        aud_201 = validate_suite_completeness(args.work_dir, args.reference, args.needlestack, "issue201", default_threads=args.threads, strict=strict)
+        evaluate_release_suite(args.work_dir, seqs, args.out_dir, args.needlestack, audit=aud_rel)
+        s201 = evaluate_issue201_suite(args.work_dir, seqs, args.out_dir)
+        s201["provenance_audit"] = {"release": aud_rel, "issue201": aud_201}
+        (args.out_dir / "issue201_validation_summary.json").write_text(json.dumps(s201, indent=2))
 
 
 if __name__ == "__main__":

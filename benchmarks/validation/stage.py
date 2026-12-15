@@ -4,6 +4,9 @@
 import argparse
 import csv
 import gzip
+import hashlib
+import json
+import os
 import random
 import shutil
 import subprocess
@@ -30,6 +33,165 @@ TRUTH_URLS = {
     "seqc2_lbx/KnownNegatives_hg38.bed.gz": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/technical/working_group/Oncopanel/Truth_Region_VCF/KnownNegatives_hg38.bed.gz",
 }
 UCSC_REFFLAT_URL = "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/refFlat.txt.gz"
+LIVE_HASH_MAX_BYTES = 2 * 1024 * 1024
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class DigestCache:
+    """Persistent SHA-256 cache for >32 MiB staged files, keyed by resolved path and stat tuple."""
+
+    def __init__(self, cache_path: Path | None = None):
+        self.cache_path = cache_path
+        self.entries: dict[str, dict] = {}
+        self._mem_sha: dict[tuple, str] = {}
+        self._mem_samples: dict[tuple, list[str]] = {}
+        self.dirty = False
+        if cache_path and cache_path.exists():
+            try:
+                data = json.loads(cache_path.read_text())
+                if isinstance(data, dict) and isinstance(data.get("files"), dict):
+                    self.entries = data["files"]
+            except json.JSONDecodeError:
+                self.entries = {}
+
+    def _stat_sig(self, st) -> dict:
+        return {"dev": st.st_dev, "ino": st.st_ino, "size": st.st_size, "mtime_ns": st.st_mtime_ns}
+
+    def digest(self, path: Path) -> str:
+        resolved = path.resolve()
+        if not resolved.exists():
+            return "missing"
+        st = resolved.stat()
+        mkey = (str(resolved), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+        if st.st_size >= (1 << 20) and mkey in self._mem_sha:
+            return self._mem_sha[mkey]
+        if st.st_size <= LIVE_HASH_MAX_BYTES:
+            val = sha256_file(resolved)
+            if st.st_size >= (1 << 20):
+                self._mem_sha[mkey] = val
+            return val
+        key = str(resolved)
+        sig = self._stat_sig(st)
+        cur = self.entries.get(key)
+        if cur and all(cur.get(k) == v for k, v in sig.items()) and cur.get("sha256"):
+            self._mem_sha[mkey] = cur["sha256"]
+            return cur["sha256"]
+        val = sha256_file(resolved)
+        self.entries[key] = {**sig, "sha256": val, "rg_samples": cur.get("rg_samples") if cur else None}
+        self._mem_sha[mkey] = val
+        self.dirty = True
+        return val
+
+    def bam_samples(self, bam_path: Path) -> list[str]:
+        resolved = bam_path.resolve()
+        if not resolved.exists():
+            return [bam_path.stem]
+        st = resolved.stat()
+        mkey = (str(resolved), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+        if mkey in self._mem_samples:
+            return self._mem_samples[mkey]
+        key = str(resolved)
+        sig = self._stat_sig(st)
+        cur = self.entries.get(key)
+        if cur and all(cur.get(k) == v for k, v in sig.items()) and isinstance(cur.get("rg_samples"), list):
+            self._mem_samples[mkey] = cur["rg_samples"]
+            return cur["rg_samples"]
+        samples: list[str] = []
+        sam_bin = shutil.which("samtools")
+        if sam_bin:
+            p = subprocess.run([sam_bin, "view", "-H", str(resolved)], capture_output=True, text=True)
+            if p.returncode == 0:
+                seen = set()
+                for ln in p.stdout.splitlines():
+                    if ln.startswith("@RG\t"):
+                        for tok in ln.split("\t")[1:]:
+                            if tok.startswith("SM:"):
+                                sm = tok[3:]
+                                if sm not in seen:
+                                    seen.add(sm)
+                                    samples.append(sm)
+        if not samples:
+            samples = [bam_path.stem]
+        self._mem_samples[mkey] = samples
+        prev_sha = cur.get("sha256") if (cur and all(cur.get(k) == v for k, v in sig.items())) else None
+        self.entries[key] = {**sig, "sha256": prev_sha, "rg_samples": samples}
+        self.dirty = True
+        return samples
+
+    def record(self, path: Path, sha256_hex: str | None = None):
+        resolved = path.resolve()
+        if not resolved.exists():
+            return
+        st = resolved.stat()
+        if st.st_size <= LIVE_HASH_MAX_BYTES:
+            return
+        self.entries[str(resolved)] = {**self._stat_sig(st), "sha256": sha256_hex or sha256_file(resolved)}
+        self.dirty = True
+
+    def save(self):
+        if not self.cache_path or not self.dirty:
+            return
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.cache_path.with_name(f"{self.cache_path.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"schema": 1, "files": self.entries}, indent=2, sort_keys=True))
+        tmp.replace(self.cache_path)
+        self.dirty = False
+
+
+def reference_region_sha256(ref_fasta: Path, bed_path: Path | None, cache: DigestCache | None = None) -> str:
+    """Hash live FASTA sequence bytes across all target BED intervals via .fai offsets."""
+    resolved = ref_fasta.resolve()
+    if not resolved.exists():
+        return "missing"
+    fai = Path(f"{resolved}.fai")
+    if not fai.exists() or bed_path is None or not bed_path.exists():
+        return cache.digest(resolved) if cache else sha256_file(resolved)
+    idx: dict[str, tuple[int, int, int, int]] = {}
+    fai_bytes = fai.read_bytes()
+    for ln in fai_bytes.decode().splitlines():
+        if not ln:
+            continue
+        p = ln.split("\t")
+        if len(p) >= 5:
+            idx[p[0]] = (int(p[1]), int(p[2]), int(p[3]), int(p[4]))
+    h = hashlib.sha256()
+    h.update(b"fai\0")
+    h.update(hashlib.sha256(fai_bytes).digest())
+    with resolved.open("rb") as fh:
+        for ln in bed_path.read_text().splitlines():
+            if not ln or ln.startswith("#"):
+                continue
+            p = ln.split("\t")
+            chrom, s0, e0 = p[0], max(0, int(p[1])), int(p[2])
+            if chrom not in idx or e0 <= s0:
+                h.update(f"missing:{chrom}:{s0}-{e0}\n".encode())
+                continue
+            clen, offset, linebases, linewidth = idx[chrom]
+            s = min(s0, clen)
+            e = min(e0, clen)
+            if e <= s:
+                continue
+            byte_start = offset + (s // linebases) * linewidth + (s % linebases)
+            end_minus = e - 1
+            byte_end = offset + (end_minus // linebases) * linewidth + (end_minus % linebases) + 1
+            fh.seek(byte_start)
+            raw = fh.read(byte_end - byte_start).replace(b"\n", b"").replace(b"\r", b"").upper()
+            h.update(f"{chrom}:{s}-{e}:".encode())
+            h.update(raw)
+            h.update(b"\n")
+    return h.hexdigest()
+
+
+def format_bwa_read_group(sample: str) -> str:
+    """Return an escaped @RG string suitable for BWA 0.7.x `bwa mem -R`."""
+    return f"@RG\\tID:{sample}\\tSM:{sample}"
 
 
 def run_retry(cmd: list[str], retries: int = 3):
@@ -320,7 +482,7 @@ def prepare_targets_and_manifest(work_dir: Path, refflat: Path, num_batches: int
     print(f"Prepared {len(items)} staging items across {num_batches} batches -> {manifest_out}", flush=True)
 
 
-def publish_bam(local_bam: Path, out_path: Path, threads: int):
+def publish_bam(local_bam: Path, out_path: Path, threads: int, digest_cache: DigestCache | None = None):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["samtools", "index", "-@", str(threads), str(local_bam)], check=True)
     subprocess.run(["samtools", "quickcheck", str(local_bam)], check=True)
@@ -329,12 +491,18 @@ def publish_bam(local_bam: Path, out_path: Path, threads: int):
     shutil.copy2(local_bam, tmp_dst)
     shutil.copy2(str(local_bam) + ".bai", tmp_bai)
     tmp_dst.replace(out_path)
-    tmp_bai.replace(Path(str(out_path) + ".bai"))
+    bai_dst = Path(str(out_path) + ".bai")
+    tmp_bai.replace(bai_dst)
+    if digest_cache is not None:
+        digest_cache.record(out_path)
+        digest_cache.record(bai_dst)
+        digest_cache.save()
 
 
 def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int, threads: int):
     targets = work_dir / "targets"
     manifest = work_dir / "staging_items.tsv"
+    dcache = DigestCache(work_dir / "provenance_digests.json")
     rows = [r for r in csv.DictReader(manifest.open(), delimiter="\t") if int(r["batch_id"]) == batch_id]
     io_t = str(max(1, min(4, threads)))
     bwa_t = str(max(1, threads))
@@ -360,7 +528,7 @@ def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int,
                         ["samtools", "view", "-@", io_t, "-b", "-M", "-L", str(targets / "final_exome_targets_pad200_hg38.bed"), str(raw_bam)],
                         ["samtools", "addreplacerg", "-@", io_t, "-r", f"ID:{sm}\tSM:{sm}", "-m", "overwrite_all", "-o", str(clean_bam), "-"],
                     ])
-                    publish_bam(clean_bam, out_path, int(io_t))
+                    publish_bam(clean_bam, out_path, int(io_t), dcache)
                 elif kind in ("slice_cram_wgs", "slice_bam_wgs"):
                     raw_bam = work / "raw.bam"
                     cmd = ["samtools", "view", "-@", io_t, "-b", "-M", "-L", str(targets / "final_fetch_wgs_55blk_hg38.bed"), "-o", str(raw_bam), url]
@@ -369,7 +537,7 @@ def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int,
                     run_retry(cmd)
                     clean_bam = work / "clean.bam"
                     subprocess.run(["samtools", "addreplacerg", "-@", io_t, "-r", f"ID:{sm}\tSM:{sm}", "-m", "overwrite_all", "-o", str(clean_bam), str(raw_bam)], check=True)
-                    publish_bam(clean_bam, out_path, int(io_t))
+                    publish_bam(clean_bam, out_path, int(io_t), dcache)
                 elif kind in ("fetch_bam_avenio", "fetch_bam_avenio_pad200"):
                     raw_bam = work / "raw.bam"
                     run_retry(["curl", "-fsSL", "--retry", "3", "-o", str(raw_bam), url])
@@ -380,7 +548,7 @@ def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int,
                         ["samtools", "view", "-@", io_t, "-b", "-M", "-L", str(slice_bed), str(raw_bam)],
                         ["samtools", "addreplacerg", "-@", io_t, "-r", f"ID:{sm}\tSM:{sm}", "-m", "overwrite_all", "-o", str(clean_bam), "-"],
                     ])
-                    publish_bam(clean_bam, out_path, int(io_t))
+                    publish_bam(clean_bam, out_path, int(io_t), dcache)
                 elif kind == "align_avenio_fastq":
                     fq1, fq2 = url.split(";")
                     r1, r2 = work / "r1.fq.gz", work / "r2.fq.gz"
@@ -388,7 +556,7 @@ def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int,
                     run_retry(["curl", "-fsSL", "--retry", "3", "-o", str(r2), fq2])
                     dedup_bam = work / "dedup.bam"
                     run_pipe([
-                        ["bwa", "mem", "-t", bwa_t, "-R", f"@RG\tID:{sm}\tSM:{sm}", str(bwa_ref), str(r1), str(r2)],
+                        ["bwa", "mem", "-t", bwa_t, "-R", format_bwa_read_group(sm), str(bwa_ref), str(r1), str(r2)],
                         ["samtools", "fixmate", "-@", io_t, "-m", "-", "-"],
                         ["samtools", "sort", "-@", io_t, "-m", "1G", "-"],
                         ["samtools", "markdup", "-@", io_t, "-r", "-", str(dedup_bam)],
@@ -396,7 +564,7 @@ def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int,
                     subprocess.run(["samtools", "index", "-@", io_t, str(dedup_bam)], check=True)
                     clean_bam = work / "clean.bam"
                     subprocess.run(["samtools", "view", "-@", io_t, "-b", "-M", "-L", str(targets / "cohort3_avenio_shared_hg38.bed"), "-o", str(clean_bam), str(dedup_bam)], check=True)
-                    publish_bam(clean_bam, out_path, int(io_t))
+                    publish_bam(clean_bam, out_path, int(io_t), dcache)
                 elif kind == "slice_nygc_vcf":
                     clean_vcf = work / "clean.vcf.gz"
                     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -404,6 +572,8 @@ def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int,
                     subprocess.run(["bcftools", "index", "-ft", str(clean_vcf)], check=True)
                     shutil.copy2(clean_vcf, out_path)
                     shutil.copy2(str(clean_vcf) + ".tbi", str(out_path) + ".tbi")
+                    dcache.record(out_path)
+                    dcache.save()
             finally:
                 shutil.rmtree(work, ignore_errors=True)
 
@@ -437,21 +607,50 @@ def self_test():
         out_txt = root / "pipe out.txt"
         run_pipe([["python3", "-c", "print('alpha\\nbeta')"], ["python3", "-c", "import sys; sys.stdout.write(sys.stdin.read().upper())"]], stdout_path=out_txt)
         assert out_txt.read_text() == "ALPHA\nBETA\n"
+
+        # Finding A1 & A5: verify --suite parser and escaped BWA 0.7.18 @RG string.
+        rg_str = format_bwa_read_group("SEQC2_SampleEp_lowVAF")
+        assert rg_str == "@RG\\tID:SEQC2_SampleEp_lowVAF\\tSM:SEQC2_SampleEp_lowVAF" and "\t" not in rg_str
+        ap = build_arg_parser()
+        ns_rel = ap.parse_args(["--suite", "release", "--work-dir", str(root), "--reference", str(root / "r.fa")])
+        ns_base = ap.parse_args(["--suite", "baseline", "--work-dir", str(root), "--reference", str(root / "r.fa")])
+        ns_201 = ap.parse_args(["--suite", "issue201", "--work-dir", str(root), "--reference", str(root / "r.fa")])
+        assert (ns_rel.suite, ns_base.suite, ns_201.suite) == ("release", "baseline", "issue201")
+
+        # Finding B: verify live .fai-indexed reference region hash detects single-base in-place edit.
+        sam_bin = shutil.which("samtools")
+        if sam_bin:
+            ref_fa = root / "ref.fa"
+            ref_fa.write_text(">chr1\nACGTACGTAC\n>chr2\nTTTTGGGGCC\n")
+            subprocess.run([sam_bin, "faidx", str(ref_fa)], check=True)
+            bed = root / "t.bed"
+            bed.write_text("chr1\t2\t6\nchr2\t4\t8\n")
+            h1 = reference_region_sha256(ref_fa, bed)
+            # Mutate one nucleotide inside chr1:2-6 keeping identical file byte size.
+            ref_fa.write_text(">chr1\nACTTACGTAC\n>chr2\nTTTTGGGGCC\n")
+            h2 = reference_region_sha256(ref_fa, bed)
+            assert h1 != h2
     print("stage.py self-test OK")
 
 
-def main():
+def build_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--suite", choices=["release", "baseline", "issue201"], default="release", help="Validation suite to stage (release and issue201 include expanded cohorts; baseline stages initial 4 cohorts)")
     ap.add_argument("--work-dir", type=Path, help="Workspace directory for targets and staged public_data")
     ap.add_argument("--reference", type=Path, help="Indexed GRCh38 FASTA")
     ap.add_argument("--bwa-index", type=Path, help="BWA index prefix for GRCh38 (defaults to --reference)")
     ap.add_argument("--refflat", type=Path, help="Optional local refFlat.txt.gz (downloaded from UCSC if omitted)")
     ap.add_argument("--threads", type=int, default=4, help="Worker threads per staging task")
     ap.add_argument("--num-batches", type=int, default=24)
-    ap.add_argument("--baseline-only", action="store_true", help="Stage only the initial four-cohort baseline inputs")
+    ap.add_argument("--baseline-only", action="store_true", help="Alias for --suite baseline")
     ap.add_argument("--prepare-only", action="store_true", help="Only fetch truth sets and generate target BEDs + staging_items.tsv")
     ap.add_argument("--batch", type=int, help="Execute one batch ID (1..num-batches); omit to run all batches sequentially")
+    return ap
+
+
+def main():
+    ap = build_arg_parser()
     args = ap.parse_args()
     if args.self_test:
         self_test()
@@ -459,9 +658,10 @@ def main():
     if not args.work_dir or not args.reference:
         ap.error("--work-dir and --reference are required")
     bwa_ref = args.bwa_index or args.reference
+    include_expanded = (args.suite != "baseline") and not args.baseline_only
     if not (args.work_dir / "staging_items.tsv").exists() or args.prepare_only:
         rf = fetch_truth_and_annotations(args.work_dir / "public_data/truth", args.refflat)
-        prepare_targets_and_manifest(args.work_dir, rf, args.num_batches, include_expanded=not args.baseline_only)
+        prepare_targets_and_manifest(args.work_dir, rf, args.num_batches, include_expanded=include_expanded)
     if args.prepare_only:
         return
     batches = [args.batch] if args.batch else list(range(1, args.num_batches + 1))

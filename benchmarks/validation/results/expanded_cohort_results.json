@@ -165,6 +165,13 @@
           "recall": 0.8182
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 78,
+        "n_clinical_backgrounds": 76,
+        "clinical_background_processing": "PosDeduped",
+        "seqc2_control_and_spike_processing": "PosDeduped",
+        "interpretation_note": "Matched position-deduplicated backgrounds and SEQC2 controls."
+      },
       "dispersion": {
         "n_sites": 454,
         "median_err": 0.0002212,
@@ -186,19 +193,19 @@
         "pairs": [],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpgm0x9fh1/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpgm0x9fh1/calls.vcf"
+          "<TMP_DIR>/calls.vcf"
         ],
         "wall_sec": 581.793,
         "n_emitted_records": 454,
@@ -368,6 +375,13 @@
           "recall": 0.8182
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 78,
+        "n_clinical_backgrounds": 76,
+        "clinical_background_processing": "PosDeduped",
+        "seqc2_control_and_spike_processing": "PosDeduped",
+        "interpretation_note": "Matched position-deduplicated backgrounds and SEQC2 controls."
+      },
       "dispersion": {
         "n_sites": 445,
         "median_err": 0.0001417,
@@ -392,19 +406,19 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxxzg5tpj/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxxzg5tpj/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "-Q",
           "25"
         ],
@@ -620,6 +634,13 @@
           "recall": 0.8182
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 78,
+        "n_clinical_backgrounds": 76,
+        "clinical_background_processing": "UMI_Deduped",
+        "seqc2_control_and_spike_processing": "PosDeduped",
+        "interpretation_note": "Clinical background donors are UMI-deduplicated (Deduped), whereas SEQC2 SampleBf, SampleEp, and SampleDf retain position-deduplicated inputs (PosDeduped); SampleBf false-positive counts reflect both SIG=0.001 floor collapse on clean UMI backgrounds and this background-vs-control deduplication difference."
+      },
       "dispersion": {
         "n_sites": 5570,
         "median_err": 4.3e-06,
@@ -641,19 +662,19 @@
         "pairs": [],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpatlwctan/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpatlwctan/calls.vcf"
+          "<TMP_DIR>/calls.vcf"
         ],
         "wall_sec": 1093.787,
         "n_emitted_records": 5570,
@@ -869,6 +890,13 @@
           "recall": 0.8182
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 78,
+        "n_clinical_backgrounds": 76,
+        "clinical_background_processing": "UMI_Deduped",
+        "seqc2_control_and_spike_processing": "PosDeduped",
+        "interpretation_note": "Clinical background donors are UMI-deduplicated (Deduped), whereas SEQC2 SampleBf, SampleEp, and SampleDf retain position-deduplicated inputs (PosDeduped); SampleBf false-positive counts reflect both SIG=0.001 floor collapse on clean UMI backgrounds and this background-vs-control deduplication difference."
+      },
       "dispersion": {
         "n_sites": 3439,
         "median_err": 4.7e-06,
@@ -893,19 +921,19 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056550/tmpug0yc6no/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056550/tmpug0yc6no/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "-Q",
           "25"
         ],
@@ -1087,6 +1115,13 @@
           "recall": 0.8889
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 78,
+        "n_clinical_backgrounds": 76,
+        "clinical_background_processing": "PosDeduped",
+        "seqc2_control_and_spike_processing": "PosDeduped",
+        "interpretation_note": "Matched position-deduplicated backgrounds and SEQC2 controls."
+      },
       "dispersion": {
         "n_sites": 534,
         "median_err": 0.0002176,
@@ -1108,19 +1143,19 @@
         "pairs": [],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpshfqkxg5/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpshfqkxg5/calls.vcf"
+          "<TMP_DIR>/calls.vcf"
         ],
         "wall_sec": 504.649,
         "n_emitted_records": 534,
@@ -1289,6 +1324,13 @@
           "recall": 0.8889
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 78,
+        "n_clinical_backgrounds": 76,
+        "clinical_background_processing": "PosDeduped",
+        "seqc2_control_and_spike_processing": "PosDeduped",
+        "interpretation_note": "Matched position-deduplicated backgrounds and SEQC2 controls."
+      },
       "dispersion": {
         "n_sites": 511,
         "median_err": 0.0001406,
@@ -1313,19 +1355,19 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_15/tmpn5moid8y/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_15/tmpn5moid8y/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "-Q",
           "25"
         ],
@@ -1540,6 +1582,13 @@
           "recall": 0.8889
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 78,
+        "n_clinical_backgrounds": 76,
+        "clinical_background_processing": "UMI_Deduped",
+        "seqc2_control_and_spike_processing": "PosDeduped",
+        "interpretation_note": "Clinical background donors are UMI-deduplicated (Deduped), whereas SEQC2 SampleBf, SampleEp, and SampleDf retain position-deduplicated inputs (PosDeduped); SampleBf false-positive counts reflect both SIG=0.001 floor collapse on clean UMI backgrounds and this background-vs-control deduplication difference."
+      },
       "dispersion": {
         "n_sites": 5947,
         "median_err": 4.4e-06,
@@ -1561,19 +1610,19 @@
         "pairs": [],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpz70m1m9y/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpz70m1m9y/calls.vcf"
+          "<TMP_DIR>/calls.vcf"
         ],
         "wall_sec": 1238.694,
         "n_emitted_records": 5947,
@@ -1784,6 +1833,13 @@
           "recall": 0.8889
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 78,
+        "n_clinical_backgrounds": 76,
+        "clinical_background_processing": "UMI_Deduped",
+        "seqc2_control_and_spike_processing": "PosDeduped",
+        "interpretation_note": "Clinical background donors are UMI-deduplicated (Deduped), whereas SEQC2 SampleBf, SampleEp, and SampleDf retain position-deduplicated inputs (PosDeduped); SampleBf false-positive counts reflect both SIG=0.001 floor collapse on clean UMI backgrounds and this background-vs-control deduplication difference."
+      },
       "dispersion": {
         "n_sites": 3502,
         "median_err": 4.8e-06,
@@ -1808,19 +1864,19 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_3/tmp71dqx026/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_3/tmp71dqx026/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "-Q",
           "25"
         ],
@@ -2033,6 +2089,15 @@
           "recall": 0.5455
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 125,
+        "n_clinical_backgrounds": 123,
+        "n_neg_controls": 1,
+        "n_spike_samples": 1,
+        "clinical_background_processing": "UMI_Deduped (76 PRJEB45628 + 47 PRJEB110902 = 123 donors)",
+        "seqc2_control_and_spike_processing": "PosDeduped (SampleBf + 1 spike = 2 samples; 125 BAMs total)",
+        "interpretation_note": "Clinical background donors are UMI-deduplicated (Deduped), whereas SEQC2 SampleBf, SampleEp, and SampleDf retain position-deduplicated inputs (PosDeduped); SampleBf false-positive counts reflect both SIG=0.001 floor collapse on clean UMI backgrounds and this background-vs-control deduplication difference."
+      },
       "prjeb45628_76_bg_lowvaf_per_donor": 21.684,
       "prjeb110902_47_bg_lowvaf_per_donor": 54.149,
       "dispersion": {
@@ -2056,19 +2121,19 @@
         "pairs": [],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_4/tmprgz7dnp8/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_4/tmprgz7dnp8/calls.vcf"
+          "<TMP_DIR>/calls.vcf"
         ],
         "wall_sec": 1747.731,
         "n_emitted_records": 6691,
@@ -2271,6 +2336,15 @@
           "recall": 0.4545
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 125,
+        "n_clinical_backgrounds": 123,
+        "n_neg_controls": 1,
+        "n_spike_samples": 1,
+        "clinical_background_processing": "UMI_Deduped (76 PRJEB45628 + 47 PRJEB110902 = 123 donors)",
+        "seqc2_control_and_spike_processing": "PosDeduped (SampleBf + 1 spike = 2 samples; 125 BAMs total)",
+        "interpretation_note": "Clinical background donors are UMI-deduplicated (Deduped), whereas SEQC2 SampleBf, SampleEp, and SampleDf retain position-deduplicated inputs (PosDeduped); SampleBf false-positive counts reflect both SIG=0.001 floor collapse on clean UMI backgrounds and this background-vs-control deduplication difference."
+      },
       "prjeb45628_76_bg_lowvaf_per_donor": 21.158,
       "prjeb110902_47_bg_lowvaf_per_donor": 49.872,
       "dispersion": {
@@ -2297,19 +2371,19 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpzmedtgbv/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpzmedtgbv/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "-Q",
           "25"
         ],
@@ -2522,6 +2596,15 @@
           "recall": 0.6111
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 125,
+        "n_clinical_backgrounds": 123,
+        "n_neg_controls": 1,
+        "n_spike_samples": 1,
+        "clinical_background_processing": "UMI_Deduped (76 PRJEB45628 + 47 PRJEB110902 = 123 donors)",
+        "seqc2_control_and_spike_processing": "PosDeduped (SampleBf + 1 spike = 2 samples; 125 BAMs total)",
+        "interpretation_note": "Clinical background donors are UMI-deduplicated (Deduped), whereas SEQC2 SampleBf, SampleEp, and SampleDf retain position-deduplicated inputs (PosDeduped); SampleBf false-positive counts reflect both SIG=0.001 floor collapse on clean UMI backgrounds and this background-vs-control deduplication difference."
+      },
       "prjeb45628_76_bg_lowvaf_per_donor": 21.632,
       "prjeb110902_47_bg_lowvaf_per_donor": 53.596,
       "dispersion": {
@@ -2545,19 +2628,19 @@
         "pairs": [],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_6/tmpo3kpgtt8/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_6/tmpo3kpgtt8/calls.vcf"
+          "<TMP_DIR>/calls.vcf"
         ],
         "wall_sec": 1920.977,
         "n_emitted_records": 7036,
@@ -2758,6 +2841,15 @@
           "recall": 0.6111
         }
       },
+      "experiment_composition": {
+        "n_total_bams": 125,
+        "n_clinical_backgrounds": 123,
+        "n_neg_controls": 1,
+        "n_spike_samples": 1,
+        "clinical_background_processing": "UMI_Deduped (76 PRJEB45628 + 47 PRJEB110902 = 123 donors)",
+        "seqc2_control_and_spike_processing": "PosDeduped (SampleBf + 1 spike = 2 samples; 125 BAMs total)",
+        "interpretation_note": "Clinical background donors are UMI-deduplicated (Deduped), whereas SEQC2 SampleBf, SampleEp, and SampleDf retain position-deduplicated inputs (PosDeduped); SampleBf false-positive counts reflect both SIG=0.001 floor collapse on clean UMI backgrounds and this background-vs-control deduplication difference."
+      },
       "prjeb45628_76_bg_lowvaf_per_donor": 20.868,
       "prjeb110902_47_bg_lowvaf_per_donor": 48.766,
       "dispersion": {
@@ -2784,19 +2876,19 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpz9qk59x2/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpz9qk59x2/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "-Q",
           "25"
         ],
@@ -2810,7 +2902,13 @@
   },
   "cohort3c_n125_scaling": {
     "c3c_n125_v200_q13": {
-      "note": "126-BAM scaling exercise co-fitting Ep and Df (shared spike-ins appear as doubletons; use c3c_n124_single_spike for singleton sensitivity).",
+      "note": "126-BAM combined scaling exercise (123 clinical UMI backgrounds + SampleBf + SampleEp + SampleDf; shared spike-ins appear as doubletons; use single-spike 125-BAM runs for singleton sensitivity).",
+      "experiment_composition": {
+        "n_total_bams": 126,
+        "n_clinical_backgrounds": 123,
+        "n_neg_controls": 1,
+        "n_spike_samples": 2
+      },
       "prjeb45628_76_bg_lowvaf_per_donor": 20.697,
       "prjeb110902_47_bg_lowvaf_per_donor": 51.106,
       "dispersion": {
@@ -2834,19 +2932,19 @@
         "pairs": [],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpi8fxb6xk/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpi8fxb6xk/calls.vcf"
+          "<TMP_DIR>/calls.vcf"
         ],
         "wall_sec": 1924.055,
         "n_emitted_records": 7649,
@@ -2856,7 +2954,13 @@
       }
     },
     "c3c_n125_v200_q25": {
-      "note": "126-BAM scaling exercise co-fitting Ep and Df (shared spike-ins appear as doubletons; use c3c_n124_single_spike for singleton sensitivity).",
+      "note": "126-BAM combined scaling exercise (123 clinical UMI backgrounds + SampleBf + SampleEp + SampleDf; shared spike-ins appear as doubletons; use single-spike 125-BAM runs for singleton sensitivity).",
+      "experiment_composition": {
+        "n_total_bams": 126,
+        "n_clinical_backgrounds": 123,
+        "n_neg_controls": 1,
+        "n_spike_samples": 2
+      },
       "prjeb45628_76_bg_lowvaf_per_donor": 20.118,
       "prjeb110902_47_bg_lowvaf_per_donor": 47.213,
       "dispersion": {
@@ -2883,19 +2987,19 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "<WORK_DIR>/targets/cohort3_avenio_shared_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpuhgt3fnm/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpuhgt3fnm/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "-Q",
           "25"
         ],
@@ -2997,6 +3101,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 12,
+        "tp_exact": 12,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.54545,
+        "recall_95": [
+          0.3466,
+          0.7308
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.75751,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 67,
         "SOMATIC": 105,
@@ -3010,17 +3135,97 @@
         "NEG_StrandBias": 2,
         "UNKNOWN": 7
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 7,
+          "recall": 0.2121
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 91,
+          "recall": 0.7054
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 16,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 4,
+          "tp": 2,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 96,
+          "recall": 0.7385
+        },
+        "vaf_lt1.5pct": {
+          "truth": 14,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 105,
-          "recall": 0.6034
+        "ao_0_covered": {
+          "truth": 16,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 4,
+          "tp": 2,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 96,
+          "recall": 0.7385
+        },
+        "vaf_lt1.5pct": {
+          "truth": 14,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140823389:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 451,
           "t_ao": 11,
           "t_af": 0.0244,
@@ -3037,6 +3242,7 @@
         {
           "site": "chr5:140823446:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 633,
           "t_ao": 10,
           "t_af": 0.0158,
@@ -3068,21 +3274,21 @@
         ],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp11bp5j03/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp11bp5j03/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp11bp5j03/tn_pairs.txt"
+          "<TMP_DIR>/tn_pairs.txt"
         ],
         "wall_sec": 167.532,
         "n_emitted_records": 2104,
@@ -3180,6 +3386,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 8,
+        "tp_exact": 8,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.36364,
+        "recall_95": [
+          0.19733,
+          0.57048
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.67559,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 74,
         "SOMATIC": 100
@@ -3192,17 +3419,97 @@
         "UNKNOWN": 8,
         "NEG_StrandBias": 1
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 6,
+          "recall": 0.1818
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 88,
+          "recall": 0.6822
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 18,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 5,
+          "tp": 2,
+          "recall": 0.4
+        },
+        "vaf_6_15pct": {
+          "truth": 12,
+          "tp": 7,
+          "recall": 0.5833
+        },
+        "vaf_ge15pct": {
+          "truth": 123,
+          "tp": 91,
+          "recall": 0.7398
+        },
+        "vaf_lt1.5pct": {
+          "truth": 14,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 100,
-          "recall": 0.5747
+        "ao_0_covered": {
+          "truth": 18,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 5,
+          "tp": 2,
+          "recall": 0.4
+        },
+        "vaf_6_15pct": {
+          "truth": 12,
+          "tp": 7,
+          "recall": 0.5833
+        },
+        "vaf_ge15pct": {
+          "truth": 123,
+          "tp": 91,
+          "recall": 0.7398
+        },
+        "vaf_lt1.5pct": {
+          "truth": 14,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140823446:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 632,
           "t_ao": 9,
           "t_af": 0.0142,
@@ -3237,21 +3544,21 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_11/tmpjvvhiury/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_11/tmpjvvhiury/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_11/tmpjvvhiury/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "-Q",
           "25"
         ],
@@ -3351,6 +3658,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 66,
         "SOMATIC": 104,
@@ -3364,17 +3692,97 @@
         "NEG_StrandBias": 2,
         "UNKNOWN": 5
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 8,
+          "recall": 0.2424
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 89,
+          "recall": 0.6899
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 16,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 2,
+          "recall": 0.6667
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 131,
+          "tp": 95,
+          "recall": 0.7252
+        },
+        "vaf_lt1.5pct": {
+          "truth": 14,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 104,
-          "recall": 0.5977
+        "ao_0_covered": {
+          "truth": 16,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 2,
+          "recall": 0.6667
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 131,
+          "tp": 95,
+          "recall": 0.7252
+        },
+        "vaf_lt1.5pct": {
+          "truth": 14,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140823446:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 633,
           "t_ao": 10,
           "t_af": 0.0158,
@@ -3389,6 +3797,7 @@
         {
           "site": "chr8:125043973:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 521,
           "t_ao": 9,
           "t_af": 0.0173,
@@ -3422,21 +3831,21 @@
           "-B"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_12/tmpelle9c2r/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_12/tmpelle9c2r/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_12/tmpelle9c2r/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "-B"
         ],
         "wall_sec": 104.427,
@@ -3535,6 +3944,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 14,
+        "tp_exact": 14,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.63636,
+        "recall_95": [
+          0.42952,
+          0.80267
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.78469,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 64,
         "SOMATIC": 110
@@ -3546,17 +3976,97 @@
         "GERMLINE_CONFIRMED": 66,
         "UNKNOWN": 7
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 8,
+          "recall": 0.2424
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 95,
+          "recall": 0.7364
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 16,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 4,
+          "tp": 3,
+          "recall": 0.75
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 100,
+          "recall": 0.7692
+        },
+        "vaf_lt1.5pct": {
+          "truth": 14,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 110,
-          "recall": 0.6322
+        "ao_0_covered": {
+          "truth": 16,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 4,
+          "tp": 3,
+          "recall": 0.75
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 100,
+          "recall": 0.7692
+        },
+        "vaf_lt1.5pct": {
+          "truth": 14,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140823389:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 451,
           "t_ao": 11,
           "t_af": 0.0244,
@@ -3571,6 +4081,7 @@
         {
           "site": "chr5:140823446:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 633,
           "t_ao": 10,
           "t_af": 0.0158,
@@ -3585,6 +4096,7 @@
         {
           "site": "chr5:140841427:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 241,
           "t_ao": 10,
           "t_af": 0.0415,
@@ -3599,6 +4111,7 @@
         {
           "site": "chr11:63575072:C>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 92,
           "t_ao": 4,
           "t_af": 0.0435,
@@ -3613,6 +4126,7 @@
         {
           "site": "chr12:882935:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 187,
           "t_ao": 8,
           "t_af": 0.0428,
@@ -3627,6 +4141,7 @@
         {
           "site": "chr15:43398026:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 62,
           "t_ao": 4,
           "t_af": 0.0645,
@@ -3660,21 +4175,21 @@
           "--legacy-model"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_13/tmph9s01xta/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_13/tmph9s01xta/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_13/tmph9s01xta/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "--legacy-model"
         ],
         "wall_sec": 281.415,
@@ -3770,6 +4285,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 10,
+        "tp_exact": 10,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.45455,
+        "recall_95": [
+          0.2692,
+          0.6534
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.72247,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 74,
         "SOMATIC": 73,
@@ -3783,17 +4319,107 @@
         "GERMLINE_CONFIRMED": 97,
         "UNKNOWN": 4
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 4,
+          "recall": 0.1212
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 63,
+          "recall": 0.4884
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 20,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_3_6pct": {
+          "truth": 6,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_6_15pct": {
+          "truth": 11,
+          "tp": 5,
+          "recall": 0.4545
+        },
+        "vaf_ge15pct": {
+          "truth": 124,
+          "tp": 67,
+          "recall": 0.5403
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 73,
-          "recall": 0.4195
+        "ao_0_covered": {
+          "truth": 20,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_3_6pct": {
+          "truth": 6,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_6_15pct": {
+          "truth": 11,
+          "tp": 5,
+          "recall": 0.4545
+        },
+        "vaf_ge15pct": {
+          "truth": 124,
+          "tp": 67,
+          "recall": 0.5403
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140796563:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 290,
           "t_ao": 15,
           "t_af": 0.0517,
@@ -3808,6 +4434,7 @@
         {
           "site": "chr5:140796578:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 364,
           "t_ao": 15,
           "t_af": 0.0412,
@@ -3839,21 +4466,21 @@
         ],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpm7363hl2/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpm7363hl2/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpm7363hl2/tn_pairs.txt"
+          "<TMP_DIR>/tn_pairs.txt"
         ],
         "wall_sec": 131.417,
         "n_emitted_records": 2053,
@@ -3948,6 +4575,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 8,
+        "tp_exact": 8,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.36364,
+        "recall_95": [
+          0.19733,
+          0.57048
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.67559,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 77,
         "SOMATIC": 73,
@@ -3961,11 +4609,100 @@
         "GERMLINE_CONFIRMED": 91,
         "UNKNOWN": 6
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 4,
+          "recall": 0.1212
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 63,
+          "recall": 0.4884
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 22,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 6,
+          "tp": 1,
+          "recall": 0.1667
+        },
+        "vaf_6_15pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_ge15pct": {
+          "truth": 121,
+          "tp": 66,
+          "recall": 0.5455
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 73,
-          "recall": 0.4195
+        "ao_0_covered": {
+          "truth": 22,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 6,
+          "tp": 1,
+          "recall": 0.1667
+        },
+        "vaf_6_15pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_ge15pct": {
+          "truth": 121,
+          "tp": 66,
+          "recall": 0.5455
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [],
@@ -3991,21 +4728,21 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0au6gcip/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0au6gcip/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0au6gcip/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "-Q",
           "25"
         ],
@@ -4102,6 +4839,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 10,
+        "tp_exact": 10,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.45455,
+        "recall_95": [
+          0.2692,
+          0.6534
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.72247,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 72,
         "SOMATIC": 71,
@@ -4116,17 +4874,107 @@
         "NEG_StrandBias": 1,
         "UNKNOWN": 4
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 4,
+          "recall": 0.1212
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 61,
+          "recall": 0.4729
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 20,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_3_6pct": {
+          "truth": 6,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_6_15pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_ge15pct": {
+          "truth": 125,
+          "tp": 65,
+          "recall": 0.52
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 71,
-          "recall": 0.408
+        "ao_0_covered": {
+          "truth": 20,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_3_6pct": {
+          "truth": 6,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_6_15pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_ge15pct": {
+          "truth": 125,
+          "tp": 65,
+          "recall": 0.52
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140796563:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 291,
           "t_ao": 15,
           "t_af": 0.0515,
@@ -4141,6 +4989,7 @@
         {
           "site": "chr5:140796578:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 364,
           "t_ao": 15,
           "t_af": 0.0412,
@@ -4174,21 +5023,21 @@
           "-B"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpd6ajc9d9/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpd6ajc9d9/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpd6ajc9d9/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "-B"
         ],
         "wall_sec": 95.005,
@@ -4287,6 +5136,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 10,
+        "tp_exact": 10,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.45455,
+        "recall_95": [
+          0.2692,
+          0.6534
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.72247,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 69,
         "SOMATIC": 76,
@@ -4300,17 +5170,107 @@
         "GERMLINE_CONFIRMED": 62,
         "UNKNOWN": 6
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 5,
+          "recall": 0.1515
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 65,
+          "recall": 0.5039
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 20,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_3_6pct": {
+          "truth": 6,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_6_15pct": {
+          "truth": 11,
+          "tp": 5,
+          "recall": 0.4545
+        },
+        "vaf_ge15pct": {
+          "truth": 124,
+          "tp": 70,
+          "recall": 0.5645
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 76,
-          "recall": 0.4368
+        "ao_0_covered": {
+          "truth": 20,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_3_6pct": {
+          "truth": 6,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_6_15pct": {
+          "truth": 11,
+          "tp": 5,
+          "recall": 0.4545
+        },
+        "vaf_ge15pct": {
+          "truth": 124,
+          "tp": 70,
+          "recall": 0.5645
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140796497:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 164,
           "t_ao": 9,
           "t_af": 0.0549,
@@ -4325,6 +5285,7 @@
         {
           "site": "chr5:140796563:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 290,
           "t_ao": 15,
           "t_af": 0.0517,
@@ -4339,6 +5300,7 @@
         {
           "site": "chr5:140796578:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 364,
           "t_ao": 15,
           "t_af": 0.0412,
@@ -4353,6 +5315,7 @@
         {
           "site": "chr5:140841423:C>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 89,
           "t_ao": 9,
           "t_af": 0.1011,
@@ -4367,6 +5330,7 @@
         {
           "site": "chr5:140841427:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 90,
           "t_ao": 12,
           "t_af": 0.1333,
@@ -4400,21 +5364,21 @@
           "--legacy-model"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "--legacy-model"
         ],
         "wall_sec": 227.2,
@@ -4513,6 +5477,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 12,
+        "tp_exact": 12,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.54545,
+        "recall_95": [
+          0.3466,
+          0.7308
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.75751,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 69,
         "SOMATIC": 100,
@@ -4526,11 +5511,90 @@
         "UNKNOWN": 3,
         "NEG_StrandBias": 2
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 7,
+          "recall": 0.2121
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 86,
+          "recall": 0.6667
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 17,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 7,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 92,
+          "recall": 0.7077
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 100,
-          "recall": 0.5747
+        "ao_0_covered": {
+          "truth": 17,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 7,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 92,
+          "recall": 0.7077
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [],
@@ -4553,21 +5617,21 @@
         ],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpl8xdhk7_/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpl8xdhk7_/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpl8xdhk7_/tn_pairs.txt"
+          "<TMP_DIR>/tn_pairs.txt"
         ],
         "wall_sec": 139.275,
         "n_emitted_records": 2094,
@@ -4665,6 +5729,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 9,
+        "tp_exact": 9,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.40909,
+        "recall_95": [
+          0.23256,
+          0.61265
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.70085,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 75,
         "SOMATIC": 96,
@@ -4678,11 +5763,90 @@
         "UNKNOWN": 6,
         "NEG_StrandBias": 2
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 6,
+          "recall": 0.1818
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 83,
+          "recall": 0.6434
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 9,
+          "tp": 1,
+          "recall": 0.1111
+        },
+        "vaf_3_6pct": {
+          "truth": 7,
+          "tp": 4,
+          "recall": 0.5714
+        },
+        "vaf_6_15pct": {
+          "truth": 7,
+          "tp": 4,
+          "recall": 0.5714
+        },
+        "vaf_ge15pct": {
+          "truth": 124,
+          "tp": 87,
+          "recall": 0.7016
+        },
+        "vaf_lt1.5pct": {
+          "truth": 8,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 96,
-          "recall": 0.5517
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 9,
+          "tp": 1,
+          "recall": 0.1111
+        },
+        "vaf_3_6pct": {
+          "truth": 7,
+          "tp": 4,
+          "recall": 0.5714
+        },
+        "vaf_6_15pct": {
+          "truth": 7,
+          "tp": 4,
+          "recall": 0.5714
+        },
+        "vaf_ge15pct": {
+          "truth": 124,
+          "tp": 87,
+          "recall": 0.7016
+        },
+        "vaf_lt1.5pct": {
+          "truth": 8,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [],
@@ -4708,21 +5872,21 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_3/tmpsccekg68/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_3/tmpsccekg68/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_3/tmpsccekg68/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "-Q",
           "25"
         ],
@@ -4822,6 +5986,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 68,
         "SOMATIC": 100,
@@ -4835,17 +6020,97 @@
         "UNKNOWN": 4,
         "NEG_StrandBias": 2
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 8,
+          "recall": 0.2424
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 85,
+          "recall": 0.6589
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 17,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 6,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 131,
+          "tp": 92,
+          "recall": 0.7023
+        },
+        "vaf_lt1.5pct": {
+          "truth": 8,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 100,
-          "recall": 0.5747
+        "ao_0_covered": {
+          "truth": 17,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 6,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 131,
+          "tp": 92,
+          "recall": 0.7023
+        },
+        "vaf_lt1.5pct": {
+          "truth": 8,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr8:123220231:A>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 393,
           "t_ao": 4,
           "t_af": 0.0102,
@@ -4882,21 +6147,21 @@
           "-B"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_4/tmpc7l61j1j/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_4/tmpc7l61j1j/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_4/tmpc7l61j1j/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "-B"
         ],
         "wall_sec": 98.583,
@@ -4995,6 +6260,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 65,
         "SOMATIC": 107,
@@ -5007,17 +6293,97 @@
         "GERMLINE_CONFIRMED": 68,
         "UNKNOWN": 6
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 7,
+          "recall": 0.2121
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 93,
+          "recall": 0.7209
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 17,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 7,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 2,
+          "tp": 2,
+          "recall": 1.0
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 98,
+          "recall": 0.7538
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 107,
-          "recall": 0.6149
+        "ao_0_covered": {
+          "truth": 17,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 7,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 2,
+          "tp": 2,
+          "recall": 1.0
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 98,
+          "recall": 0.7538
+        },
+        "vaf_lt1.5pct": {
+          "truth": 9,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr2:189458749:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 83,
           "t_ao": 4,
           "t_af": 0.0482,
@@ -5032,6 +6398,7 @@
         {
           "site": "chr5:140438425:G>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 76,
           "t_ao": 9,
           "t_af": 0.1184,
@@ -5046,6 +6413,7 @@
         {
           "site": "chr7:100099448:T>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 185,
           "t_ao": 10,
           "t_af": 0.0541,
@@ -5060,6 +6428,7 @@
         {
           "site": "chr15:43398026:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 60,
           "t_ao": 4,
           "t_af": 0.0667,
@@ -5095,21 +6464,21 @@
           "--legacy-model"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpus7q32hm/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpus7q32hm/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpus7q32hm/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "--legacy-model"
         ],
         "wall_sec": 242.444,
@@ -5205,6 +6574,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 8,
+        "tp_exact": 8,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.36364,
+        "recall_95": [
+          0.19733,
+          0.57048
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.67559,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 69,
         "GERMLINE_CONFIRMED": 40,
@@ -5219,17 +6609,107 @@
         "NEG_StrandBias": 2,
         "UNKNOWN": 2
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 6,
+          "recall": 0.1818
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 44,
+          "recall": 0.3411
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 6,
+          "recall": 0.6667
+        },
+        "vaf_ge15pct": {
+          "truth": 128,
+          "tp": 49,
+          "recall": 0.3828
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 56,
-          "recall": 0.3218
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 6,
+          "recall": 0.6667
+        },
+        "vaf_ge15pct": {
+          "truth": 128,
+          "tp": 49,
+          "recall": 0.3828
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr2:177233363:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 255,
           "t_ao": 6,
           "t_af": 0.0235,
@@ -5247,6 +6727,7 @@
         {
           "site": "chr5:140823371:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 335,
           "t_ao": 13,
           "t_af": 0.0388,
@@ -5263,6 +6744,7 @@
         {
           "site": "chr5:140823379:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 366,
           "t_ao": 13,
           "t_af": 0.0355,
@@ -5277,6 +6759,7 @@
         {
           "site": "chr5:140823392:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 427,
           "t_ao": 13,
           "t_af": 0.0304,
@@ -5291,6 +6774,7 @@
         {
           "site": "chr5:140841427:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 167,
           "t_ao": 15,
           "t_af": 0.0898,
@@ -5322,21 +6806,21 @@
         ],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_6/tmph4ttjf94/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_6/tmph4ttjf94/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_6/tmph4ttjf94/tn_pairs.txt"
+          "<TMP_DIR>/tn_pairs.txt"
         ],
         "wall_sec": 160.584,
         "n_emitted_records": 2083,
@@ -5434,6 +6918,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 8,
+        "tp_exact": 8,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.36364,
+        "recall_95": [
+          0.19733,
+          0.57048
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.67559,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 73,
         "GERMLINE_CONFIRMED": 40,
@@ -5448,17 +6953,107 @@
         "UNKNOWN": 3,
         "NEG_StrandBias": 1
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 5,
+          "recall": 0.1515
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 44,
+          "recall": 0.3411
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 20,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 5,
+          "tp": 2,
+          "recall": 0.4
+        },
+        "vaf_6_15pct": {
+          "truth": 12,
+          "tp": 5,
+          "recall": 0.4167
+        },
+        "vaf_ge15pct": {
+          "truth": 122,
+          "tp": 48,
+          "recall": 0.3934
+        },
+        "vaf_lt1.5pct": {
+          "truth": 12,
+          "tp": 1,
+          "recall": 0.0833
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 56,
-          "recall": 0.3218
+        "ao_0_covered": {
+          "truth": 20,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 5,
+          "tp": 2,
+          "recall": 0.4
+        },
+        "vaf_6_15pct": {
+          "truth": 12,
+          "tp": 5,
+          "recall": 0.4167
+        },
+        "vaf_ge15pct": {
+          "truth": 122,
+          "tp": 48,
+          "recall": 0.3934
+        },
+        "vaf_lt1.5pct": {
+          "truth": 12,
+          "tp": 1,
+          "recall": 0.0833
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140823371:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 335,
           "t_ao": 13,
           "t_af": 0.0388,
@@ -5473,6 +7068,7 @@
         {
           "site": "chr5:140823379:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 366,
           "t_ao": 13,
           "t_af": 0.0355,
@@ -5487,6 +7083,7 @@
         {
           "site": "chr5:140841427:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 162,
           "t_ao": 11,
           "t_af": 0.0679,
@@ -5521,21 +7118,21 @@
           "25"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpgbx1_l7e/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpgbx1_l7e/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpgbx1_l7e/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "-Q",
           "25"
         ],
@@ -5632,6 +7229,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 9,
+        "tp_exact": 9,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.40909,
+        "recall_95": [
+          0.23256,
+          0.61265
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.70085,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 68,
         "GERMLINE_CONFIRMED": 39,
@@ -5646,17 +7264,107 @@
         "NEG_StrandBias": 2,
         "UNKNOWN": 2
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 5,
+          "recall": 0.5
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 7,
+          "recall": 0.2121
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 44,
+          "recall": 0.3411
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 18,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_6_15pct": {
+          "truth": 8,
+          "tp": 5,
+          "recall": 0.625
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 51,
+          "recall": 0.3923
+        },
+        "vaf_lt1.5pct": {
+          "truth": 11,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 57,
-          "recall": 0.3276
+        "ao_0_covered": {
+          "truth": 18,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_6_15pct": {
+          "truth": 8,
+          "tp": 5,
+          "recall": 0.625
+        },
+        "vaf_ge15pct": {
+          "truth": 130,
+          "tp": 51,
+          "recall": 0.3923
+        },
+        "vaf_lt1.5pct": {
+          "truth": 11,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr2:177233363:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 255,
           "t_ao": 6,
           "t_af": 0.0235,
@@ -5674,6 +7382,7 @@
         {
           "site": "chr5:140823371:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 335,
           "t_ao": 13,
           "t_af": 0.0388,
@@ -5690,6 +7399,7 @@
         {
           "site": "chr5:140823379:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 366,
           "t_ao": 13,
           "t_af": 0.0355,
@@ -5704,6 +7414,7 @@
         {
           "site": "chr5:140823392:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 427,
           "t_ao": 13,
           "t_af": 0.0304,
@@ -5718,6 +7429,7 @@
         {
           "site": "chr5:140841427:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 167,
           "t_ao": 15,
           "t_af": 0.0898,
@@ -5732,6 +7444,7 @@
         {
           "site": "chr7:99916786:C>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 527,
           "t_ao": 6,
           "t_af": 0.0114,
@@ -5746,6 +7459,7 @@
         {
           "site": "chr8:123220231:A>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 498,
           "t_ao": 9,
           "t_af": 0.0181,
@@ -5762,6 +7476,7 @@
         {
           "site": "chr11:63575072:C>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 83,
           "t_ao": 5,
           "t_af": 0.0602,
@@ -5779,6 +7494,7 @@
         {
           "site": "chr12:110913226:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 5,
           "t_ao": 3,
           "t_af": 0.6,
@@ -5816,21 +7532,21 @@
           "-B"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpwxu1mnjx/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpwxu1mnjx/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpwxu1mnjx/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "-B"
         ],
         "wall_sec": 93.333,
@@ -5926,6 +7642,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 10,
+        "tp_exact": 10,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.45455,
+        "recall_95": [
+          0.2692,
+          0.6534
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.72247,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 66,
         "GERMLINE_CONFIRMED": 50,
@@ -5939,17 +7676,107 @@
         "GERMLINE_CONFIRMED": 68,
         "UNKNOWN": 2
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 6,
+          "recall": 0.1818
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 43,
+          "recall": 0.3333
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 6,
+          "recall": 0.6667
+        },
+        "vaf_ge15pct": {
+          "truth": 128,
+          "tp": 48,
+          "recall": 0.375
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 56,
-          "recall": 0.3218
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 1,
+          "recall": 0.3333
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 6,
+          "recall": 0.6667
+        },
+        "vaf_ge15pct": {
+          "truth": 128,
+          "tp": 48,
+          "recall": 0.375
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr2:177233363:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 255,
           "t_ao": 6,
           "t_af": 0.0235,
@@ -5964,6 +7791,7 @@
         {
           "site": "chr2:189458746:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 146,
           "t_ao": 15,
           "t_af": 0.1027,
@@ -5980,6 +7808,7 @@
         {
           "site": "chr2:189458748:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 141,
           "t_ao": 8,
           "t_af": 0.0567,
@@ -5994,6 +7823,7 @@
         {
           "site": "chr2:189458749:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 154,
           "t_ao": 6,
           "t_af": 0.039,
@@ -6008,6 +7838,7 @@
         {
           "site": "chr5:140438425:G>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 139,
           "t_ao": 17,
           "t_af": 0.1223,
@@ -6022,6 +7853,7 @@
         {
           "site": "chr5:140438428:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 162,
           "t_ao": 6,
           "t_af": 0.037,
@@ -6036,6 +7868,7 @@
         {
           "site": "chr5:140796497:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 270,
           "t_ao": 11,
           "t_af": 0.0407,
@@ -6050,6 +7883,7 @@
         {
           "site": "chr5:140796571:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 515,
           "t_ao": 24,
           "t_af": 0.0466,
@@ -6064,6 +7898,7 @@
         {
           "site": "chr5:140823371:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 335,
           "t_ao": 13,
           "t_af": 0.0388,
@@ -6078,6 +7913,7 @@
         {
           "site": "chr5:140823379:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 366,
           "t_ao": 13,
           "t_af": 0.0355,
@@ -6092,6 +7928,7 @@
         {
           "site": "chr5:140823389:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 418,
           "t_ao": 13,
           "t_af": 0.0311,
@@ -6106,6 +7943,7 @@
         {
           "site": "chr5:140823392:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 427,
           "t_ao": 13,
           "t_af": 0.0304,
@@ -6120,6 +7958,7 @@
         {
           "site": "chr5:140841427:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 167,
           "t_ao": 15,
           "t_af": 0.0898,
@@ -6153,21 +7992,21 @@
           "--legacy-model"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxi6r4yzy/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxi6r4yzy/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxi6r4yzy/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "--legacy-model"
         ],
         "wall_sec": 241.67,
@@ -6266,6 +8105,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 11,
+        "tp_exact": 11,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.5,
+        "recall_95": [
+          0.30722,
+          0.69278
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.74117,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 66,
         "SOMATIC": 100,
@@ -6279,17 +8139,107 @@
         "GERMLINE_CONFIRMED": 98,
         "NEG_StrandBias": 1
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 6,
+          "recall": 0.1818
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 87,
+          "recall": 0.6744
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 2,
+          "recall": 0.6667
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 128,
+          "tp": 90,
+          "recall": 0.7031
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 100,
-          "recall": 0.5747
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 2,
+          "recall": 0.6667
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 128,
+          "tp": 90,
+          "recall": 0.7031
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr2:177233363:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 255,
           "t_ao": 6,
           "t_af": 0.0235,
@@ -6306,6 +8256,7 @@
         {
           "site": "chr5:140796578:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 570,
           "t_ao": 24,
           "t_af": 0.0421,
@@ -6320,6 +8271,7 @@
         {
           "site": "chr5:140796584:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 595,
           "t_ao": 25,
           "t_af": 0.042,
@@ -6334,6 +8286,7 @@
         {
           "site": "chr5:140796638:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 836,
           "t_ao": 13,
           "t_af": 0.0156,
@@ -6348,6 +8301,7 @@
         {
           "site": "chr5:140841427:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 167,
           "t_ao": 15,
           "t_af": 0.0898,
@@ -6379,21 +8333,21 @@
         ],
         "extra_args": [],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp0o0k_e3x/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp0o0k_e3x/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp0o0k_e3x/tn_pairs.txt"
+          "<TMP_DIR>/tn_pairs.txt"
         ],
         "wall_sec": 154.902,
         "n_emitted_records": 2086,
@@ -6491,6 +8445,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 64,
         "SOMATIC": 104,
@@ -6503,17 +8478,107 @@
         "GERMLINE_CONFIRMED": 67,
         "UNKNOWN": 7
       },
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
+          "tp": 1,
+          "recall": 0.5
+        },
+        "vaf_3_6pct": {
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
+        },
+        "vaf_6_15pct": {
+          "truth": 33,
+          "tp": 7,
+          "recall": 0.2121
+        },
+        "vaf_ge15pct": {
+          "truth": 129,
+          "tp": 90,
+          "recall": 0.6977
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 2,
+          "recall": 0.6667
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 128,
+          "tp": 94,
+          "recall": 0.7344
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
+        }
+      },
       "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 174,
-          "tp": 104,
-          "recall": 0.5977
+        "ao_0_covered": {
+          "truth": 19,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "dp_0_uncovered": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 4,
+          "tp": 1,
+          "recall": 0.25
+        },
+        "vaf_3_6pct": {
+          "truth": 3,
+          "tp": 2,
+          "recall": 0.6667
+        },
+        "vaf_6_15pct": {
+          "truth": 9,
+          "tp": 7,
+          "recall": 0.7778
+        },
+        "vaf_ge15pct": {
+          "truth": 128,
+          "tp": 94,
+          "recall": 0.7344
+        },
+        "vaf_lt1.5pct": {
+          "truth": 10,
+          "tp": 0,
+          "recall": 0.0
         }
       },
       "fp_examples": [
         {
           "site": "chr2:177233363:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 255,
           "t_ao": 6,
           "t_af": 0.0235,
@@ -6528,6 +8593,7 @@
         {
           "site": "chr2:189458746:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 146,
           "t_ao": 15,
           "t_af": 0.1027,
@@ -6542,6 +8608,7 @@
         {
           "site": "chr2:189458748:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 141,
           "t_ao": 8,
           "t_af": 0.0567,
@@ -6556,6 +8623,7 @@
         {
           "site": "chr2:189458749:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 154,
           "t_ao": 6,
           "t_af": 0.039,
@@ -6570,6 +8638,7 @@
         {
           "site": "chr5:140438422:G>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 141,
           "t_ao": 22,
           "t_af": 0.156,
@@ -6584,6 +8653,7 @@
         {
           "site": "chr5:140438425:G>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 139,
           "t_ao": 17,
           "t_af": 0.1223,
@@ -6598,6 +8668,7 @@
         {
           "site": "chr5:140438428:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 162,
           "t_ao": 6,
           "t_af": 0.037,
@@ -6612,6 +8683,7 @@
         {
           "site": "chr5:140796497:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 270,
           "t_ao": 11,
           "t_af": 0.0407,
@@ -6626,6 +8698,7 @@
         {
           "site": "chr5:140796578:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 570,
           "t_ao": 24,
           "t_af": 0.0421,
@@ -6640,6 +8713,7 @@
         {
           "site": "chr5:140796584:G>C",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 595,
           "t_ao": 25,
           "t_af": 0.042,
@@ -6654,6 +8728,7 @@
         {
           "site": "chr5:140796638:G>A",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 836,
           "t_ao": 13,
           "t_af": 0.0156,
@@ -6668,6 +8743,7 @@
         {
           "site": "chr5:140841423:C>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 159,
           "t_ao": 12,
           "t_af": 0.0755,
@@ -6682,6 +8758,7 @@
         {
           "site": "chr5:140841427:C>T",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 167,
           "t_ao": 15,
           "t_af": 0.0898,
@@ -6715,21 +8792,21 @@
           "--legacy-model"
         ],
         "command": [
-          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "<WORK_DIR>/toolchain/needlestack-v2.0.0",
           "call",
           "--threads",
           "32",
           "--reference",
-          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "<REF_DIR>/Homo_sapiens_assembly38.fasta",
           "--bed",
-          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "<WORK_DIR>/targets/final_exome_core2000_hg38.bed",
           "--bam-list",
-          "/usr/local/scratch/follm/ns2fix_1056552_11/tmp3go2ut9g/bams.list",
+          "<TMP_DIR>/bams.list",
           "--force",
           "--output",
-          "/usr/local/scratch/follm/ns2fix_1056552_11/tmp3go2ut9g/calls.vcf",
+          "<TMP_DIR>/calls.vcf",
           "--pairs",
-          "/usr/local/scratch/follm/ns2fix_1056552_11/tmp3go2ut9g/tn_pairs.txt",
+          "<TMP_DIR>/tn_pairs.txt",
           "--legacy-model"
         ],
         "wall_sec": 236.944,
@@ -6828,6 +8905,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 63,
         "SOMATIC": 104,
@@ -6841,26 +8939,80 @@
         "GERMLINE_CONFIRMED": 96,
         "NEG_StrandBias": 1
       },
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 54,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_3_6pct": {
-          "truth": 7,
-          "tp": 5,
-          "recall": 0.7143
+          "truth": 10,
+          "tp": 6,
+          "recall": 0.6
         },
         "vaf_6_15pct": {
-          "truth": 24,
-          "tp": 20,
-          "recall": 0.8333
+          "truth": 33,
+          "tp": 11,
+          "recall": 0.3333
         },
         "vaf_ge15pct": {
-          "truth": 89,
+          "truth": 129,
+          "tp": 87,
+          "recall": 0.6744
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 5,
+          "recall": 0.3846
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 20,
+          "recall": 0.5128
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
           "tp": 79,
-          "recall": 0.8876
+          "recall": 0.6695
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 5,
+          "recall": 0.3846
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 20,
+          "recall": 0.5128
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
+          "tp": 79,
+          "recall": 0.6695
         }
       },
       "fp_examples": []
@@ -6954,6 +9106,27 @@
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": null
       },
+      "non_homopolymer_INDEL": {
+        "truth_total": 22,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
+        "tp_flagged_contam": 0,
+        "fp_somatic": 0,
+        "fp_per_mb": 0.0,
+        "recall": 0.59091,
+        "recall_95": [
+          0.38735,
+          0.76744
+        ],
+        "precision": 1.0,
+        "precision_95": [
+          0.7719,
+          1.0
+        ],
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
+      },
       "status_on_somatic_truth": {
         "UNEMITTED": 58,
         "SOMATIC": 111,
@@ -6966,32 +9139,87 @@
         "GERMLINE_CONFIRMED": 65,
         "UNKNOWN": 6
       },
-      "vaf_strata": {
-        "ao_lt3_unobserved": {
-          "truth": 54,
+      "expected_truth_vaf_strata": {
+        "vaf_1.5_3pct": {
+          "truth": 2,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_3_6pct": {
-          "truth": 7,
+          "truth": 10,
           "tp": 6,
-          "recall": 0.8571
+          "recall": 0.6
         },
         "vaf_6_15pct": {
-          "truth": 24,
-          "tp": 21,
-          "recall": 0.875
+          "truth": 33,
+          "tp": 13,
+          "recall": 0.3939
         },
         "vaf_ge15pct": {
-          "truth": 89,
+          "truth": 129,
+          "tp": 92,
+          "recall": 0.7132
+        }
+      },
+      "observed_vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 6,
+          "recall": 0.4615
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 21,
+          "recall": 0.5385
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
           "tp": 84,
-          "recall": 0.9438
+          "recall": 0.7119
+        }
+      },
+      "vaf_strata": {
+        "ao_0_covered": {
+          "truth": 3,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_1.5_3pct": {
+          "truth": 1,
+          "tp": 0,
+          "recall": 0.0
+        },
+        "vaf_3_6pct": {
+          "truth": 13,
+          "tp": 6,
+          "recall": 0.4615
+        },
+        "vaf_6_15pct": {
+          "truth": 39,
+          "tp": 21,
+          "recall": 0.5385
+        },
+        "vaf_ge15pct": {
+          "truth": 118,
+          "tp": 84,
+          "recall": 0.7119
         }
       },
       "fp_examples": [
         {
           "site": "chr5:140841423:C>G",
           "vtype": "SNV",
+          "homopolymer_indel": null,
           "t_dp": 81,
           "t_ao": 4,
           "t_af": 0.0494,
