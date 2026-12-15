@@ -76,6 +76,9 @@ with tempfile.TemporaryDirectory() as folder:
     rej = subprocess.run(["nextflow", "run", workflow, "--annotate", ann_in, "--legacy_gt",
                           "--outdir", "ann_rej"], cwd=root, capture_output=True)
     assert rej.returncode != 0
+    rej_slv = subprocess.run(["nextflow", "run", workflow, "--annotate", ann_in, "--legacy_model",
+                              "--solver", "profile", "--outdir", "ann_rej_slv"], cwd=root, capture_output=True)
+    assert rej_slv.returncode != 0
     subprocess.run(["nextflow", "run", workflow, "--annotate", ann_in, "--legacy_model",
                     "--p_adjust", "none", "--outdir", "ann_ok"], cwd=root, check=True)
     ann_out = records(run(bcf, "view", "-H", root / "ann_ok/annotated.vcf.gz"))

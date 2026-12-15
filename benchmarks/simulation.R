@@ -2,8 +2,10 @@
 # A separate low-frequency challenge. Scores use the annotation path, so this
 # evaluates the count model without alignment, BAQ, strand or pairing effects.
 args <- commandArgs(trailingOnly = TRUE)
-stopifnot(length(args) == 1 || (length(args) == 2 && args[2] == "--high-dispersion"))
-high <- length(args) == 2
+stopifnot(length(args) >= 1, all(args[-1] %in% c("--high-dispersion", "--v2-defaults")))
+high <- "--high-dispersion" %in% args[-1]
+v2_defaults <- "--v2-defaults" %in% args[-1]
+threshold <- if (v2_defaults) 65 else 50
 seeds <- if (high) 43001:43005 else 42001:42005
 binary <- normalizePath(args[1], mustWork = TRUE)
 source("benchmarks/equations.R")
@@ -26,18 +28,19 @@ make_cohort <- function(seed) {
         y[1] <- y[1] + rbinom(1, dp[1] - y[1], design$af[i])
         cells <- paste0(dp, ":", dp - y, ",", y)
         row <- paste(c("panel", i, ".", "A", "C", ".", "PASS", ".", "DP:AD", cells), collapse = "\t")
-        # All depths exceed 30. Use the same candidate gate and BH threshold
+        # All depths exceed 30. Match the candidate gate and p-adjustment rule
         # to isolate the effect of estimating the background from the cohort.
         p <- pnbinom(y - 1, mu = dp * rate, size = 1 / dispersion, lower.tail = FALSE)
-        known <- max(y) >= 3 & p.adjust(p, "BH") <= 1e-5
-        list(row = row, known = known, background_reads = sum(y[-1]))
+        adj_p <- if (v2_defaults) p else p.adjust(p, "BH")
+        known <- max(y) >= 3 & adj_p <= 10^(-threshold / 10)
+        list(row = row, dp = dp, y = y, known = known, background_reads = sum(y[-1]))
     })
 }
 input <- tempfile(fileext = ".vcf")
 run <- function(mode) {
     out <- tempfile(fileext = ".vcf")
-    status <- system2(binary, c("annotate", "-t", 4, "--p-adjust", "bh",
-                                "--no-extra-robust", "--solver", mode, shQuote(input)),
+    mode_flags <- if (v2_defaults) c("--p-adjust", "none", "--extra-robust") else c("--p-adjust", "bh", "--no-extra-robust")
+    status <- system2(binary, c("annotate", "-t", 4, mode_flags, "--solver", mode, shQuote(input)),
                       stdout = out)
     stopifnot(status == 0L)
     raw <- readLines(out)
@@ -47,6 +50,8 @@ run <- function(mode) {
     lapply(seq_along(sites), function(i) {
         fields <- sites[[i]]
         stopifnot(as.integer(fields[2]) == i)
+        inv <- grepl("INV_REF", fields[8])
+        stopifnot(!inv)
         q <- lo <- hi <- values(fields, "QVAL")
         if (length(info(fields, "OTHER_FITS"))) {
             lo <- values(fields, "QVAL_LO")
@@ -54,16 +59,20 @@ run <- function(mode) {
         }
         fit <- info(fields, "FIT")
         stopifnot(length(q) == n, isTRUE(fit %in% c("SKIPPED", "LEGACY", "COMPAT", "INTERIOR",
-                  "SIG_MIN", "SIG_MAX", "UNRESOLVED")), !grepl("INV_REF", fields[8]),
-                  all(is.na(q) == (fit %in% c("SKIPPED", "UNRESOLVED"))),
+                  "SIG_MIN", "SIG_MAX", "UNRESOLVED")),
+                  all(is.na(q) == (fit %in% c("SKIPPED", "UNRESOLVED", "NO_BACKGROUND"))),
                   all(is.na(q) | (lo <= q & q <= hi)))
         err <- info(fields, "ERR")
         sig_str <- info(fields, "SIG")
         sig <- if (sig_str == ".") NA_real_ else as.numeric(sig_str)
+        slope_res <- if (mode == "compat" && fit == "COMPAT") as.numeric(info(fields, "SLOPE_RES")) else NA_real_
         disp_res <- if (mode == "compat" && fit == "COMPAT") as.numeric(info(fields, "DISP_RES")) else NA_real_
-        list(hit = !is.na(lo) & lo >= 50, conflict = !is.na(lo) & lo < 50 & hi >= 50,
-             primary = !is.na(q) & q >= 50, fit = fit, q = q, err = err, sig = sig,
-             disp_res = disp_res, limited = grepl("ITER_LIMIT", fields[8]))
+        list(hit = !is.na(lo) & lo >= threshold, conflict = !is.na(lo) & lo < threshold & hi >= threshold,
+             primary = !is.na(q) & q >= threshold, fit = fit, q = q, err = err, sig = sig,
+             slope_res = slope_res, disp_res = disp_res,
+             extra = grepl("EXTRA_ROBUST_GL", fields[8]),
+             zero_bg = grepl("ZERO_BACKGROUND", fields[8]),
+             limited = grepl("ITER_LIMIT", fields[8]))
     })
 }
 results <- do.call(rbind, lapply(seeds, function(seed) {
@@ -79,14 +88,24 @@ results <- do.call(rbind, lapply(seeds, function(seed) {
         b <- profile[[i]]
         # Compatibility mode preserves exact legacy scores unless the KKT
         # boundary fix (a < 0 && b < 0) changed the dispersion trajectory.
+        # Verify divergent fits directly against the discrete estimating equations.
         if (identical(a$err, legacy[[i]]$err) && identical(a$sig, legacy[[i]]$sig)) {
             stopifnot(all(is.na(a$q) == is.na(legacy[[i]]$q)),
                       identical(a$q, legacy[[i]]$q) ||
                           max(abs(a$q - legacy[[i]]$q), na.rm = TRUE) <= 0.002)
         } else {
+            dp_i <- cohort[[i]]$dp
+            y_i <- cohort[[i]]$y
+            keep <- if (a$extra) (y_i <= 0.2 * dp_i) else rep(TRUE, n)
+            err_cur <- as.numeric(a$err)
+            exp_cur <- residuals_nb(dp_i[keep], y_i[keep], err_cur, a$sig, profile = FALSE)
+            p_cur <- pnbinom(y_i - 1, mu = dp_i * err_cur, size = 1 / a$sig, lower.tail = FALSE)
+            adj_cur <- if (v2_defaults) p_cur else p.adjust(p_cur, "BH")
+            q_exp <- pmin(1000, -10 * log10(pmax(1e-100, adj_cur)))
             stopifnot(a$fit == "COMPAT",
-                      legacy[[i]]$sig == 0.001 || a$sig > legacy[[i]]$sig ||
-                          abs(a$disp_res) <= 1e-6 || legacy[[i]]$limited || a$err == "1")
+                      abs(a$slope_res - exp_cur[1]) < 1e-4,
+                      abs(a$disp_res - exp_cur[2]) < 1e-3,
+                      max(abs(a$q - q_exp)) < .01)
         }
         known <- cohort[[i]]$known
         lost <- signal && a$hit[1] && !b$hit[1]

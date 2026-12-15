@@ -187,7 +187,7 @@ Options parse(int argc, char** argv, bool ann) {
                             {nullptr, 0, nullptr, 0}};
     int c;
     bool solver_set = false, legacy_model = false, padj_set = false, qval_set = false,
-         extra_set = false, emin_set = false, lgt_set = false;
+         extra_set = false, emin_set = false;
     opterr = 0;
     while ((c = getopt_long(argc, argv, "hVt:o:O:f:b:r:L:q:Q:d:BEx", flags, nullptr)) != -1) {
         if (ann && (c >= NAMES || (c < 256 && std::string_view("fbrLqQdBEx").find(char(c)) !=
@@ -354,7 +354,6 @@ Options parse(int argc, char** argv, bool ann) {
         }
         case LEGACY_GT:
             o.legacy_gt = true;
-            lgt_set = true;
             break;
         default:
             throw Usage("unknown or incomplete option " + std::string(argv[optind - 1]));
@@ -366,7 +365,7 @@ Options parse(int argc, char** argv, bool ann) {
         if (!qval_set) o.threshold = 50;
         if (!extra_set) o.extra = false;
         if (!emin_set) o.extra_min = 0.1;
-        if (!lgt_set) o.legacy_gt = true;
+        o.legacy_gt = true;
     }
     if (o.extra_min >= o.extra_max) throw Usage("extra-min must be below extra-max");
     if (ann) {

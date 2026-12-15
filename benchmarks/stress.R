@@ -76,18 +76,20 @@ for (group in groups) {
                         !identical(info(rec, "SIG"), info(old[[j]], "SIG"))
         stopifnot(info(rec, "FIT") == "COMPAT",
                   grepl("SINGLE_SUPPORT", rec[8]) == (sum(y[keep] > 0) == 1))
-        if (!kkt_diverged) {
-            stopifnot(identical(q, values(rec, key)))
-        } else {
-            stopifnot(sig_old == 0.001 || sig_cur > sig_old ||
-                      abs(as.numeric(info(rec, "DISP_RES"))) <= 1e-6)
-        }
         actual <- as.numeric(c(info(rec, "SLOPE_RES"), info(rec, "DISP_RES")))
         expected <- residuals_nb(x$dp[keep], y[keep], as.numeric(info(rec, "ERR")),
                                  sig_cur, profile = FALSE)
         stopifnot(all(is.finite(actual)),
                   grepl("SLOPE_RESIDUAL", rec[8]) == (abs(actual[1]) > 1e-6),
                   grepl("DISPERSION_RESIDUAL", rec[8]) == (abs(actual[2]) > 1e-6))
+        if (!kkt_diverged) {
+            stopifnot(identical(q, values(rec, key)))
+        } else {
+            p_cur <- pnbinom(y - 1, mu = x$dp * as.numeric(info(rec, "ERR")),
+                             size = 1 / sig_cur, lower.tail = FALSE)
+            q_exp <- pmin(1000, -10 * log10(pmax(1e-100, p.adjust(p_cur, "BH"))))
+            stopifnot(max(abs(values(rec, key) - q_exp)) < .01)
+        }
         diff <- abs(actual - expected)
         results[[i]] <- c(samples = n, positive = sum(legacy$GQ >= 50),
                           limited = grepl("ITER_LIMIT", old[[j]][8]),
@@ -118,8 +120,16 @@ print(setNames(vapply(limits, function(limit) {
     glmrob.nb(x$ao, x$dp, min_coverage = 1, min_reads = 1, extra_rob = FALSE,
               maxit = limit)$GQ[1]
 }, 0), limits))
-# Printed VCF parameters have six significant digits.
-stopifnot(nrow(tab) == length(cases), max(tab$delta[!tab$limited]) < .02,
+# Printed VCF parameters have six significant digits. Pin the exact 59 cohorts
+# (out of 350) where compat's negative-endpoint dispersion rule diverges from legacy.
+expected_diverged <- c(
+    3L, 9L, 22L, 24L, 28L, 30L, 35L, 36L, 37L, 39L, 42L, 48L, 54L, 55L, 57L,
+    68L, 77L, 85L, 90L, 91L, 92L, 93L, 95L, 99L, 103L, 109L, 118L, 120L, 126L, 153L,
+    157L, 165L, 182L, 183L, 184L, 185L, 186L, 197L, 200L, 219L, 223L, 230L, 238L, 242L, 246L,
+    257L, 272L, 280L, 281L, 282L, 287L, 303L, 304L, 309L, 322L, 328L, 334L, 335L, 336L
+)
+stopifnot(nrow(tab) == length(cases), identical(which(tab$kkt_diverged == 1), expected_diverged),
+          max(tab$delta[!tab$limited]) < .02,
           max(tab$slope_diff) < 1e-4, max(tab$dispersion_diff) < 1e-3,
           max(tab$delta) < 1, max(tab$slope) < 1e-4, max(tab$dispersion) < 1e-3,
           max(tab$tails) < .02)

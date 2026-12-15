@@ -12,7 +12,7 @@ params.pairs = null
 params.annotate = null
 params.parts = 4
 params.threads = 2
-params.solver = 'compat'
+params.solver = null
 params.p_adjust = null
 params.legacy_model = false
 params.legacy_gt = false
@@ -140,7 +140,10 @@ process ANNOTATE {
 }
 
 workflow {
-    if (!(params.solver in ['compat', 'profile', 'legacy'])) error 'solver must be compat, profile or legacy'
+    if (params.legacy_model && params.solver != null)
+        error 'specify either --legacy_model or --solver'
+    def solver = params.solver ?: 'compat'
+    if (!(solver in ['compat', 'profile', 'legacy'])) error 'solver must be compat, profile or legacy'
     if (params.p_adjust != null && !(params.p_adjust in ['none', 'bh']))
         error 'p_adjust must be none or bh'
     if ((params.threads as int) < 1) error 'threads must be positive'
@@ -149,7 +152,7 @@ workflow {
     if (params.legacy_model) {
         common += ' --legacy-model'
     } else {
-        common += " --solver ${params.solver}"
+        common += " --solver ${solver}"
     }
     if (params.p_adjust != null) common += " --p-adjust ${params.p_adjust}"
     if (params.extra_robust != null) {

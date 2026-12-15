@@ -1116,15 +1116,81 @@ def test_v2_contracts(d):
     rej = subprocess.run([ns, "annotate", "--legacy-gt", "-"], input=ann_in, capture_output=True)
     assert rej.returncode == 2 and b"calling option used with annotate" in rej.stderr
 
-    # Multi-tile 2D (tile, sample) bit-identity across 65kb tiles + --shard
-    # (exercises n_handles = 1, 2, 3 at -t 4, 12, 22 on 20 samples).
-    mt_args = [ns, "call", "-f", ref, "-B", "--min-dp", "1"]
-    t1 = run(*mt_args, "-t", "1", *files)
-    for threads in ("4", "12", "22"):
-        assert t1 == run(*mt_args, "-t", threads, *files)
-    assert [r[1] for r in records(t1)] == ["10", "30", "50", "70", "70000", "140000"]
-    sharded = [r for i in range(1, 5) for r in records(run(*mt_args, "-t", "4", "--shard", f"{i}/4", *files))]
-    assert sharded == records(t1)
+    # Genuine multi-tile 2D (tile, sample) batching across four widely separated
+    # BED targets (nt = 4 > 1), mixed BAM/CRAM inputs, overlapping mates,
+    # insertions, live/disabled BAQ, depth caps, constrained RLIMIT_NOFILE, and
+    # missing-contig worker error propagation.
+    import resource
+
+    sparse_bed = d / "sparse_tiles.bed"
+    sparse_bed.write_text("m\t0\t120\nm\t9980\t10100\nm\t69980\t70100\nm\t139980\t140100\n")
+    mixed, all_crams = [], []
+    for i in range(20):
+        extra_sam = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:{len(seq)}\n@RG\tID:r\tSM:M{i:02}\n"]
+        # Tile 1 (pos 15 SNV via overlapping proper-pair mates) + Tile 2 (pos 10000 insertion)
+        # + Tile 3 (pos 70000 SNV) + Tile 4 (pos 140000 SNV)
+        for j in range(18):
+            b15 = "T" if (i == 0 and j < 10) else "A"
+            s1 = "A" * 14 + b15 + "A" * 15
+            extra_sam.append(f"p{j}\t99\tm\t1\t60\t30M\t=\t10\t39\t{s1}\t{'I'*30}\tRG:Z:r\n")
+        for j in range(18):
+            b15 = "T" if (i == 0 and j < 10) else "A"
+            s2 = "A" * 5 + b15 + "A" * 24
+            extra_sam.append(f"p{j}\t147\tm\t10\t60\t30M\t=\t1\t-39\t{s2}\t{'I'*30}\tRG:Z:r\n")
+        for j in range(20):
+            cig = "10M2I10M" if (i == 1 and j < 11) else "20M"
+            sq = ("A" * 10 + "CG" + "A" * 10) if cig == "10M2I10M" else ("A" * 20)
+            extra_sam.append(f"ins{j}\t{16*(j%2)}\tm\t9991\t60\t{cig}\t*\t0\t0\t{sq}\t{'I'*len(sq)}\tRG:Z:r\n")
+        for pos in (70000, 140000):
+            for j in range(20):
+                base = "G" if (i == 0 and j < 12) else "A"
+                sq = "A" * 9 + base + "A" * 10
+                extra_sam.append(f"w{pos}_{j}\t{16*(j%2)}\tm\t{pos-9}\t60\t20M\t*\t0\t0\t{sq}\t{'I'*20}\tRG:Z:r\n")
+        sam_bytes = "".join(extra_sam).encode()
+        cram_p = d / f"M{i:02}.cram"
+        run(sam, "view", "-C", "-T", ref, "-o", cram_p, "-", stdin=sam_bytes)
+        run(sam, "index", cram_p)
+        all_crams.append(cram_p)
+        if i % 2 == 0:
+            bam_p = d / f"M{i:02}.bam"
+            run(sam, "view", "-b", "-o", bam_p, "-", stdin=sam_bytes)
+            run(sam, "index", bam_p)
+            mixed.append(bam_p)
+        else:
+            mixed.append(cram_p)
+
+    for extra_flags in (["-B"], [], ["-d", "12"]):
+        mt_cmd = [ns, "call", "-f", ref, "-L", sparse_bed, "--min-dp", "1", *extra_flags]
+        ref_out = run(*mt_cmd, "-t", "1", *mixed)
+        for threads in ("4", "32"):
+            assert ref_out == run(*mt_cmd, "-t", threads, *mixed)
+        sharded = [r for k in range(1, 5) for r in records(run(*mt_cmd, "-t", "4", "--shard", f"{k}/4", *mixed))]
+        assert sharded == records(ref_out)
+
+    # M1 regression: 20 pure CRAMs at -t 32 under soft=64 / hard=155 descriptors across nt=4 tiles.
+    soft_prev, hard_prev = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard_prev >= 155:
+        cram_t1 = run(ns, "call", "-f", ref, "-L", sparse_bed, "--min-dp", "1", "-B", "-t", "1", *all_crams)
+        cram_out = d / "cram_fd.vcf"
+        proc = subprocess.run(
+            [ns, "call", "-f", ref, "-L", sparse_bed, "--min-dp", "1", "-B", "-t", "32", "-o", cram_out, *all_crams],
+            preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (min(64, soft_prev), 155)),
+            capture_output=True,
+        )
+        assert proc.returncode == 0, proc.stderr.decode()
+        assert cram_out.read_bytes() == cram_t1
+
+    # Missing-contig error inside 2D multi-tile worker propagates cleanly without partial output.
+    bad_sam = f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:other\tLN:1000\n@RG\tID:r\tSM:BAD\n".encode()
+    bad_bam = d / "BAD.bam"
+    run(sam, "view", "-b", "-o", bad_bam, "-", stdin=bad_sam)
+    run(sam, "index", bad_bam)
+    partial = d / "should_not_exist.vcf"
+    bad_proc = subprocess.run(
+        [ns, "call", "-f", ref, "-L", sparse_bed, "-t", "8", "-o", partial, *mixed[:19], bad_bam],
+        capture_output=True,
+    )
+    assert bad_proc.returncode != 0 and not partial.exists()
 
 
 if __name__ == "__main__":

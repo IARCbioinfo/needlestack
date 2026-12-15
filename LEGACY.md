@@ -16,17 +16,17 @@ nextflow run IARCbioinfo/needlestack -r v1.1 -with-docker \
 
 This historical command depends on the availability of the v1.1 image and compatible software. Pass a filename alone to `--output_vcf` and put the directory in `--output_folder`. Check the original region list if a call near a BED boundary differs. In the [v1.1 source](https://github.com/IARCbioinfo/needlestack/blob/v1.1/needlestack.nf#L47-L49), `max_prop_extra_rob` defaults to 0.5.
 
-### Running v1.1 on modern Linux (`R 4.x`, `samtools 1.20+`)
+### Running v1.1 on modern Linux (`R 4.x`, newer `samtools`)
 
 Unmodified `v1.1` hits two upstream incompatibilities on modern Linux distributions:
 
 1. `bin/bed_cut.r` (line 22) calls `pipe('cat /dev/stdin')`, which receives `/dev/null` under `R 4.x` `R_popen` when stdin is redirected and aborts before splitting intervals. Replacing `pipe('cat /dev/stdin')` with `file('stdin')` restores identical BED splitting.
-2. `needlestack.nf` (line 498) passes `--max-idepth 1000000` to `samtools mpileup`. In `samtools >= 1.20` (verified on `1.21`), that removed long option triggers an infinite 100% CPU `getopt_long` loop before opening any BAM. Removing `--max-idepth 1000000` while retaining `-d ${params.max_DP}` leaves read counts unchanged.
+2. `needlestack.nf` (line 498) passes `--max-idepth 1000000` to `samtools mpileup`. Modern `samtools` releases removed that long option (`samtools 1.21` entered a non-terminating option-parsing loop in our Linux test, whereas `samtools 1.25` rejects `--max-idepth` immediately). Removing `--max-idepth 1000000` while retaining `-d ${params.max_DP}` leaves read counts unchanged.
 
 ## What remains in this checkout
 
 The [R scripts](bin/) still support the [comparisons](benchmarks/README.md#run-locally) and the [regression plot](examples/plot.R). The old workflow and shell launcher retain their original options.
 
-Inside v2, **`--legacy-model`** provides one-flag reproduction of the historical v1.1 statistical model defaults (`--solver legacy`, `--p-adjust bh`, `--min-qval 50`, `--no-extra-robust`, `--extra-min 0.1`, `--legacy-gt`, and permissive strand limits `100` for `SOR`/`RVSB` or `1000` for `FS`), while respecting any explicit user flag overrides regardless of argument order. Passing `--solver legacy` alone changes only the fitting routine and keeps v2 defaults (`--p-adjust none`, `--min-qval 65`, `--extra-robust`, `--extra-min 0`, `SOR 4/10`, binomial LLR dosage). Both modes still use v2 BED coordinates, disjoint indel junction counting, per-BAM `@SQ` contig lookup and paired classification rules. Pass `--legacy-gt` (`call` only) to isolate the historical 75% allele-fraction homozygous dosage rule.
+Inside v2, **`--legacy-model`** provides one-flag reproduction of the historical v1.1 statistical model defaults (`--solver legacy`, `--p-adjust bh`, `--min-qval 50`, `--no-extra-robust`, `--extra-min 0.1`, `--legacy-gt`, and permissive strand limits `100` for `SOR`/`RVSB` or `1000` for `FS`). Any explicit non-solver flag overrides those defaults regardless of argument order; `--legacy-model` and `--solver` cannot be combined. Passing `--solver legacy` alone changes only the fitting routine and keeps v2 defaults (`--p-adjust none`, `--min-qval 65`, `--extra-robust`, `--extra-min 0`, `SOR 4/10`, binomial LLR dosage). Both modes still use v2 BED coordinates, disjoint indel junction counting, per-BAM `@SQ` contig lookup and paired classification rules. Pass `--legacy-gt` (`call` only) to isolate the historical 75% allele-fraction homozygous dosage rule.
 
 The [archived build files](legacy/) preserve the earlier [Nextflow configuration](legacy/nextflow.config), [Docker recipes](legacy/docker/), [alternative Dockerfile](legacy/bin/Dockerfile), [Singularity definition](legacy/Singularity) and [Vagrantfile](legacy/Vagrantfile). These files refer to old operating systems, external installers and v1 dependencies. They are historical records. Use the [native image](USAGE.md#containers) for v2.

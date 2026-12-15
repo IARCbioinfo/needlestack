@@ -140,9 +140,9 @@ def main():
         for mode, flags in [
             ("legacy", ["--legacy-model"]),
             ("compat", []),
-            ("compat_extra", ["--extra-robust"]),
+            ("compat_no_extra", ["--no-extra-robust"]),
             ("profile", ["--solver", "profile"]),
-            ("profile_extra", ["--solver", "profile", "--extra-robust"]),
+            ("profile_no_extra", ["--solver", "profile", "--no-extra-robust"]),
         ]:
             path = Path(tmp) / (mode + ".vcf")
             subprocess.run([*cmd, "-r", region, "-o", path, *flags, *bams], check=True)

@@ -79,9 +79,11 @@ double dispersion(const std::vector<Group>& groups, const std::vector<Observatio
     if (b == 0) return max_sigma;
     if ((a > 0) == (b > 0)) {
         if (legacy || a > 0) return min_sigma;
+        static constexpr double grid[] = {
+            0.0018, 0.0032, 0.0056, 0.01, 0.018, 0.032, 0.056, 0.1, 0.18, 0.32, 0.56, 1.0,
+            1.33,   1.78,   2.37,   3.16, 4.22,  5.62,  6.81,  7.8, 8.5,  9.0,  9.4,  9.75};
         double prev_s = min_sigma, prev_f = a;
-        for (int gi = 1; gi <= 12; ++gi) {
-            double gs = min_sigma * std::pow(max_sigma / min_sigma, gi / 13.0);
+        for (double gs : grid) {
             double gf = f(gs);
             if (prev_f < 0 && gf >= 0) {
                 if (gf == 0) return gs;

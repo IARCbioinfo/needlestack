@@ -1,0 +1,30 @@
+chrom	pos	ref	alt	sample_a_vaf	sample_bf_dp_q13	sample_bf_ao_q13	sample_bf_af_q13	sample_bf_af_q25	note
+chr1	97515839	T	C	0.197967	2458	1174	0.47762	0.47676	SampleB heterozygous germline
+chr2	29232401	A	G	0.639833	2435	2432	0.99877	0.99956	SampleB homozygous germline
+chr2	29320797	T	C	0.999067	2871	2870	0.99965	0.99965	SampleB homozygous germline
+chr5	112827157	T	C	0.537933	2771	2769	0.99928	0.99964	SampleB homozygous germline
+chr5	112828864	G	A	0.643533	2773	2771	0.99928	0.99964	SampleB homozygous germline
+chr5	112840073	G	A	0.662967	2564	2563	0.99961	0.99960	SampleB homozygous germline
+chr5	112840628	G	A	0.681000	2651	2649	0.99925	1.00000	SampleB homozygous germline
+chr5	112840862	T	G	0.664900	2736	2732	0.99854	0.99962	SampleB homozygous germline
+chr5	112841059	T	A	0.868833	2854	2850	0.99860	0.99964	SampleB homozygous germline
+chr5	112841474	G	A	0.664033	2816	2813	0.99893	0.99964	SampleB homozygous germline
+chr6	117310268	T	G	0.134933	2572	1245	0.48406	0.48661	SampleB heterozygous germline
+chr7	55165396	C	T	0.056900	2355	1173	0.49809	0.49319	SampleB heterozygous germline
+chr7	55181370	G	A	0.648267	2355	1146	0.48662	0.46499	SampleB heterozygous germline
+chr7	55198724	T	C	0.836200	1957	1956	0.99949	1.00000	SampleB homozygous germline
+chr7	116795714	C	T	0.350833	2712	2705	0.99742	0.99739	SampleB homozygous germline
+chr7	116795968	G	A	0.330167	2924	2923	0.99966	1.00000	SampleB homozygous germline
+chr7	116796043	G	A	0.328500	2710	2705	0.99815	0.99850	SampleB homozygous germline
+chr10	43100520	A	G	0.686767	2458	1165	0.47396	0.47509	SampleB heterozygous germline
+chr10	43111239	A	G	0.617767	2846	2846	1.00000	1.00000	SampleB homozygous germline
+chr10	43114671	G	A	0.207967	3400	1652	0.48588	0.48138	SampleB heterozygous germline
+chr10	43118395	G	T	0.778033	2387	2386	0.99958	0.99956	SampleB homozygous germline
+chr10	43120185	C	G	0.193333	2544	1183	0.46502	0.46664	SampleB heterozygous germline
+chr13	32337751	A	G	0.177300	2778	1351	0.48632	0.49086	SampleB heterozygous germline
+chr13	32338918	A	G	0.999167	2586	2585	0.99961	0.99961	SampleB homozygous germline (fixed across N=38 so unemitted in N=38 q0; emitted in N=78 q0, explaining 73 vs 72)
+chr13	32340868	G	C	0.999533	2700	2698	0.99926	0.99963	SampleB homozygous germline
+chr13	32355250	T	C	0.999100	2849	2847	0.99930	0.99929	SampleB homozygous germline
+chr17	7676154	G	C	0.822733	2424	1284	0.52970	0.52841	SampleB heterozygous germline
+chr17	39727784	C	G	0.567800	3010	1419	0.47143	0.46680	SampleB heterozygous germline
+chr19	10489766	G	C	0.588033	2856	2853	0.99895	0.99964	SampleB homozygous germline

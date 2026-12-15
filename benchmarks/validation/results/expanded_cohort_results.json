@@ -1,6 +1,9 @@
 {
   "cohort3c_umi_vs_posdedup_n78": {
     "c3_n78_Ep_v200_q13": {
+      "nominal_dilution": 0.04,
+      "empirical_dilution": 0.04999,
+      "sampleb_germline_excluded": 29,
       "truth_somatic_non_bf": 72,
       "tp": 28,
       "fn": 44,
@@ -141,25 +144,25 @@
         "PASS": 13
       },
       "vaf_strata": {
+        "1_lt0.25pct": {
+          "truth": 39,
+          "tp": 6,
+          "recall": 0.1538
+        },
         "2_0.25_0.5pct": {
-          "truth": 2,
-          "tp": 0,
-          "recall": 0.0
+          "truth": 15,
+          "tp": 7,
+          "recall": 0.4667
         },
         "3_0.5_1.0pct": {
-          "truth": 31,
-          "tp": 2,
-          "recall": 0.0645
+          "truth": 7,
+          "tp": 6,
+          "recall": 0.8571
         },
         "4_1.0_2.5pct": {
-          "truth": 21,
-          "tp": 11,
-          "recall": 0.5238
-        },
-        "5_ge2.5pct": {
-          "truth": 18,
-          "tp": 15,
-          "recall": 0.8333
+          "truth": 11,
+          "tp": 9,
+          "recall": 0.8182
         }
       },
       "dispersion": {
@@ -171,18 +174,43 @@
       },
       "runtime": {
         "task_id": "c3_n78_Ep_v200_q13",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "e2a1fddd9472008a50105f31b7b626778bf5d51e909b2483eb5639403af80162",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 78,
+        "pairs": [],
         "extra_args": [],
-        "wall_sec": 602.995,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpgm0x9fh1/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpgm0x9fh1/calls.vcf"
+        ],
+        "wall_sec": 581.793,
         "n_emitted_records": 454,
-        "max_rss_kb": 637236,
-        "user_sec": 15683.82,
-        "sys_sec": 35.6
+        "max_rss_kb": 380972,
+        "user_sec": 15873.24,
+        "sys_sec": 9.95
       }
     },
     "c3_n78_Ep_v200_q25": {
+      "nominal_dilution": 0.04,
+      "empirical_dilution": 0.04999,
+      "sampleb_germline_excluded": 29,
       "truth_somatic_non_bf": 72,
       "tp": 28,
       "fn": 44,
@@ -319,25 +347,25 @@
         "PASS": 12
       },
       "vaf_strata": {
+        "1_lt0.25pct": {
+          "truth": 39,
+          "tp": 5,
+          "recall": 0.1282
+        },
         "2_0.25_0.5pct": {
-          "truth": 2,
-          "tp": 0,
-          "recall": 0.0
+          "truth": 15,
+          "tp": 9,
+          "recall": 0.6
         },
         "3_0.5_1.0pct": {
-          "truth": 31,
-          "tp": 1,
-          "recall": 0.0323
+          "truth": 7,
+          "tp": 5,
+          "recall": 0.7143
         },
         "4_1.0_2.5pct": {
-          "truth": 21,
-          "tp": 13,
-          "recall": 0.619
-        },
-        "5_ge2.5pct": {
-          "truth": 18,
-          "tp": 14,
-          "recall": 0.7778
+          "truth": 11,
+          "tp": 9,
+          "recall": 0.8182
         }
       },
       "dispersion": {
@@ -349,21 +377,48 @@
       },
       "runtime": {
         "task_id": "c3_n78_Ep_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "faaa1f0d63943e7a3bf4221134f21dc53d5c429bb5445eb06e7576251cfe5cb8",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 78,
+        "pairs": [],
         "extra_args": [
           "-Q",
           "25"
         ],
-        "wall_sec": 572.542,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxxzg5tpj/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxxzg5tpj/calls.vcf",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 613.653,
         "n_emitted_records": 445,
-        "max_rss_kb": 640716,
-        "user_sec": 15849.52,
-        "sys_sec": 19.28
+        "max_rss_kb": 377300,
+        "user_sec": 16909.76,
+        "sys_sec": 9.98
       }
     },
     "c3c_n78_dedup_Ep_v200_q13": {
+      "nominal_dilution": 0.04,
+      "empirical_dilution": 0.04999,
+      "sampleb_germline_excluded": 29,
       "truth_somatic_non_bf": 72,
       "tp": 43,
       "fn": 29,
@@ -372,9 +427,9 @@
         0.48181,
         0.70279
       ],
-      "sample_bf_fp_count": 282,
+      "sample_bf_fp_count": 281,
       "sample_bf_known_neg_bp": 20602,
-      "sample_bf_fp_per_mb": 13687.991,
+      "sample_bf_fp_per_mb": 13639.452,
       "sample_bf_fp_examples": [
         {
           "site": "chr1:97082345:A>C",
@@ -544,48 +599,73 @@
         "StrandBias": 1
       },
       "vaf_strata": {
+        "1_lt0.25pct": {
+          "truth": 39,
+          "tp": 16,
+          "recall": 0.4103
+        },
         "2_0.25_0.5pct": {
-          "truth": 2,
-          "tp": 1,
-          "recall": 0.5
+          "truth": 15,
+          "tp": 11,
+          "recall": 0.7333
         },
         "3_0.5_1.0pct": {
-          "truth": 31,
-          "tp": 12,
-          "recall": 0.3871
+          "truth": 7,
+          "tp": 7,
+          "recall": 1.0
         },
         "4_1.0_2.5pct": {
-          "truth": 21,
-          "tp": 14,
-          "recall": 0.6667
-        },
-        "5_ge2.5pct": {
-          "truth": 18,
-          "tp": 16,
-          "recall": 0.8889
+          "truth": 11,
+          "tp": 9,
+          "recall": 0.8182
         }
       },
       "dispersion": {
-        "n_sites": 5569,
+        "n_sites": 5570,
         "median_err": 4.3e-06,
         "median_sig": 0.001,
         "n_sig_ge_9_9": 1624,
-        "n_sig_floor": 3560
+        "n_sig_floor": 3561
       },
       "runtime": {
         "task_id": "c3c_n78_dedup_Ep_v200_q13",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "ebbc2e55baa233594b0c7c0f9919ac8dae2be23b3272ebb7efed7f13d7562a64",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 78,
+        "pairs": [],
         "extra_args": [],
-        "wall_sec": 1262.577,
-        "n_emitted_records": 5569,
-        "max_rss_kb": 871216,
-        "user_sec": 34213.72,
-        "sys_sec": 19.74
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpatlwctan/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpatlwctan/calls.vcf"
+        ],
+        "wall_sec": 1093.787,
+        "n_emitted_records": 5570,
+        "max_rss_kb": 582012,
+        "user_sec": 28473.95,
+        "sys_sec": 19.56
       }
     },
     "c3c_n78_dedup_Ep_v200_q25": {
+      "nominal_dilution": 0.04,
+      "empirical_dilution": 0.04999,
+      "sampleb_germline_excluded": 29,
       "truth_somatic_non_bf": 72,
       "tp": 39,
       "fn": 33,
@@ -594,9 +674,9 @@
         0.4274,
         0.65171
       ],
-      "sample_bf_fp_count": 66,
+      "sample_bf_fp_count": 65,
       "sample_bf_known_neg_bp": 20602,
-      "sample_bf_fp_per_mb": 3203.572,
+      "sample_bf_fp_per_mb": 3155.033,
       "sample_bf_fp_examples": [
         {
           "site": "chr1:97082345:A>C",
@@ -761,36 +841,36 @@
           "sig": 10.0
         }
       ],
-      "bg_lowvaf_calls_per_donor": 36.145,
+      "bg_lowvaf_calls_per_donor": 36.158,
       "abstain_reasons": {
         "Unemitted": 21,
         "PASS": 11,
         "StrandBias": 1
       },
       "vaf_strata": {
+        "1_lt0.25pct": {
+          "truth": 39,
+          "tp": 13,
+          "recall": 0.3333
+        },
         "2_0.25_0.5pct": {
-          "truth": 2,
-          "tp": 1,
-          "recall": 0.5
+          "truth": 15,
+          "tp": 11,
+          "recall": 0.7333
         },
         "3_0.5_1.0pct": {
-          "truth": 31,
-          "tp": 9,
-          "recall": 0.2903
+          "truth": 7,
+          "tp": 6,
+          "recall": 0.8571
         },
         "4_1.0_2.5pct": {
-          "truth": 21,
-          "tp": 14,
-          "recall": 0.6667
-        },
-        "5_ge2.5pct": {
-          "truth": 18,
-          "tp": 15,
-          "recall": 0.8333
+          "truth": 11,
+          "tp": 9,
+          "recall": 0.8182
         }
       },
       "dispersion": {
-        "n_sites": 3438,
+        "n_sites": 3439,
         "median_err": 4.7e-06,
         "median_sig": 0.001,
         "n_sig_ge_9_9": 598,
@@ -798,21 +878,48 @@
       },
       "runtime": {
         "task_id": "c3c_n78_dedup_Ep_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "f32d12996de8de0ef9a0cd00b88620027541b4b5b1d435f2cd85e109f2f87d61",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 78,
+        "pairs": [],
         "extra_args": [
           "-Q",
           "25"
         ],
-        "wall_sec": 1150.293,
-        "n_emitted_records": 3438,
-        "max_rss_kb": 874796,
-        "user_sec": 31865.03,
-        "sys_sec": 18.59
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056550/tmpug0yc6no/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056550/tmpug0yc6no/calls.vcf",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 1121.036,
+        "n_emitted_records": 3439,
+        "max_rss_kb": 576712,
+        "user_sec": 30967.95,
+        "sys_sec": 15.54
       }
     },
     "c3_n78_Df_v200_q13": {
+      "nominal_dilution": 0.2,
+      "empirical_dilution": 0.23459,
+      "sampleb_germline_excluded": 29,
       "truth_somatic_non_bf": 72,
       "tp": 69,
       "fn": 3,
@@ -959,25 +1066,25 @@
         "Unemitted": 3
       },
       "vaf_strata": {
-        "1_lt0.25pct": {
-          "truth": 39,
-          "tp": 38,
-          "recall": 0.9744
-        },
         "2_0.25_0.5pct": {
-          "truth": 15,
-          "tp": 15,
+          "truth": 2,
+          "tp": 2,
           "recall": 1.0
         },
         "3_0.5_1.0pct": {
-          "truth": 7,
-          "tp": 7,
-          "recall": 1.0
+          "truth": 31,
+          "tp": 30,
+          "recall": 0.9677
         },
         "4_1.0_2.5pct": {
-          "truth": 11,
-          "tp": 9,
-          "recall": 0.8182
+          "truth": 21,
+          "tp": 21,
+          "recall": 1.0
+        },
+        "5_ge2.5pct": {
+          "truth": 18,
+          "tp": 16,
+          "recall": 0.8889
         }
       },
       "dispersion": {
@@ -989,18 +1096,43 @@
       },
       "runtime": {
         "task_id": "c3_n78_Df_v200_q13",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "d10a75681f6da541613fe88a72467a22740fee55f615bdf64c8200842c23f151",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 78,
+        "pairs": [],
         "extra_args": [],
-        "wall_sec": 582.973,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpshfqkxg5/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpshfqkxg5/calls.vcf"
+        ],
+        "wall_sec": 504.649,
         "n_emitted_records": 534,
-        "max_rss_kb": 643316,
-        "user_sec": 14818.26,
-        "sys_sec": 20.24
+        "max_rss_kb": 384680,
+        "user_sec": 13452.08,
+        "sys_sec": 14.24
       }
     },
     "c3_n78_Df_v200_q25": {
+      "nominal_dilution": 0.2,
+      "empirical_dilution": 0.23459,
+      "sampleb_germline_excluded": 29,
       "truth_somatic_non_bf": 72,
       "tp": 68,
       "fn": 4,
@@ -1136,25 +1268,25 @@
         "Unemitted": 4
       },
       "vaf_strata": {
-        "1_lt0.25pct": {
-          "truth": 39,
-          "tp": 37,
-          "recall": 0.9487
-        },
         "2_0.25_0.5pct": {
-          "truth": 15,
-          "tp": 15,
+          "truth": 2,
+          "tp": 2,
           "recall": 1.0
         },
         "3_0.5_1.0pct": {
-          "truth": 7,
-          "tp": 7,
-          "recall": 1.0
+          "truth": 31,
+          "tp": 29,
+          "recall": 0.9355
         },
         "4_1.0_2.5pct": {
-          "truth": 11,
-          "tp": 9,
-          "recall": 0.8182
+          "truth": 21,
+          "tp": 21,
+          "recall": 1.0
+        },
+        "5_ge2.5pct": {
+          "truth": 18,
+          "tp": 16,
+          "recall": 0.8889
         }
       },
       "dispersion": {
@@ -1166,21 +1298,48 @@
       },
       "runtime": {
         "task_id": "c3_n78_Df_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "790a6708eba19a9a0e5c5bd1bac1dabd112828b2e4a03aca22a736cb54396539",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 78,
+        "pairs": [],
         "extra_args": [
           "-Q",
           "25"
         ],
-        "wall_sec": 633.715,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_15/tmpn5moid8y/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_15/tmpn5moid8y/calls.vcf",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 588.319,
         "n_emitted_records": 511,
-        "max_rss_kb": 643952,
-        "user_sec": 17418.25,
-        "sys_sec": 27.88
+        "max_rss_kb": 388920,
+        "user_sec": 15858.67,
+        "sys_sec": 11.96
       }
     },
     "c3c_n78_dedup_Df_v200_q13": {
+      "nominal_dilution": 0.2,
+      "empirical_dilution": 0.23459,
+      "sampleb_germline_excluded": 29,
       "truth_somatic_non_bf": 72,
       "tp": 65,
       "fn": 7,
@@ -1189,9 +1348,9 @@
         0.81265,
         0.9521
       ],
-      "sample_bf_fp_count": 270,
+      "sample_bf_fp_count": 269,
       "sample_bf_known_neg_bp": 20602,
-      "sample_bf_fp_per_mb": 13105.524,
+      "sample_bf_fp_per_mb": 13056.985,
       "sample_bf_fp_examples": [
         {
           "site": "chr1:97082345:A>C",
@@ -1354,54 +1513,79 @@
           "sig": 0.001
         }
       ],
-      "bg_lowvaf_calls_per_donor": 38.276,
+      "bg_lowvaf_calls_per_donor": 38.289,
       "abstain_reasons": {
         "Unemitted": 6,
         "PASS": 1
       },
       "vaf_strata": {
-        "1_lt0.25pct": {
-          "truth": 39,
-          "tp": 34,
-          "recall": 0.8718
-        },
         "2_0.25_0.5pct": {
-          "truth": 15,
-          "tp": 15,
+          "truth": 2,
+          "tp": 2,
           "recall": 1.0
         },
         "3_0.5_1.0pct": {
-          "truth": 7,
-          "tp": 7,
-          "recall": 1.0
+          "truth": 31,
+          "tp": 27,
+          "recall": 0.871
         },
         "4_1.0_2.5pct": {
-          "truth": 11,
-          "tp": 9,
-          "recall": 0.8182
+          "truth": 21,
+          "tp": 20,
+          "recall": 0.9524
+        },
+        "5_ge2.5pct": {
+          "truth": 18,
+          "tp": 16,
+          "recall": 0.8889
         }
       },
       "dispersion": {
-        "n_sites": 5945,
+        "n_sites": 5947,
         "median_err": 4.4e-06,
         "median_sig": 0.001,
         "n_sig_ge_9_9": 1663,
-        "n_sig_floor": 3808
+        "n_sig_floor": 3810
       },
       "runtime": {
         "task_id": "c3c_n78_dedup_Df_v200_q13",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "2f413085c11a4b9b001ba8d33a4f5a94e3a835dcfa4f9536c5e99bc40e008397",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 78,
+        "pairs": [],
         "extra_args": [],
-        "wall_sec": 928.735,
-        "n_emitted_records": 5945,
-        "max_rss_kb": 852412,
-        "user_sec": 25110.03,
-        "sys_sec": 20.86
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpz70m1m9y/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpz70m1m9y/calls.vcf"
+        ],
+        "wall_sec": 1238.694,
+        "n_emitted_records": 5947,
+        "max_rss_kb": 580768,
+        "user_sec": 33744.76,
+        "sys_sec": 19.65
       }
     },
     "c3c_n78_dedup_Df_v200_q25": {
+      "nominal_dilution": 0.2,
+      "empirical_dilution": 0.23459,
+      "sampleb_germline_excluded": 29,
       "truth_somatic_non_bf": 72,
       "tp": 64,
       "fn": 8,
@@ -1410,9 +1594,9 @@
         0.79577,
         0.94261
       ],
-      "sample_bf_fp_count": 60,
+      "sample_bf_fp_count": 59,
       "sample_bf_known_neg_bp": 20602,
-      "sample_bf_fp_per_mb": 2912.339,
+      "sample_bf_fp_per_mb": 2863.8,
       "sample_bf_fp_examples": [
         {
           "site": "chr1:97082345:A>C",
@@ -1573,1740 +1757,1177 @@
           "sig": 0.001
         }
       ],
-      "bg_lowvaf_calls_per_donor": 35.776,
+      "bg_lowvaf_calls_per_donor": 35.789,
       "abstain_reasons": {
         "Unemitted": 7,
         "PASS": 1
       },
       "vaf_strata": {
-        "1_lt0.25pct": {
-          "truth": 39,
-          "tp": 33,
-          "recall": 0.8462
-        },
         "2_0.25_0.5pct": {
-          "truth": 15,
-          "tp": 15,
+          "truth": 2,
+          "tp": 2,
           "recall": 1.0
         },
         "3_0.5_1.0pct": {
-          "truth": 7,
-          "tp": 7,
-          "recall": 1.0
+          "truth": 31,
+          "tp": 26,
+          "recall": 0.8387
         },
         "4_1.0_2.5pct": {
-          "truth": 11,
-          "tp": 9,
-          "recall": 0.8182
+          "truth": 21,
+          "tp": 20,
+          "recall": 0.9524
+        },
+        "5_ge2.5pct": {
+          "truth": 18,
+          "tp": 16,
+          "recall": 0.8889
         }
       },
       "dispersion": {
-        "n_sites": 3501,
+        "n_sites": 3502,
         "median_err": 4.8e-06,
         "median_sig": 0.001,
-        "n_sig_ge_9_9": 624,
-        "n_sig_floor": 2610
+        "n_sig_ge_9_9": 623,
+        "n_sig_floor": 2611
       },
       "runtime": {
         "task_id": "c3c_n78_dedup_Df_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "2945d5f85e54ee45a5d729066befef84ac2d76297c075dff675fd2727492d07a",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 78,
+        "pairs": [],
         "extra_args": [
           "-Q",
           "25"
         ],
-        "wall_sec": 1274.402,
-        "n_emitted_records": 3501,
-        "max_rss_kb": 848652,
-        "user_sec": 34594.52,
-        "sys_sec": 94.61
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_3/tmp71dqx026/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_3/tmp71dqx026/calls.vcf",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 1256.272,
+        "n_emitted_records": 3502,
+        "max_rss_kb": 581748,
+        "user_sec": 34446.73,
+        "sys_sec": 19.59
       }
     }
   },
-  "cohort3c_n125": {
-    "c3c_n125_v200_q13": {
-      "SampleEp": {
-        "truth_somatic_non_bf": 72,
-        "tp": 33,
-        "fn": 39,
-        "recall": 0.45833,
-        "recall_95": [
-          0.34829,
-          0.5726
-        ],
-        "sample_bf_fp_count": 276,
-        "sample_bf_known_neg_bp": 20602,
-        "sample_bf_fp_per_mb": 13396.758,
-        "sample_bf_fp_examples": [
-          {
-            "site": "chr1:97082345:A>C",
-            "dp": 2196,
-            "ao": 5,
-            "af": 0.00228,
-            "qval": 77.7776,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr1:97082466:A>T",
-            "dp": 2364,
-            "ao": 3,
-            "af": 0.00127,
-            "qval": 65.0185,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29197615:T>C",
-            "dp": 3012,
-            "ao": 5,
-            "af": 0.00166,
-            "qval": 85.4398,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29207228:T>G",
-            "dp": 2871,
-            "ao": 4,
-            "af": 0.00139,
-            "qval": 66.3364,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 3.39514
-          },
-          {
-            "site": "chr2:29220749:C>A",
-            "dp": 2380,
-            "ao": 4,
-            "af": 0.00168,
-            "qval": 81.288,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29220756:T>G",
-            "dp": 2354,
-            "ao": 4,
-            "af": 0.0017,
-            "qval": 86.9879,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29222367:G>T",
-            "dp": 2614,
-            "ao": 7,
-            "af": 0.00268,
-            "qval": 104.156,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 7.5746
-          },
-          {
-            "site": "chr2:29222367:G>C",
-            "dp": 2614,
-            "ao": 4,
-            "af": 0.00153,
-            "qval": 98.5527,
-            "warns": [
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29222370:A>T",
-            "dp": 2583,
-            "ao": 4,
-            "af": 0.00155,
-            "qval": 70.9567,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29222376:T>G",
-            "dp": 2545,
-            "ao": 4,
-            "af": 0.00157,
-            "qval": 75.5387,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 2.73348
-          },
-          {
-            "site": "chr2:29222385:T>A",
-            "dp": 2493,
-            "ao": 4,
-            "af": 0.0016,
-            "qval": 70.4849,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29222387:C>A",
-            "dp": 2493,
-            "ao": 4,
-            "af": 0.0016,
-            "qval": 67.0452,
-            "warns": [],
-            "sig": 0.262353
-          },
-          {
-            "site": "chr2:29222550:G>T",
-            "dp": 2687,
-            "ao": 4,
-            "af": 0.00149,
-            "qval": 70.869,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29223394:A>T",
-            "dp": 3447,
-            "ao": 13,
-            "af": 0.00377,
-            "qval": 136.499,
-            "warns": [],
-            "sig": 3.29579
-          },
-          {
-            "site": "chr2:29223423:T>G",
-            "dp": 3448,
-            "ao": 5,
-            "af": 0.00145,
-            "qval": 102.332,
-            "warns": [],
-            "sig": 0.344671
-          }
-        ],
-        "bg_lowvaf_calls_per_donor": 32.309,
-        "abstain_reasons": {
-          "PASS": 29,
-          "Unemitted": 8,
-          "StrandBias": 2
+  "cohort3c_n124_single_spike": {
+    "c3c_n124_Ep_v200_q13": {
+      "nominal_dilution": 0.04,
+      "empirical_dilution": 0.04999,
+      "sampleb_germline_excluded": 29,
+      "truth_somatic_non_bf": 72,
+      "tp": 36,
+      "fn": 36,
+      "recall": 0.5,
+      "recall_95": [
+        0.38747,
+        0.61253
+      ],
+      "sample_bf_fp_count": 296,
+      "sample_bf_known_neg_bp": 20602,
+      "sample_bf_fp_per_mb": 14367.537,
+      "sample_bf_fp_examples": [
+        {
+          "site": "chr1:97082345:A>C",
+          "dp": 2196,
+          "ao": 5,
+          "af": 0.00228,
+          "qval": 82.4456,
+          "warns": [],
+          "sig": 10.0
         },
-        "vaf_strata": {
-          "2_0.25_0.5pct": {
-            "truth": 2,
-            "tp": 1,
-            "recall": 0.5
-          },
-          "3_0.5_1.0pct": {
-            "truth": 31,
-            "tp": 9,
-            "recall": 0.2903
-          },
-          "4_1.0_2.5pct": {
-            "truth": 21,
-            "tp": 13,
-            "recall": 0.619
-          },
-          "5_ge2.5pct": {
-            "truth": 18,
-            "tp": 10,
-            "recall": 0.5556
-          }
+        {
+          "site": "chr1:97082466:A>T",
+          "dp": 2364,
+          "ao": 3,
+          "af": 0.00127,
+          "qval": 65.0102,
+          "warns": [
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29197615:T>C",
+          "dp": 3012,
+          "ao": 5,
+          "af": 0.00166,
+          "qval": 85.6003,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29207228:T>G",
+          "dp": 2871,
+          "ao": 4,
+          "af": 0.00139,
+          "qval": 66.2821,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 3.40945
+        },
+        {
+          "site": "chr2:29220749:C>A",
+          "dp": 2380,
+          "ao": 4,
+          "af": 0.00168,
+          "qval": 81.46,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29220756:T>G",
+          "dp": 2354,
+          "ao": 4,
+          "af": 0.0017,
+          "qval": 87.2177,
+          "warns": [
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29222367:G>T",
+          "dp": 2614,
+          "ao": 7,
+          "af": 0.00268,
+          "qval": 106.44,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 7.69091
+        },
+        {
+          "site": "chr2:29222367:G>C",
+          "dp": 2614,
+          "ao": 4,
+          "af": 0.00153,
+          "qval": 99.9419,
+          "warns": [
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29222370:A>T",
+          "dp": 2583,
+          "ao": 4,
+          "af": 0.00155,
+          "qval": 77.4034,
+          "warns": [
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 10.0
+        },
+        {
+          "site": "chr2:29222376:T>G",
+          "dp": 2545,
+          "ao": 4,
+          "af": 0.00157,
+          "qval": 77.7371,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 2.48503
+        },
+        {
+          "site": "chr2:29222385:T>A",
+          "dp": 2493,
+          "ao": 4,
+          "af": 0.0016,
+          "qval": 75.1923,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr2:29222387:C>A",
+          "dp": 2493,
+          "ao": 4,
+          "af": 0.0016,
+          "qval": 67.9533,
+          "warns": [],
+          "sig": 0.221735
+        },
+        {
+          "site": "chr2:29222550:G>T",
+          "dp": 2687,
+          "ao": 4,
+          "af": 0.00149,
+          "qval": 71.0627,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29223394:A>T",
+          "dp": 3447,
+          "ao": 13,
+          "af": 0.00377,
+          "qval": 136.893,
+          "warns": [],
+          "sig": 3.31074
+        },
+        {
+          "site": "chr2:29223423:T>G",
+          "dp": 3448,
+          "ao": 5,
+          "af": 0.00145,
+          "qval": 100.611,
+          "warns": [],
+          "sig": 0.440344
+        }
+      ],
+      "bg_lowvaf_calls_per_donor": 34.089,
+      "abstain_reasons": {
+        "PASS": 12,
+        "Unemitted": 22,
+        "StrandBias": 2
+      },
+      "vaf_strata": {
+        "1_lt0.25pct": {
+          "truth": 39,
+          "tp": 15,
+          "recall": 0.3846
+        },
+        "2_0.25_0.5pct": {
+          "truth": 15,
+          "tp": 10,
+          "recall": 0.6667
+        },
+        "3_0.5_1.0pct": {
+          "truth": 7,
+          "tp": 5,
+          "recall": 0.7143
+        },
+        "4_1.0_2.5pct": {
+          "truth": 11,
+          "tp": 6,
+          "recall": 0.5455
         }
       },
-      "SampleDf": {
-        "truth_somatic_non_bf": 72,
-        "tp": 59,
-        "fn": 13,
-        "recall": 0.81944,
-        "recall_95": [
-          0.7152,
-          0.89133
-        ],
-        "sample_bf_fp_count": 276,
-        "sample_bf_known_neg_bp": 20602,
-        "sample_bf_fp_per_mb": 13396.758,
-        "sample_bf_fp_examples": [
-          {
-            "site": "chr1:97082345:A>C",
-            "dp": 2196,
-            "ao": 5,
-            "af": 0.00228,
-            "qval": 77.7776,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr1:97082466:A>T",
-            "dp": 2364,
-            "ao": 3,
-            "af": 0.00127,
-            "qval": 65.0185,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29197615:T>C",
-            "dp": 3012,
-            "ao": 5,
-            "af": 0.00166,
-            "qval": 85.4398,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29207228:T>G",
-            "dp": 2871,
-            "ao": 4,
-            "af": 0.00139,
-            "qval": 66.3364,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 3.39514
-          },
-          {
-            "site": "chr2:29220749:C>A",
-            "dp": 2380,
-            "ao": 4,
-            "af": 0.00168,
-            "qval": 81.288,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29220756:T>G",
-            "dp": 2354,
-            "ao": 4,
-            "af": 0.0017,
-            "qval": 86.9879,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29222367:G>T",
-            "dp": 2614,
-            "ao": 7,
-            "af": 0.00268,
-            "qval": 104.156,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 7.5746
-          },
-          {
-            "site": "chr2:29222367:G>C",
-            "dp": 2614,
-            "ao": 4,
-            "af": 0.00153,
-            "qval": 98.5527,
-            "warns": [
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29222370:A>T",
-            "dp": 2583,
-            "ao": 4,
-            "af": 0.00155,
-            "qval": 70.9567,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29222376:T>G",
-            "dp": 2545,
-            "ao": 4,
-            "af": 0.00157,
-            "qval": 75.5387,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 2.73348
-          },
-          {
-            "site": "chr2:29222385:T>A",
-            "dp": 2493,
-            "ao": 4,
-            "af": 0.0016,
-            "qval": 70.4849,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29222387:C>A",
-            "dp": 2493,
-            "ao": 4,
-            "af": 0.0016,
-            "qval": 67.0452,
-            "warns": [],
-            "sig": 0.262353
-          },
-          {
-            "site": "chr2:29222550:G>T",
-            "dp": 2687,
-            "ao": 4,
-            "af": 0.00149,
-            "qval": 70.869,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29223394:A>T",
-            "dp": 3447,
-            "ao": 13,
-            "af": 0.00377,
-            "qval": 136.499,
-            "warns": [],
-            "sig": 3.29579
-          },
-          {
-            "site": "chr2:29223423:T>G",
-            "dp": 3448,
-            "ao": 5,
-            "af": 0.00145,
-            "qval": 102.332,
-            "warns": [],
-            "sig": 0.344671
-          }
-        ],
-        "bg_lowvaf_calls_per_donor": 32.309,
-        "abstain_reasons": {
-          "PASS": 5,
-          "Unemitted": 8
-        },
-        "vaf_strata": {
-          "1_lt0.25pct": {
-            "truth": 39,
-            "tp": 34,
-            "recall": 0.8718
-          },
-          "2_0.25_0.5pct": {
-            "truth": 15,
-            "tp": 15,
-            "recall": 1.0
-          },
-          "3_0.5_1.0pct": {
-            "truth": 7,
-            "tp": 5,
-            "recall": 0.7143
-          },
-          "4_1.0_2.5pct": {
-            "truth": 11,
-            "tp": 5,
-            "recall": 0.4545
-          }
-        }
-      },
-      "prjeb45628_76_bg_lowvaf_per_donor": 20.684,
-      "prjeb110902_47_bg_lowvaf_per_donor": 51.106,
+      "prjeb45628_76_bg_lowvaf_per_donor": 21.684,
+      "prjeb110902_47_bg_lowvaf_per_donor": 54.149,
       "dispersion": {
-        "n_sites": 7647,
-        "median_err": 4.1e-06,
+        "n_sites": 6691,
+        "median_err": 3.9e-06,
         "median_sig": 0.001,
-        "n_sig_ge_9_9": 1893,
-        "n_sig_floor": 4722
+        "n_sig_ge_9_9": 1675,
+        "n_sig_floor": 4217
       },
       "runtime": {
-        "task_id": "c3c_n125_v200_q13",
+        "task_id": "c3c_n124_Ep_v200_q13",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "8d79935641ec841cc96874a416ff06a76962b34fac8a914497faa6a1163501a3",
+        "solver": "compat",
         "threads": 32,
-        "n_bams": 126,
+        "n_bams": 125,
+        "pairs": [],
         "extra_args": [],
-        "wall_sec": 1895.814,
-        "n_emitted_records": 7647,
-        "max_rss_kb": 1283416,
-        "user_sec": 51756.81,
-        "sys_sec": 73.32
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_4/tmprgz7dnp8/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_4/tmprgz7dnp8/calls.vcf"
+        ],
+        "wall_sec": 1747.731,
+        "n_emitted_records": 6691,
+        "max_rss_kb": 802924,
+        "user_sec": 48292.51,
+        "sys_sec": 31.32
       }
     },
-    "c3c_n125_v200_q25": {
-      "SampleEp": {
-        "truth_somatic_non_bf": 72,
-        "tp": 32,
-        "fn": 40,
-        "recall": 0.44444,
-        "recall_95": [
-          0.33539,
-          0.55913
-        ],
-        "sample_bf_fp_count": 58,
-        "sample_bf_known_neg_bp": 20602,
-        "sample_bf_fp_per_mb": 2815.261,
-        "sample_bf_fp_examples": [
-          {
-            "site": "chr1:97082345:A>C",
-            "dp": 2183,
-            "ao": 5,
-            "af": 0.00229,
-            "qval": 77.732,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29197615:T>C",
-            "dp": 2949,
-            "ao": 4,
-            "af": 0.00136,
-            "qval": 65.4768,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29223394:A>T",
-            "dp": 3429,
-            "ao": 12,
-            "af": 0.0035,
-            "qval": 130.232,
-            "warns": [],
-            "sig": 2.68568
-          },
-          {
-            "site": "chr2:29251235:C>A",
-            "dp": 2137,
-            "ao": 4,
-            "af": 0.00187,
-            "qval": 73.9863,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29320812:T>C",
-            "dp": 2760,
-            "ao": 4,
-            "af": 0.00145,
-            "qval": 65.2069,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29328412:A>G",
-            "dp": 2561,
-            "ao": 4,
-            "af": 0.00156,
-            "qval": 76.0996,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29328435:A>C",
-            "dp": 2572,
-            "ao": 3,
-            "af": 0.00117,
-            "qval": 69.0054,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.420612
-          },
-          {
-            "site": "chr2:177234044:G>C",
-            "dp": 2744,
-            "ao": 6,
-            "af": 0.00219,
-            "qval": 131.415,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:177234075:C>G",
-            "dp": 2960,
-            "ao": 6,
-            "af": 0.00203,
-            "qval": 73.5882,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr3:179199101:T>A",
-            "dp": 2997,
-            "ao": 4,
-            "af": 0.00133,
-            "qval": 66.1364,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr4:152328328:A>T",
-            "dp": 2383,
-            "ao": 4,
-            "af": 0.00168,
-            "qval": 77.8394,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr5:112837696:TG>T",
-            "dp": 2865,
-            "ao": 4,
-            "af": 0.0014,
-            "qval": 66.5741,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr5:112838104:C>G",
-            "dp": 2930,
-            "ao": 35,
-            "af": 0.01195,
-            "qval": 252.32,
-            "warns": [],
-            "sig": 8.20424
-          },
-          {
-            "site": "chr5:112840295:AGAT>A",
-            "dp": 2877,
-            "ao": 4,
-            "af": 0.00139,
-            "qval": 65.8408,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr5:112842500:A>C",
-            "dp": 2641,
-            "ao": 8,
-            "af": 0.00303,
-            "qval": 82.0073,
-            "warns": [],
-            "sig": 6.41624
-          }
-        ],
-        "bg_lowvaf_calls_per_donor": 30.455,
-        "abstain_reasons": {
-          "PASS": 30,
-          "StrandBias": 2,
-          "Unemitted": 8
+    "c3c_n124_Ep_v200_q25": {
+      "nominal_dilution": 0.04,
+      "empirical_dilution": 0.04999,
+      "sampleb_germline_excluded": 29,
+      "truth_somatic_non_bf": 72,
+      "tp": 33,
+      "fn": 39,
+      "recall": 0.45833,
+      "recall_95": [
+        0.34829,
+        0.5726
+      ],
+      "sample_bf_fp_count": 61,
+      "sample_bf_known_neg_bp": 20602,
+      "sample_bf_fp_per_mb": 2960.878,
+      "sample_bf_fp_examples": [
+        {
+          "site": "chr1:97082345:A>C",
+          "dp": 2183,
+          "ao": 5,
+          "af": 0.00229,
+          "qval": 82.4075,
+          "warns": [],
+          "sig": 10.0
         },
-        "vaf_strata": {
-          "2_0.25_0.5pct": {
-            "truth": 2,
-            "tp": 1,
-            "recall": 0.5
-          },
-          "3_0.5_1.0pct": {
-            "truth": 31,
-            "tp": 8,
-            "recall": 0.2581
-          },
-          "4_1.0_2.5pct": {
-            "truth": 21,
-            "tp": 13,
-            "recall": 0.619
-          },
-          "5_ge2.5pct": {
-            "truth": 18,
-            "tp": 10,
-            "recall": 0.5556
-          }
+        {
+          "site": "chr2:29197615:T>C",
+          "dp": 2949,
+          "ao": 4,
+          "af": 0.00136,
+          "qval": 65.6037,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29223394:A>T",
+          "dp": 3429,
+          "ao": 12,
+          "af": 0.0035,
+          "qval": 130.479,
+          "warns": [],
+          "sig": 2.69823
+        },
+        {
+          "site": "chr2:29251235:C>A",
+          "dp": 2137,
+          "ao": 4,
+          "af": 0.00187,
+          "qval": 74.1053,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29320812:T>C",
+          "dp": 2760,
+          "ao": 4,
+          "af": 0.00145,
+          "qval": 65.1859,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr2:29328412:A>G",
+          "dp": 2561,
+          "ao": 4,
+          "af": 0.00156,
+          "qval": 76.2123,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29328435:A>C",
+          "dp": 2572,
+          "ao": 3,
+          "af": 0.00117,
+          "qval": 73.2634,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.0367933
+        },
+        {
+          "site": "chr2:177234044:G>C",
+          "dp": 2744,
+          "ao": 6,
+          "af": 0.00219,
+          "qval": 94.1548,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 1.95439
+        },
+        {
+          "site": "chr2:177234075:C>G",
+          "dp": 2960,
+          "ao": 6,
+          "af": 0.00203,
+          "qval": 90.9632,
+          "warns": [
+            "SINGLE_SUPPORT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 10.0
+        },
+        {
+          "site": "chr3:179199068:AT>A",
+          "dp": 2975,
+          "ao": 4,
+          "af": 0.00134,
+          "qval": 65.6798,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr3:179199101:T>A",
+          "dp": 2997,
+          "ao": 4,
+          "af": 0.00133,
+          "qval": 66.0554,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 10.0
+        },
+        {
+          "site": "chr4:152328328:A>T",
+          "dp": 2383,
+          "ao": 4,
+          "af": 0.00168,
+          "qval": 77.8289,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr5:112837696:TG>T",
+          "dp": 2865,
+          "ao": 4,
+          "af": 0.0014,
+          "qval": 71.9263,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr5:112838104:C>G",
+          "dp": 2930,
+          "ao": 35,
+          "af": 0.01195,
+          "qval": 249.61,
+          "warns": [],
+          "sig": 8.51945
+        },
+        {
+          "site": "chr5:112840295:AGAT>A",
+          "dp": 2877,
+          "ao": 4,
+          "af": 0.00139,
+          "qval": 71.7027,
+          "warns": [],
+          "sig": 10.0
+        }
+      ],
+      "bg_lowvaf_calls_per_donor": 32.13,
+      "abstain_reasons": {
+        "Unemitted": 24,
+        "PASS": 14,
+        "StrandBias": 1
+      },
+      "vaf_strata": {
+        "1_lt0.25pct": {
+          "truth": 39,
+          "tp": 13,
+          "recall": 0.3333
+        },
+        "2_0.25_0.5pct": {
+          "truth": 15,
+          "tp": 10,
+          "recall": 0.6667
+        },
+        "3_0.5_1.0pct": {
+          "truth": 7,
+          "tp": 5,
+          "recall": 0.7143
+        },
+        "4_1.0_2.5pct": {
+          "truth": 11,
+          "tp": 5,
+          "recall": 0.4545
         }
       },
-      "SampleDf": {
-        "truth_somatic_non_bf": 72,
-        "tp": 59,
-        "fn": 13,
-        "recall": 0.81944,
-        "recall_95": [
-          0.7152,
-          0.89133
-        ],
-        "sample_bf_fp_count": 58,
-        "sample_bf_known_neg_bp": 20602,
-        "sample_bf_fp_per_mb": 2815.261,
-        "sample_bf_fp_examples": [
-          {
-            "site": "chr1:97082345:A>C",
-            "dp": 2183,
-            "ao": 5,
-            "af": 0.00229,
-            "qval": 77.732,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29197615:T>C",
-            "dp": 2949,
-            "ao": 4,
-            "af": 0.00136,
-            "qval": 65.4768,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29223394:A>T",
-            "dp": 3429,
-            "ao": 12,
-            "af": 0.0035,
-            "qval": 130.232,
-            "warns": [],
-            "sig": 2.68568
-          },
-          {
-            "site": "chr2:29251235:C>A",
-            "dp": 2137,
-            "ao": 4,
-            "af": 0.00187,
-            "qval": 73.9863,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29320812:T>C",
-            "dp": 2760,
-            "ao": 4,
-            "af": 0.00145,
-            "qval": 65.2069,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29328412:A>G",
-            "dp": 2561,
-            "ao": 4,
-            "af": 0.00156,
-            "qval": 76.0996,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29328435:A>C",
-            "dp": 2572,
-            "ao": 3,
-            "af": 0.00117,
-            "qval": 69.0054,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.420612
-          },
-          {
-            "site": "chr2:177234044:G>C",
-            "dp": 2744,
-            "ao": 6,
-            "af": 0.00219,
-            "qval": 131.415,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:177234075:C>G",
-            "dp": 2960,
-            "ao": 6,
-            "af": 0.00203,
-            "qval": 73.5882,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr3:179199101:T>A",
-            "dp": 2997,
-            "ao": 4,
-            "af": 0.00133,
-            "qval": 66.1364,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr4:152328328:A>T",
-            "dp": 2383,
-            "ao": 4,
-            "af": 0.00168,
-            "qval": 77.8394,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr5:112837696:TG>T",
-            "dp": 2865,
-            "ao": 4,
-            "af": 0.0014,
-            "qval": 66.5741,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr5:112838104:C>G",
-            "dp": 2930,
-            "ao": 35,
-            "af": 0.01195,
-            "qval": 252.32,
-            "warns": [],
-            "sig": 8.20424
-          },
-          {
-            "site": "chr5:112840295:AGAT>A",
-            "dp": 2877,
-            "ao": 4,
-            "af": 0.00139,
-            "qval": 65.8408,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr5:112842500:A>C",
-            "dp": 2641,
-            "ao": 8,
-            "af": 0.00303,
-            "qval": 82.0073,
-            "warns": [],
-            "sig": 6.41624
-          }
-        ],
-        "bg_lowvaf_calls_per_donor": 30.455,
-        "abstain_reasons": {
-          "PASS": 5,
-          "Unemitted": 8
-        },
-        "vaf_strata": {
-          "1_lt0.25pct": {
-            "truth": 39,
-            "tp": 34,
-            "recall": 0.8718
-          },
-          "2_0.25_0.5pct": {
-            "truth": 15,
-            "tp": 15,
-            "recall": 1.0
-          },
-          "3_0.5_1.0pct": {
-            "truth": 7,
-            "tp": 5,
-            "recall": 0.7143
-          },
-          "4_1.0_2.5pct": {
-            "truth": 11,
-            "tp": 5,
-            "recall": 0.4545
-          }
-        }
-      },
-      "prjeb45628_76_bg_lowvaf_per_donor": 20.105,
-      "prjeb110902_47_bg_lowvaf_per_donor": 47.191,
+      "prjeb45628_76_bg_lowvaf_per_donor": 21.158,
+      "prjeb110902_47_bg_lowvaf_per_donor": 49.872,
       "dispersion": {
-        "n_sites": 4541,
-        "median_err": 4.2e-06,
+        "n_sites": 4428,
+        "median_err": 4.1e-06,
         "median_sig": 0.001,
-        "n_sig_ge_9_9": 881,
-        "n_sig_floor": 3139
+        "n_sig_ge_9_9": 797,
+        "n_sig_floor": 3134
       },
       "runtime": {
-        "task_id": "c3c_n125_v200_q25",
+        "task_id": "c3c_n124_Ep_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "6f8ee84df684f0d5fd2c7932f8bf889b8b74335e8c3ad9ba55a630f1265957c0",
+        "solver": "compat",
         "threads": 32,
-        "n_bams": 126,
+        "n_bams": 125,
+        "pairs": [],
         "extra_args": [
           "-Q",
           "25"
         ],
-        "wall_sec": 1906.706,
-        "n_emitted_records": 4541,
-        "max_rss_kb": 1323600,
-        "user_sec": 53569.15,
-        "sys_sec": 45.46
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpzmedtgbv/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpzmedtgbv/calls.vcf",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 2137.606,
+        "n_emitted_records": 4428,
+        "max_rss_kb": 777656,
+        "user_sec": 59484.19,
+        "sys_sec": 61.54
       }
     },
-    "c3c_n125_v200_q13_bh": {
-      "SampleEp": {
-        "truth_somatic_non_bf": 72,
-        "tp": 33,
-        "fn": 39,
-        "recall": 0.45833,
-        "recall_95": [
-          0.34829,
-          0.5726
-        ],
-        "sample_bf_fp_count": 195,
-        "sample_bf_known_neg_bp": 20602,
-        "sample_bf_fp_per_mb": 9465.1,
-        "sample_bf_fp_examples": [
-          {
-            "site": "chr1:97082345:A>C",
-            "dp": 2196,
-            "ao": 5,
-            "af": 0.00228,
-            "qval": 59.7842,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29197615:T>C",
-            "dp": 3012,
-            "ao": 5,
-            "af": 0.00166,
-            "qval": 64.4361,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29220749:C>A",
-            "dp": 2380,
-            "ao": 4,
-            "af": 0.00168,
-            "qval": 60.2843,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29220756:T>G",
-            "dp": 2354,
-            "ao": 4,
-            "af": 0.0017,
-            "qval": 65.9842,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29222367:G>T",
-            "dp": 2614,
-            "ao": 7,
-            "af": 0.00268,
-            "qval": 83.152,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 7.5746
-          },
-          {
-            "site": "chr2:29222367:G>C",
-            "dp": 2614,
-            "ao": 4,
-            "af": 0.00153,
-            "qval": 77.549,
-            "warns": [
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29222376:T>G",
-            "dp": 2545,
-            "ao": 4,
-            "af": 0.00157,
-            "qval": 54.535,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 2.73348
-          },
-          {
-            "site": "chr2:29223394:A>T",
-            "dp": 3447,
-            "ao": 13,
-            "af": 0.00377,
-            "qval": 115.495,
-            "warns": [],
-            "sig": 3.29579
-          },
-          {
-            "site": "chr2:29223423:T>G",
-            "dp": 3448,
-            "ao": 5,
-            "af": 0.00145,
-            "qval": 81.3282,
-            "warns": [],
-            "sig": 0.344671
-          },
-          {
-            "site": "chr2:29223481:G>T",
-            "dp": 3291,
-            "ao": 4,
-            "af": 0.00122,
-            "qval": 63.4584,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29233588:C>A",
-            "dp": 3243,
-            "ao": 5,
-            "af": 0.00154,
-            "qval": 66.3811,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 2.89648
-          },
-          {
-            "site": "chr2:29233620:A>C",
-            "dp": 3184,
-            "ao": 5,
-            "af": 0.00157,
-            "qval": 52.2099,
-            "warns": [
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29251141:A>C",
-            "dp": 2287,
-            "ao": 5,
-            "af": 0.00219,
-            "qval": 115.36,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29251174:A>C",
-            "dp": 2485,
-            "ao": 8,
-            "af": 0.00322,
-            "qval": 157.13,
-            "warns": [
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29251183:T>G",
-            "dp": 2489,
-            "ao": 7,
-            "af": 0.00281,
-            "qval": 53.2425,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          }
-        ],
-        "bg_lowvaf_calls_per_donor": 25.789,
-        "abstain_reasons": {
-          "PASS": 29,
-          "Unemitted": 8,
-          "StrandBias": 2
+    "c3c_n124_Df_v200_q13": {
+      "nominal_dilution": 0.2,
+      "empirical_dilution": 0.23459,
+      "sampleb_germline_excluded": 29,
+      "truth_somatic_non_bf": 72,
+      "tp": 60,
+      "fn": 12,
+      "recall": 0.83333,
+      "recall_95": [
+        0.73089,
+        0.90201
+      ],
+      "sample_bf_fp_count": 285,
+      "sample_bf_known_neg_bp": 20602,
+      "sample_bf_fp_per_mb": 13833.608,
+      "sample_bf_fp_examples": [
+        {
+          "site": "chr1:97082345:A>C",
+          "dp": 2196,
+          "ao": 5,
+          "af": 0.00228,
+          "qval": 81.5956,
+          "warns": [],
+          "sig": 10.0
         },
-        "vaf_strata": {
-          "2_0.25_0.5pct": {
-            "truth": 2,
-            "tp": 1,
-            "recall": 0.5
-          },
-          "3_0.5_1.0pct": {
-            "truth": 31,
-            "tp": 9,
-            "recall": 0.2903
-          },
-          "4_1.0_2.5pct": {
-            "truth": 21,
-            "tp": 13,
-            "recall": 0.619
-          },
-          "5_ge2.5pct": {
-            "truth": 18,
-            "tp": 10,
-            "recall": 0.5556
-          }
+        {
+          "site": "chr1:97082466:A>T",
+          "dp": 2364,
+          "ao": 3,
+          "af": 0.00127,
+          "qval": 65.4929,
+          "warns": [
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.001
+        },
+        {
+          "site": "chr1:97450101:C>G",
+          "dp": 2352,
+          "ao": 3,
+          "af": 0.00128,
+          "qval": 71.0538,
+          "warns": [
+            "SINGLE_SUPPORT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 10.0
+        },
+        {
+          "site": "chr2:29197615:T>C",
+          "dp": 3012,
+          "ao": 5,
+          "af": 0.00166,
+          "qval": 85.8656,
+          "warns": [
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29220749:C>A",
+          "dp": 2380,
+          "ao": 4,
+          "af": 0.00168,
+          "qval": 81.445,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29220756:T>G",
+          "dp": 2354,
+          "ao": 4,
+          "af": 0.0017,
+          "qval": 87.1783,
+          "warns": [
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29222367:G>T",
+          "dp": 2614,
+          "ao": 7,
+          "af": 0.00268,
+          "qval": 106.804,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 7.51079
+        },
+        {
+          "site": "chr2:29222367:G>C",
+          "dp": 2614,
+          "ao": 4,
+          "af": 0.00153,
+          "qval": 98.5436,
+          "warns": [
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29222370:A>T",
+          "dp": 2583,
+          "ao": 4,
+          "af": 0.00155,
+          "qval": 76.8295,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr2:29222376:T>G",
+          "dp": 2545,
+          "ao": 4,
+          "af": 0.00157,
+          "qval": 77.9427,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 2.41645
+        },
+        {
+          "site": "chr2:29222385:T>A",
+          "dp": 2493,
+          "ao": 4,
+          "af": 0.0016,
+          "qval": 70.4704,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr2:29222387:C>A",
+          "dp": 2493,
+          "ao": 4,
+          "af": 0.0016,
+          "qval": 67.9423,
+          "warns": [],
+          "sig": 0.221723
+        },
+        {
+          "site": "chr2:29222408:T>A",
+          "dp": 2362,
+          "ao": 3,
+          "af": 0.00127,
+          "qval": 71.2196,
+          "warns": [
+            "SINGLE_SUPPORT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 10.0
+        },
+        {
+          "site": "chr2:29222550:G>T",
+          "dp": 2687,
+          "ao": 4,
+          "af": 0.00149,
+          "qval": 70.8627,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29223394:A>T",
+          "dp": 3447,
+          "ao": 13,
+          "af": 0.00377,
+          "qval": 136.933,
+          "warns": [],
+          "sig": 3.30627
+        }
+      ],
+      "bg_lowvaf_calls_per_donor": 33.846,
+      "abstain_reasons": {
+        "PASS": 4,
+        "Unemitted": 8
+      },
+      "vaf_strata": {
+        "2_0.25_0.5pct": {
+          "truth": 2,
+          "tp": 2,
+          "recall": 1.0
+        },
+        "3_0.5_1.0pct": {
+          "truth": 31,
+          "tp": 27,
+          "recall": 0.871
+        },
+        "4_1.0_2.5pct": {
+          "truth": 21,
+          "tp": 20,
+          "recall": 0.9524
+        },
+        "5_ge2.5pct": {
+          "truth": 18,
+          "tp": 11,
+          "recall": 0.6111
         }
       },
-      "SampleDf": {
-        "truth_somatic_non_bf": 72,
-        "tp": 60,
-        "fn": 12,
-        "recall": 0.83333,
-        "recall_95": [
-          0.73089,
-          0.90201
-        ],
-        "sample_bf_fp_count": 195,
-        "sample_bf_known_neg_bp": 20602,
-        "sample_bf_fp_per_mb": 9465.1,
-        "sample_bf_fp_examples": [
-          {
-            "site": "chr1:97082345:A>C",
-            "dp": 2196,
-            "ao": 5,
-            "af": 0.00228,
-            "qval": 59.7842,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29197615:T>C",
-            "dp": 3012,
-            "ao": 5,
-            "af": 0.00166,
-            "qval": 64.4361,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29220749:C>A",
-            "dp": 2380,
-            "ao": 4,
-            "af": 0.00168,
-            "qval": 60.2843,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29220756:T>G",
-            "dp": 2354,
-            "ao": 4,
-            "af": 0.0017,
-            "qval": 65.9842,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29222367:G>T",
-            "dp": 2614,
-            "ao": 7,
-            "af": 0.00268,
-            "qval": 83.152,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 7.5746
-          },
-          {
-            "site": "chr2:29222367:G>C",
-            "dp": 2614,
-            "ao": 4,
-            "af": 0.00153,
-            "qval": 77.549,
-            "warns": [
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29222376:T>G",
-            "dp": 2545,
-            "ao": 4,
-            "af": 0.00157,
-            "qval": 54.535,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 2.73348
-          },
-          {
-            "site": "chr2:29223394:A>T",
-            "dp": 3447,
-            "ao": 13,
-            "af": 0.00377,
-            "qval": 115.495,
-            "warns": [],
-            "sig": 3.29579
-          },
-          {
-            "site": "chr2:29223423:T>G",
-            "dp": 3448,
-            "ao": 5,
-            "af": 0.00145,
-            "qval": 81.3282,
-            "warns": [],
-            "sig": 0.344671
-          },
-          {
-            "site": "chr2:29223481:G>T",
-            "dp": 3291,
-            "ao": 4,
-            "af": 0.00122,
-            "qval": 63.4584,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29233588:C>A",
-            "dp": 3243,
-            "ao": 5,
-            "af": 0.00154,
-            "qval": 66.3811,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 2.89648
-          },
-          {
-            "site": "chr2:29233620:A>C",
-            "dp": 3184,
-            "ao": 5,
-            "af": 0.00157,
-            "qval": 52.2099,
-            "warns": [
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29251141:A>C",
-            "dp": 2287,
-            "ao": 5,
-            "af": 0.00219,
-            "qval": 115.36,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29251174:A>C",
-            "dp": 2485,
-            "ao": 8,
-            "af": 0.00322,
-            "qval": 157.13,
-            "warns": [
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29251183:T>G",
-            "dp": 2489,
-            "ao": 7,
-            "af": 0.00281,
-            "qval": 53.2425,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          }
-        ],
-        "bg_lowvaf_calls_per_donor": 25.789,
-        "abstain_reasons": {
-          "PASS": 4,
-          "Unemitted": 8
-        },
-        "vaf_strata": {
-          "1_lt0.25pct": {
-            "truth": 39,
-            "tp": 34,
-            "recall": 0.8718
-          },
-          "2_0.25_0.5pct": {
-            "truth": 15,
-            "tp": 15,
-            "recall": 1.0
-          },
-          "3_0.5_1.0pct": {
-            "truth": 7,
-            "tp": 5,
-            "recall": 0.7143
-          },
-          "4_1.0_2.5pct": {
-            "truth": 11,
-            "tp": 6,
-            "recall": 0.5455
-          }
-        }
-      },
-      "prjeb45628_76_bg_lowvaf_per_donor": 15.395,
-      "prjeb110902_47_bg_lowvaf_per_donor": 42.596,
+      "prjeb45628_76_bg_lowvaf_per_donor": 21.632,
+      "prjeb110902_47_bg_lowvaf_per_donor": 53.596,
       "dispersion": {
-        "n_sites": 5817,
-        "median_err": 4.2e-06,
+        "n_sites": 7036,
+        "median_err": 3.9e-06,
         "median_sig": 0.001,
-        "n_sig_ge_9_9": 1424,
-        "n_sig_floor": 3610
+        "n_sig_ge_9_9": 1758,
+        "n_sig_floor": 4384
       },
       "runtime": {
-        "task_id": "c3c_n125_v200_q13_bh",
+        "task_id": "c3c_n124_Df_v200_q13",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "7211bca6503ee2caf18454cb611354a1566c2c5424d193e197cac99913de8c59",
+        "solver": "compat",
         "threads": 32,
-        "n_bams": 126,
-        "extra_args": [
-          "--p-adjust",
-          "bh",
-          "--min-qval",
-          "50"
+        "n_bams": 125,
+        "pairs": [],
+        "extra_args": [],
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_6/tmpo3kpgtt8/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_6/tmpo3kpgtt8/calls.vcf"
         ],
-        "wall_sec": 1944.924,
-        "n_emitted_records": 5817,
-        "max_rss_kb": 1354384,
-        "user_sec": 54816.9,
-        "sys_sec": 43.85
+        "wall_sec": 1920.977,
+        "n_emitted_records": 7036,
+        "max_rss_kb": 794972,
+        "user_sec": 52538.79,
+        "sys_sec": 75.24
       }
     },
-    "c3c_n125_v200_q25_bh": {
-      "SampleEp": {
-        "truth_somatic_non_bf": 72,
-        "tp": 32,
-        "fn": 40,
-        "recall": 0.44444,
-        "recall_95": [
-          0.33539,
-          0.55913
-        ],
-        "sample_bf_fp_count": 40,
-        "sample_bf_known_neg_bp": 20602,
-        "sample_bf_fp_per_mb": 1941.559,
-        "sample_bf_fp_examples": [
-          {
-            "site": "chr1:97082345:A>C",
-            "dp": 2183,
-            "ao": 5,
-            "af": 0.00229,
-            "qval": 59.7386,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29223394:A>T",
-            "dp": 3429,
-            "ao": 12,
-            "af": 0.0035,
-            "qval": 109.229,
-            "warns": [],
-            "sig": 2.68568
-          },
-          {
-            "site": "chr2:29251235:C>A",
-            "dp": 2137,
-            "ao": 4,
-            "af": 0.00187,
-            "qval": 52.9826,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29328412:A>G",
-            "dp": 2561,
-            "ao": 4,
-            "af": 0.00156,
-            "qval": 57.8783,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29328435:A>C",
-            "dp": 2572,
-            "ao": 3,
-            "af": 0.00117,
-            "qval": 51.012,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.420612
-          },
-          {
-            "site": "chr2:177234044:G>C",
-            "dp": 2744,
-            "ao": 6,
-            "af": 0.00219,
-            "qval": 113.421,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:177234075:C>G",
-            "dp": 2960,
-            "ao": 6,
-            "af": 0.00203,
-            "qval": 52.5845,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr4:152328328:A>T",
-            "dp": 2383,
-            "ao": 4,
-            "af": 0.00168,
-            "qval": 56.8357,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr5:112838104:C>G",
-            "dp": 2930,
-            "ao": 35,
-            "af": 0.01195,
-            "qval": 231.317,
-            "warns": [],
-            "sig": 8.20424
-          },
-          {
-            "site": "chr5:112842500:A>C",
-            "dp": 2641,
-            "ao": 8,
-            "af": 0.00303,
-            "qval": 61.0036,
-            "warns": [],
-            "sig": 6.41624
-          },
-          {
-            "site": "chr5:112842501:G>T",
-            "dp": 2636,
-            "ao": 9,
-            "af": 0.00341,
-            "qval": 58.1112,
-            "warns": [],
-            "sig": 4.20915
-          },
-          {
-            "site": "chr5:112842597:G>T",
-            "dp": 3069,
-            "ao": 15,
-            "af": 0.00489,
-            "qval": 112.832,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr6:117319975:GT>G",
-            "dp": 3097,
-            "ao": 4,
-            "af": 0.00129,
-            "qval": 60.3913,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr7:55154054:GC>G",
-            "dp": 2616,
-            "ao": 12,
-            "af": 0.00459,
-            "qval": 179.409,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr7:55155918:T>A",
-            "dp": 2661,
-            "ao": 4,
-            "af": 0.0015,
-            "qval": 50.3546,
-            "warns": [],
-            "sig": 0.001
-          }
-        ],
-        "bg_lowvaf_calls_per_donor": 23.927,
-        "abstain_reasons": {
-          "PASS": 30,
-          "StrandBias": 2,
-          "Unemitted": 8
+    "c3c_n124_Df_v200_q25": {
+      "nominal_dilution": 0.2,
+      "empirical_dilution": 0.23459,
+      "sampleb_germline_excluded": 29,
+      "truth_somatic_non_bf": 72,
+      "tp": 60,
+      "fn": 12,
+      "recall": 0.83333,
+      "recall_95": [
+        0.73089,
+        0.90201
+      ],
+      "sample_bf_fp_count": 60,
+      "sample_bf_known_neg_bp": 20602,
+      "sample_bf_fp_per_mb": 2912.339,
+      "sample_bf_fp_examples": [
+        {
+          "site": "chr1:97082345:A>C",
+          "dp": 2183,
+          "ao": 5,
+          "af": 0.00229,
+          "qval": 81.5613,
+          "warns": [],
+          "sig": 10.0
         },
-        "vaf_strata": {
-          "2_0.25_0.5pct": {
-            "truth": 2,
-            "tp": 1,
-            "recall": 0.5
-          },
-          "3_0.5_1.0pct": {
-            "truth": 31,
-            "tp": 8,
-            "recall": 0.2581
-          },
-          "4_1.0_2.5pct": {
-            "truth": 21,
-            "tp": 13,
-            "recall": 0.619
-          },
-          "5_ge2.5pct": {
-            "truth": 18,
-            "tp": 10,
-            "recall": 0.5556
-          }
+        {
+          "site": "chr2:29197615:T>C",
+          "dp": 2949,
+          "ao": 4,
+          "af": 0.00136,
+          "qval": 65.8279,
+          "warns": [
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29223394:A>T",
+          "dp": 3429,
+          "ao": 12,
+          "af": 0.0035,
+          "qval": 130.518,
+          "warns": [],
+          "sig": 2.69482
+        },
+        {
+          "site": "chr2:29251235:C>A",
+          "dp": 2137,
+          "ao": 4,
+          "af": 0.00187,
+          "qval": 74.0969,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29320812:T>C",
+          "dp": 2760,
+          "ao": 4,
+          "af": 0.00145,
+          "qval": 65.1901,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr2:29328412:A>G",
+          "dp": 2561,
+          "ao": 4,
+          "af": 0.00156,
+          "qval": 76.0969,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr2:29328435:A>C",
+          "dp": 2572,
+          "ao": 3,
+          "af": 0.00117,
+          "qval": 73.1542,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.0411099
+        },
+        {
+          "site": "chr2:177234044:G>C",
+          "dp": 2744,
+          "ao": 6,
+          "af": 0.00219,
+          "qval": 112.593,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "ITER_LIMIT",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 0.483802
+        },
+        {
+          "site": "chr2:177234075:C>G",
+          "dp": 2960,
+          "ao": 6,
+          "af": 0.00203,
+          "qval": 73.5028,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr3:179199101:T>A",
+          "dp": 2997,
+          "ao": 4,
+          "af": 0.00133,
+          "qval": 66.0245,
+          "warns": [
+            "DISPERSION_RESIDUAL",
+            "SLOPE_RESIDUAL"
+          ],
+          "sig": 10.0
+        },
+        {
+          "site": "chr4:152328328:A>T",
+          "dp": 2383,
+          "ao": 4,
+          "af": 0.00168,
+          "qval": 77.8316,
+          "warns": [],
+          "sig": 0.001
+        },
+        {
+          "site": "chr5:112837696:TG>T",
+          "dp": 2865,
+          "ao": 4,
+          "af": 0.0014,
+          "qval": 70.9877,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr5:112838104:C>G",
+          "dp": 2930,
+          "ao": 35,
+          "af": 0.01195,
+          "qval": 250.19,
+          "warns": [],
+          "sig": 8.47129
+        },
+        {
+          "site": "chr5:112840295:AGAT>A",
+          "dp": 2877,
+          "ao": 4,
+          "af": 0.00139,
+          "qval": 69.8458,
+          "warns": [],
+          "sig": 10.0
+        },
+        {
+          "site": "chr5:112842500:A>C",
+          "dp": 2641,
+          "ao": 8,
+          "af": 0.00303,
+          "qval": 81.7615,
+          "warns": [],
+          "sig": 6.55983
+        }
+      ],
+      "bg_lowvaf_calls_per_donor": 31.528,
+      "abstain_reasons": {
+        "PASS": 4,
+        "Unemitted": 8
+      },
+      "vaf_strata": {
+        "2_0.25_0.5pct": {
+          "truth": 2,
+          "tp": 2,
+          "recall": 1.0
+        },
+        "3_0.5_1.0pct": {
+          "truth": 31,
+          "tp": 27,
+          "recall": 0.871
+        },
+        "4_1.0_2.5pct": {
+          "truth": 21,
+          "tp": 20,
+          "recall": 0.9524
+        },
+        "5_ge2.5pct": {
+          "truth": 18,
+          "tp": 11,
+          "recall": 0.6111
         }
       },
-      "SampleDf": {
-        "truth_somatic_non_bf": 72,
-        "tp": 60,
-        "fn": 12,
-        "recall": 0.83333,
-        "recall_95": [
-          0.73089,
-          0.90201
-        ],
-        "sample_bf_fp_count": 40,
-        "sample_bf_known_neg_bp": 20602,
-        "sample_bf_fp_per_mb": 1941.559,
-        "sample_bf_fp_examples": [
-          {
-            "site": "chr1:97082345:A>C",
-            "dp": 2183,
-            "ao": 5,
-            "af": 0.00229,
-            "qval": 59.7386,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr2:29223394:A>T",
-            "dp": 3429,
-            "ao": 12,
-            "af": 0.0035,
-            "qval": 109.229,
-            "warns": [],
-            "sig": 2.68568
-          },
-          {
-            "site": "chr2:29251235:C>A",
-            "dp": 2137,
-            "ao": 4,
-            "af": 0.00187,
-            "qval": 52.9826,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29328412:A>G",
-            "dp": 2561,
-            "ao": 4,
-            "af": 0.00156,
-            "qval": 57.8783,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:29328435:A>C",
-            "dp": 2572,
-            "ao": 3,
-            "af": 0.00117,
-            "qval": 51.012,
-            "warns": [
-              "DISPERSION_RESIDUAL",
-              "ITER_LIMIT",
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.420612
-          },
-          {
-            "site": "chr2:177234044:G>C",
-            "dp": 2744,
-            "ao": 6,
-            "af": 0.00219,
-            "qval": 113.421,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 0.001
-          },
-          {
-            "site": "chr2:177234075:C>G",
-            "dp": 2960,
-            "ao": 6,
-            "af": 0.00203,
-            "qval": 52.5845,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr4:152328328:A>T",
-            "dp": 2383,
-            "ao": 4,
-            "af": 0.00168,
-            "qval": 56.8357,
-            "warns": [],
-            "sig": 0.001
-          },
-          {
-            "site": "chr5:112838104:C>G",
-            "dp": 2930,
-            "ao": 35,
-            "af": 0.01195,
-            "qval": 231.317,
-            "warns": [],
-            "sig": 8.20424
-          },
-          {
-            "site": "chr5:112842500:A>C",
-            "dp": 2641,
-            "ao": 8,
-            "af": 0.00303,
-            "qval": 61.0036,
-            "warns": [],
-            "sig": 6.41624
-          },
-          {
-            "site": "chr5:112842501:G>T",
-            "dp": 2636,
-            "ao": 9,
-            "af": 0.00341,
-            "qval": 58.1112,
-            "warns": [],
-            "sig": 4.20915
-          },
-          {
-            "site": "chr5:112842597:G>T",
-            "dp": 3069,
-            "ao": 15,
-            "af": 0.00489,
-            "qval": 112.832,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr6:117319975:GT>G",
-            "dp": 3097,
-            "ao": 4,
-            "af": 0.00129,
-            "qval": 60.3913,
-            "warns": [
-              "SLOPE_RESIDUAL"
-            ],
-            "sig": 10.0
-          },
-          {
-            "site": "chr7:55154054:GC>G",
-            "dp": 2616,
-            "ao": 12,
-            "af": 0.00459,
-            "qval": 179.409,
-            "warns": [],
-            "sig": 10.0
-          },
-          {
-            "site": "chr7:55155918:T>A",
-            "dp": 2661,
-            "ao": 4,
-            "af": 0.0015,
-            "qval": 50.3546,
-            "warns": [],
-            "sig": 0.001
-          }
-        ],
-        "bg_lowvaf_calls_per_donor": 23.927,
-        "abstain_reasons": {
-          "PASS": 4,
-          "Unemitted": 8
-        },
-        "vaf_strata": {
-          "1_lt0.25pct": {
-            "truth": 39,
-            "tp": 34,
-            "recall": 0.8718
-          },
-          "2_0.25_0.5pct": {
-            "truth": 15,
-            "tp": 15,
-            "recall": 1.0
-          },
-          "3_0.5_1.0pct": {
-            "truth": 7,
-            "tp": 5,
-            "recall": 0.7143
-          },
-          "4_1.0_2.5pct": {
-            "truth": 11,
-            "tp": 6,
-            "recall": 0.5455
-          }
-        }
-      },
-      "prjeb45628_76_bg_lowvaf_per_donor": 14.671,
-      "prjeb110902_47_bg_lowvaf_per_donor": 38.894,
+      "prjeb45628_76_bg_lowvaf_per_donor": 20.868,
+      "prjeb110902_47_bg_lowvaf_per_donor": 48.766,
       "dispersion": {
-        "n_sites": 3442,
-        "median_err": 4.2e-06,
+        "n_sites": 4449,
+        "median_err": 4.1e-06,
         "median_sig": 0.001,
-        "n_sig_ge_9_9": 681,
-        "n_sig_floor": 2360
+        "n_sig_ge_9_9": 822,
+        "n_sig_floor": 3115
       },
       "runtime": {
-        "task_id": "c3c_n125_v200_q25_bh",
+        "task_id": "c3c_n124_Df_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "fe44797573a29822257b8c82482ffec2a207cd0de027c73b9e45ec3db5b58f2f",
+        "solver": "compat",
         "threads": 32,
-        "n_bams": 126,
+        "n_bams": 125,
+        "pairs": [],
         "extra_args": [
           "-Q",
-          "25",
-          "--p-adjust",
-          "bh",
-          "--min-qval",
-          "50"
+          "25"
         ],
-        "wall_sec": 2103.94,
-        "n_emitted_records": 3442,
-        "max_rss_kb": 1307008,
-        "user_sec": 58611.2,
-        "sys_sec": 235.51
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpz9qk59x2/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpz9qk59x2/calls.vcf",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 1896.273,
+        "n_emitted_records": 4449,
+        "max_rss_kb": 814320,
+        "user_sec": 53447.17,
+        "sys_sec": 85.76
+      }
+    }
+  },
+  "cohort3c_n125_scaling": {
+    "c3c_n125_v200_q13": {
+      "note": "126-BAM scaling exercise co-fitting Ep and Df (shared spike-ins appear as doubletons; use c3c_n124_single_spike for singleton sensitivity).",
+      "prjeb45628_76_bg_lowvaf_per_donor": 20.697,
+      "prjeb110902_47_bg_lowvaf_per_donor": 51.106,
+      "dispersion": {
+        "n_sites": 7649,
+        "median_err": 4.1e-06,
+        "median_sig": 0.001,
+        "n_sig_ge_9_9": 1891,
+        "n_sig_floor": 4723
+      },
+      "runtime": {
+        "task_id": "c3c_n125_v200_q13",
+        "suite": "release",
+        "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "b34b6681cd912ba0a8ed5a00627f7fa98093093a9ffdf47ac1d6b1f108e8a08c",
+        "solver": "compat",
+        "threads": 32,
+        "n_bams": 126,
+        "pairs": [],
+        "extra_args": [],
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpi8fxb6xk/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpi8fxb6xk/calls.vcf"
+        ],
+        "wall_sec": 1924.055,
+        "n_emitted_records": 7649,
+        "max_rss_kb": 772128,
+        "user_sec": 54276.12,
+        "sys_sec": 27.6
+      }
+    },
+    "c3c_n125_v200_q25": {
+      "note": "126-BAM scaling exercise co-fitting Ep and Df (shared spike-ins appear as doubletons; use c3c_n124_single_spike for singleton sensitivity).",
+      "prjeb45628_76_bg_lowvaf_per_donor": 20.118,
+      "prjeb110902_47_bg_lowvaf_per_donor": 47.213,
+      "dispersion": {
+        "n_sites": 4543,
+        "median_err": 4.2e-06,
+        "median_sig": 0.001,
+        "n_sig_ge_9_9": 879,
+        "n_sig_floor": 3140
+      },
+      "runtime": {
+        "task_id": "c3c_n125_v200_q25",
+        "suite": "release",
+        "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "ac06abf6273bab20b6506676142de2d57d7e8a5969c7364acd01a84192871a3f",
+        "solver": "compat",
+        "threads": 32,
+        "n_bams": 126,
+        "pairs": [],
+        "extra_args": [
+          "-Q",
+          "25"
+        ],
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/cohort3_avenio_shared_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpuhgt3fnm/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpuhgt3fnm/calls.vcf",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 2048.075,
+        "n_emitted_records": 4543,
+        "max_rss_kb": 768068,
+        "user_sec": 57754.55,
+        "sys_sec": 30.47
       }
     }
   },
   "cohort4_ffpe_wes": {
     "c4_1h_v200_default": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 107,
-        "tp_exact": 107,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 105,
+        "tp_exact": 105,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 2,
         "fp_per_mb": 2.529,
-        "recall": 0.59777,
+        "recall": 0.60345,
         "recall_95": [
-          0.52461,
-          0.66682
+          0.52928,
+          0.67314
         ],
-        "precision": 0.98165,
+        "precision": 0.98131,
         "precision_95": [
-          0.93556,
-          0.99495
+          0.9344,
+          0.99486
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 2,
         "snv_fp_count": 2,
@@ -3317,7 +2938,7 @@
         "truth_total": 151,
         "tp_somatic": 92,
         "tp_exact": 92,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 2,
         "fp_per_mb": 2.529,
@@ -3331,33 +2952,35 @@
           0.92571,
           0.99415
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 15,
-        "tp_exact": 15,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.53571,
+        "recall": 0.56522,
         "recall_95": [
-          0.35813,
-          0.70468
+          0.36811,
+          0.74365
         ],
         "precision": 1.0,
         "precision_95": [
-          0.79612,
+          0.7719,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -3371,14 +2994,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 70,
-        "SOMATIC": 107,
+        "UNEMITTED": 67,
+        "SOMATIC": 105,
         "UNKNOWN": 2
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1084,
         "NEG_PASS": 72,
         "NEG_LowPower": 177,
         "GERMLINE_CONFIRMED": 99,
@@ -3387,24 +3012,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 70,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 2,
-          "tp": 2,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 8,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 99,
-          "tp": 97,
-          "recall": 0.9798
+          "truth": 174,
+          "tp": 105,
+          "recall": 0.6034
         }
       },
       "fp_examples": [
@@ -3441,36 +3051,66 @@
       ],
       "runtime": {
         "task_id": "c4_1h_v200_default",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "55b822bb2af08adc517aad8c5ee423592fcb64d42f6133688a562f2f6c438fd6",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_1h_T",
+            "HCC1395BL_FFPE_1h_N"
+          ]
+        ],
         "extra_args": [],
-        "wall_sec": 176.888,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp11bp5j03/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp11bp5j03/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp11bp5j03/tn_pairs.txt"
+        ],
+        "wall_sec": 167.532,
         "n_emitted_records": 2104,
-        "max_rss_kb": 831228,
-        "user_sec": 1627.61,
-        "sys_sec": 7.05
+        "max_rss_kb": 583092,
+        "user_sec": 1558.78,
+        "sys_sec": 4.48
       }
     },
     "c4_1h_v200_q25": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 102,
-        "tp_exact": 102,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 100,
+        "tp_exact": 100,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 1,
         "fp_per_mb": 1.265,
-        "recall": 0.56983,
+        "recall": 0.57471,
         "recall_95": [
-          0.49659,
-          0.64014
+          0.50042,
+          0.64578
         ],
-        "precision": 0.99029,
+        "precision": 0.9901,
         "precision_95": [
-          0.94704,
-          0.99828
+          0.94603,
+          0.99825
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 1,
         "snv_fp_count": 1,
@@ -3481,7 +3121,7 @@
         "truth_total": 151,
         "tp_somatic": 91,
         "tp_exact": 91,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 1,
         "fp_per_mb": 1.265,
@@ -3495,33 +3135,35 @@
           0.94097,
           0.99808
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 11,
-        "tp_exact": 11,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 9,
+        "tp_exact": 9,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.39286,
+        "recall": 0.3913,
         "recall_95": [
-          0.23566,
-          0.57591
+          0.22158,
+          0.59214
         ],
         "precision": 1.0,
         "precision_95": [
-          0.74117,
+          0.70085,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -3535,13 +3177,15 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 77,
-        "SOMATIC": 102
+        "UNEMITTED": 74,
+        "SOMATIC": 100
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1117,
         "NEG_PASS": 70,
         "NEG_LowPower": 153,
         "GERMLINE_CONFIRMED": 92,
@@ -3550,24 +3194,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 77,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 3,
-          "tp": 3,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 7,
-          "tp": 7,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 92,
-          "tp": 92,
-          "recall": 1.0
+          "truth": 174,
+          "tp": 100,
+          "recall": 0.5747
         }
       },
       "fp_examples": [
@@ -3588,39 +3217,71 @@
       ],
       "runtime": {
         "task_id": "c4_1h_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "39a4d3d0b4af09119ee2254da362a5dd5aa36ded6dc081ac8a19da43b42b21fe",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_1h_T",
+            "HCC1395BL_FFPE_1h_N"
+          ]
+        ],
         "extra_args": [
           "-Q",
           "25"
         ],
-        "wall_sec": 154.914,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_11/tmpjvvhiury/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_11/tmpjvvhiury/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_11/tmpjvvhiury/tn_pairs.txt",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 152.507,
         "n_emitted_records": 1928,
-        "max_rss_kb": 830428,
-        "user_sec": 1609.97,
-        "sys_sec": 5.94
+        "max_rss_kb": 580784,
+        "user_sec": 1595.15,
+        "sys_sec": 4.05
       }
     },
     "c4_1h_v200_nobaq": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 106,
-        "tp_exact": 106,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 104,
+        "tp_exact": 104,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 2,
         "fp_per_mb": 2.529,
-        "recall": 0.59218,
+        "recall": 0.5977,
         "recall_95": [
-          0.51898,
-          0.6615
+          0.52349,
+          0.66769
         ],
-        "precision": 0.98148,
+        "precision": 0.98113,
         "precision_95": [
-          0.93498,
-          0.99491
+          0.9338,
+          0.99481
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 1,
         "snv_fp_count": 2,
@@ -3631,7 +3292,7 @@
         "truth_total": 151,
         "tp_somatic": 90,
         "tp_exact": 90,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 2,
         "fp_per_mb": 2.529,
@@ -3645,33 +3306,35 @@
           0.92417,
           0.99402
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 16,
-        "tp_exact": 16,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 14,
+        "tp_exact": 14,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.57143,
+        "recall": 0.6087,
         "recall_95": [
-          0.39071,
-          0.73491
+          0.40786,
+          0.77842
         ],
         "precision": 1.0,
         "precision_95": [
-          0.80639,
+          0.78469,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -3685,14 +3348,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 69,
-        "SOMATIC": 106,
+        "UNEMITTED": 66,
+        "SOMATIC": 104,
         "UNKNOWN": 4
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1089,
         "NEG_PASS": 72,
         "NEG_LowPower": 174,
         "GERMLINE_CONFIRMED": 99,
@@ -3701,24 +3366,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 69,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 2,
-          "tp": 2,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 8,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 100,
-          "tp": 96,
-          "recall": 0.96
+          "truth": 174,
+          "tp": 104,
+          "recall": 0.5977
         }
       },
       "fp_examples": [
@@ -3753,38 +3403,69 @@
       ],
       "runtime": {
         "task_id": "c4_1h_v200_nobaq",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "82f272a34b8826a57aa54b1022a28bb3b62a44ef2d199841b1cf4ad45e046e8c",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_1h_T",
+            "HCC1395BL_FFPE_1h_N"
+          ]
+        ],
         "extra_args": [
           "-B"
         ],
-        "wall_sec": 128.85,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_12/tmpelle9c2r/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_12/tmpelle9c2r/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_12/tmpelle9c2r/tn_pairs.txt",
+          "-B"
+        ],
+        "wall_sec": 104.427,
         "n_emitted_records": 2139,
-        "max_rss_kb": 849924,
-        "user_sec": 311.09,
-        "sys_sec": 6.81
+        "max_rss_kb": 553880,
+        "user_sec": 285.85,
+        "sys_sec": 5.54
       }
     },
     "c4_1h_v200_legacy": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 112,
-        "tp_exact": 112,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 110,
+        "tp_exact": 110,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 6,
         "fp_per_mb": 7.588,
-        "recall": 0.6257,
+        "recall": 0.63218,
         "recall_95": [
-          0.55286,
-          0.69325
+          0.5584,
+          0.70026
         ],
-        "precision": 0.94915,
+        "precision": 0.94828,
         "precision_95": [
-          0.89349,
-          0.97649
+          0.89173,
+          0.97608
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 5,
         "snv_fp_count": 6,
@@ -3795,7 +3476,7 @@
         "truth_total": 151,
         "tp_somatic": 95,
         "tp_exact": 95,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 6,
         "fp_per_mb": 7.588,
@@ -3809,33 +3490,35 @@
           0.87641,
           0.97249
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 17,
-        "tp_exact": 17,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 15,
+        "tp_exact": 15,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.60714,
+        "recall": 0.65217,
         "recall_95": [
-          0.42409,
-          0.76434
+          0.4489,
+          0.81189
         ],
         "precision": 1.0,
         "precision_95": [
-          0.81568,
+          0.79612,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -3849,13 +3532,15 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 67,
-        "SOMATIC": 112
+        "UNEMITTED": 64,
+        "SOMATIC": 110
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1198,
         "NEG_LowPower": 139,
         "NEG_PASS": 31,
         "GERMLINE_CONFIRMED": 66,
@@ -3863,24 +3548,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 67,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 3,
-          "tp": 3,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 8,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 101,
-          "tp": 101,
-          "recall": 1.0
+          "truth": 174,
+          "tp": 110,
+          "recall": 0.6322
         }
       },
       "fp_examples": [
@@ -3971,38 +3641,69 @@
       ],
       "runtime": {
         "task_id": "c4_1h_v200_legacy",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "6c2c8fde503e2ff92e744aefeb5c3797ac9ffbb2b5c99ac243902a215afe0c73",
+        "solver": "legacy",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_1h_T",
+            "HCC1395BL_FFPE_1h_N"
+          ]
+        ],
         "extra_args": [
           "--legacy-model"
         ],
-        "wall_sec": 263.08,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_13/tmph9s01xta/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_13/tmph9s01xta/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_13/tmph9s01xta/tn_pairs.txt",
+          "--legacy-model"
+        ],
+        "wall_sec": 281.415,
         "n_emitted_records": 2011,
-        "max_rss_kb": 838456,
-        "user_sec": 1869.65,
-        "sys_sec": 4.94
+        "max_rss_kb": 577780,
+        "user_sec": 1988.73,
+        "sys_sec": 4.85
       }
     },
     "c4_2h_v200_default": {
       "ALL": {
-        "truth_total": 179,
+        "truth_total": 174,
         "tp_somatic": 73,
         "tp_exact": 73,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 2,
         "fp_per_mb": 2.529,
-        "recall": 0.40782,
+        "recall": 0.41954,
         "recall_95": [
-          0.3385,
-          0.48102
+          0.34873,
+          0.49383
         ],
         "precision": 0.97333,
         "precision_95": [
           0.90789,
           0.99266
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 1,
         "snv_fp_count": 2,
@@ -4013,7 +3714,7 @@
         "truth_total": 151,
         "tp_somatic": 63,
         "tp_exact": 63,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 2,
         "fp_per_mb": 2.529,
@@ -4027,33 +3728,35 @@
           0.89457,
           0.99152
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
+        "truth_total": 23,
         "tp_somatic": 10,
         "tp_exact": 10,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.35714,
+        "recall": 0.43478,
         "recall_95": [
-          0.20706,
-          0.5417
+          0.25635,
+          0.63189
         ],
         "precision": 1.0,
         "precision_95": [
           0.72247,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 0,
         "tp_exact": 0,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -4062,20 +3765,19 @@
           0.0,
           0.79345
         ],
-        "precision": 0.0,
-        "precision_95": [
-          0.0,
-          0.0
-        ],
-        "germline_leaked_as_somatic": 0
+        "precision": null,
+        "precision_95": null,
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 77,
+        "UNEMITTED": 74,
         "SOMATIC": 73,
-        "UNKNOWN": 28,
+        "UNKNOWN": 26,
         "GERMLINE_CONFIRMED": 1
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1092,
         "NEG_PASS": 64,
         "NEG_LowPower": 184,
         "GERMLINE_CONFIRMED": 97,
@@ -4083,29 +3785,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 77,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_1.5_3pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_3_6pct": {
-          "truth": 1,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_6_15pct": {
-          "truth": 6,
-          "tp": 5,
-          "recall": 0.8333
-        },
-        "vaf_ge15pct": {
-          "truth": 94,
-          "tp": 67,
-          "recall": 0.7128
+          "truth": 174,
+          "tp": 73,
+          "recall": 0.4195
         }
       },
       "fp_examples": [
@@ -4140,47 +3822,77 @@
       ],
       "runtime": {
         "task_id": "c4_2h_v200_default",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "33b284eeaf3279eb63a289c5fe7d7a4e6e61cbc3dc45d73a18c4df9b2b34cb29",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_2h_T",
+            "HCC1395BL_FFPE_2h_N"
+          ]
+        ],
         "extra_args": [],
-        "wall_sec": 136.751,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpm7363hl2/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpm7363hl2/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_14/tmpm7363hl2/tn_pairs.txt"
+        ],
+        "wall_sec": 131.417,
         "n_emitted_records": 2053,
-        "max_rss_kb": 839576,
-        "user_sec": 1589.49,
-        "sys_sec": 6.31
+        "max_rss_kb": 579508,
+        "user_sec": 1415.45,
+        "sys_sec": 5.51
       }
     },
     "c4_2h_v200_q25": {
       "ALL": {
-        "truth_total": 179,
+        "truth_total": 174,
         "tp_somatic": 73,
         "tp_exact": 73,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.40782,
+        "recall": 0.41954,
         "recall_95": [
-          0.3385,
-          0.48102
+          0.34873,
+          0.49383
         ],
         "precision": 1.0,
         "precision_95": [
           0.95001,
           1.0
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
-        "ct_ga_fraction_of_all_fp": 0.0,
-        "ct_ga_fraction_of_snv_fp": 0.0
+        "ct_ga_fraction_of_all_fp": null,
+        "ct_ga_fraction_of_snv_fp": null
       },
       "SNV": {
         "truth_total": 151,
         "tp_somatic": 65,
         "tp_exact": 65,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -4194,33 +3906,35 @@
           0.9442,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
+        "truth_total": 23,
         "tp_somatic": 8,
         "tp_exact": 8,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.28571,
+        "recall": 0.34783,
         "recall_95": [
-          0.15254,
-          0.47059
+          0.18811,
+          0.5511
         ],
         "precision": 1.0,
         "precision_95": [
           0.67559,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 0,
         "tp_exact": 0,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -4229,20 +3943,19 @@
           0.0,
           0.79345
         ],
-        "precision": 0.0,
-        "precision_95": [
-          0.0,
-          0.0
-        ],
-        "germline_leaked_as_somatic": 0
+        "precision": null,
+        "precision_95": null,
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 80,
+        "UNEMITTED": 77,
         "SOMATIC": 73,
-        "UNKNOWN": 25,
+        "UNKNOWN": 23,
         "GERMLINE_CONFIRMED": 1
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1122,
         "NEG_PASS": 60,
         "NEG_LowPower": 162,
         "GERMLINE_CONFIRMED": 91,
@@ -4250,67 +3963,79 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 80,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_1.5_3pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_3_6pct": {
-          "truth": 2,
-          "tp": 1,
-          "recall": 0.5
-        },
-        "vaf_6_15pct": {
-          "truth": 6,
-          "tp": 5,
-          "recall": 0.8333
-        },
-        "vaf_ge15pct": {
-          "truth": 90,
-          "tp": 66,
-          "recall": 0.7333
+          "truth": 174,
+          "tp": 73,
+          "recall": 0.4195
         }
       },
       "fp_examples": [],
       "runtime": {
         "task_id": "c4_2h_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "9ad34de4cc587e5705492b6dcd2fb1f1cd66f16c255efd55631bd5d1a1a8d17a",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_2h_T",
+            "HCC1395BL_FFPE_2h_N"
+          ]
+        ],
         "extra_args": [
           "-Q",
           "25"
         ],
-        "wall_sec": 166.223,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0au6gcip/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0au6gcip/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_15/tmp0au6gcip/tn_pairs.txt",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 130.163,
         "n_emitted_records": 1896,
-        "max_rss_kb": 841020,
-        "user_sec": 1461.2,
-        "sys_sec": 7.34
+        "max_rss_kb": 585644,
+        "user_sec": 1553.07,
+        "sys_sec": 4.16
       }
     },
     "c4_2h_v200_nobaq": {
       "ALL": {
-        "truth_total": 179,
+        "truth_total": 174,
         "tp_somatic": 71,
         "tp_exact": 71,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 2,
         "fp_per_mb": 2.529,
-        "recall": 0.39665,
+        "recall": 0.40805,
         "recall_95": [
-          0.32788,
-          0.46976
+          0.33777,
+          0.48229
         ],
         "precision": 0.9726,
         "precision_95": [
           0.9055,
           0.99245
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 1,
         "snv_fp_count": 2,
@@ -4321,7 +4046,7 @@
         "truth_total": 151,
         "tp_somatic": 61,
         "tp_exact": 61,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 2,
         "fp_per_mb": 2.529,
@@ -4335,33 +4060,35 @@
           0.89144,
           0.99125
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
+        "truth_total": 23,
         "tp_somatic": 10,
         "tp_exact": 10,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.35714,
+        "recall": 0.43478,
         "recall_95": [
-          0.20706,
-          0.5417
+          0.25635,
+          0.63189
         ],
         "precision": 1.0,
         "precision_95": [
           0.72247,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 0,
         "tp_exact": 0,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -4370,20 +4097,19 @@
           0.0,
           0.79345
         ],
-        "precision": 0.0,
-        "precision_95": [
-          0.0,
-          0.0
-        ],
-        "germline_leaked_as_somatic": 0
+        "precision": null,
+        "precision_95": null,
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 75,
+        "UNEMITTED": 72,
         "SOMATIC": 71,
-        "UNKNOWN": 32,
+        "UNKNOWN": 30,
         "GERMLINE_CONFIRMED": 1
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1089,
         "NEG_PASS": 64,
         "NEG_LowPower": 186,
         "GERMLINE_CONFIRMED": 97,
@@ -4392,29 +4118,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 75,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_1.5_3pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_3_6pct": {
-          "truth": 1,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_6_15pct": {
-          "truth": 6,
-          "tp": 5,
-          "recall": 0.8333
-        },
-        "vaf_ge15pct": {
-          "truth": 96,
-          "tp": 65,
-          "recall": 0.6771
+          "truth": 174,
+          "tp": 71,
+          "recall": 0.408
         }
       },
       "fp_examples": [
@@ -4449,38 +4155,69 @@
       ],
       "runtime": {
         "task_id": "c4_2h_v200_nobaq",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "4b36152e93e30ba42936313ecd77fda1da87c9183039f866395fb50d420dc93d",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_2h_T",
+            "HCC1395BL_FFPE_2h_N"
+          ]
+        ],
         "extra_args": [
           "-B"
         ],
-        "wall_sec": 92.787,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpd6ajc9d9/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpd6ajc9d9/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_16/tmpd6ajc9d9/tn_pairs.txt",
+          "-B"
+        ],
+        "wall_sec": 95.005,
         "n_emitted_records": 2089,
-        "max_rss_kb": 804440,
-        "user_sec": 302.34,
-        "sys_sec": 4.94
+        "max_rss_kb": 568032,
+        "user_sec": 282.04,
+        "sys_sec": 3.84
       }
     },
     "c4_2h_v200_legacy": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 77,
-        "tp_exact": 77,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 76,
+        "tp_exact": 76,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 5,
         "fp_per_mb": 6.323,
-        "recall": 0.43017,
+        "recall": 0.43678,
         "recall_95": [
-          0.35986,
-          0.50341
+          0.36524,
+          0.51106
         ],
-        "precision": 0.93902,
+        "precision": 0.93827,
         "precision_95": [
-          0.86508,
-          0.97368
+          0.86351,
+          0.97335
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 3,
         "snv_fp_count": 5,
@@ -4491,7 +4228,7 @@
         "truth_total": 151,
         "tp_somatic": 65,
         "tp_exact": 65,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 5,
         "fp_per_mb": 6.323,
@@ -4505,33 +4242,35 @@
           0.84345,
           0.96911
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 12,
-        "tp_exact": 12,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 11,
+        "tp_exact": 11,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.42857,
+        "recall": 0.47826,
         "recall_95": [
-          0.26509,
-          0.60929
+          0.29237,
+          0.67037
         ],
         "precision": 1.0,
         "precision_95": [
-          0.75751,
+          0.74117,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -4545,15 +4284,17 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 72,
-        "SOMATIC": 77,
-        "UNKNOWN": 29,
+        "UNEMITTED": 69,
+        "SOMATIC": 76,
+        "UNKNOWN": 28,
         "GERMLINE_CONFIRMED": 1
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1198,
         "NEG_LowPower": 144,
         "NEG_PASS": 31,
         "GERMLINE_CONFIRMED": 62,
@@ -4561,29 +4302,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 72,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_1.5_3pct": {
-          "truth": 2,
-          "tp": 1,
-          "recall": 0.5
-        },
-        "vaf_3_6pct": {
-          "truth": 2,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 5,
-          "recall": 0.625
-        },
-        "vaf_ge15pct": {
-          "truth": 95,
-          "tp": 71,
-          "recall": 0.7474
+          "truth": 174,
+          "tp": 76,
+          "recall": 0.4368
         }
       },
       "fp_examples": [
@@ -4660,49 +4381,80 @@
       ],
       "runtime": {
         "task_id": "c4_2h_v200_legacy",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "8472840ca40f66fccfa6cd932213a347b2e530af91be552a47ea987dfa00be7d",
+        "solver": "legacy",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_2h_T",
+            "HCC1395BL_FFPE_2h_N"
+          ]
+        ],
         "extra_args": [
           "--legacy-model"
         ],
-        "wall_sec": 228.998,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/tn_pairs.txt",
+          "--legacy-model"
+        ],
+        "wall_sec": 227.2,
         "n_emitted_records": 1843,
-        "max_rss_kb": 847000,
-        "user_sec": 1825.64,
-        "sys_sec": 4.89
+        "max_rss_kb": 584704,
+        "user_sec": 1791.01,
+        "sys_sec": 4.03
       }
     },
     "c4_6h_v200_default": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 102,
-        "tp_exact": 102,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 100,
+        "tp_exact": 100,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.56983,
+        "recall": 0.57471,
         "recall_95": [
-          0.49659,
-          0.64014
+          0.50042,
+          0.64578
         ],
         "precision": 1.0,
         "precision_95": [
-          0.96371,
+          0.96301,
           1.0
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
-        "ct_ga_fraction_of_all_fp": 0.0,
-        "ct_ga_fraction_of_snv_fp": 0.0
+        "ct_ga_fraction_of_all_fp": null,
+        "ct_ga_fraction_of_snv_fp": null
       },
       "SNV": {
         "truth_total": 151,
         "tp_somatic": 87,
         "tp_exact": 87,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -4716,33 +4468,35 @@
           0.95771,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 15,
-        "tp_exact": 15,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 13,
+        "tp_exact": 13,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.53571,
+        "recall": 0.56522,
         "recall_95": [
-          0.35813,
-          0.70468
+          0.36811,
+          0.74365
         ],
         "precision": 1.0,
         "precision_95": [
-          0.79612,
+          0.7719,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -4756,14 +4510,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 72,
-        "SOMATIC": 102,
+        "UNEMITTED": 69,
+        "SOMATIC": 100,
         "UNKNOWN": 5
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1087,
         "NEG_PASS": 69,
         "NEG_LowPower": 179,
         "GERMLINE_CONFIRMED": 101,
@@ -4772,70 +4528,85 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 72,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 8,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 98,
-          "tp": 93,
-          "recall": 0.949
+          "truth": 174,
+          "tp": 100,
+          "recall": 0.5747
         }
       },
       "fp_examples": [],
       "runtime": {
         "task_id": "c4_6h_v200_default",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "0ae2a010bb4541852d37b49792ded0191a87e3658c3714f2713d116fa94abc70",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_6h_T",
+            "HCC1395BL_FFPE_6h_N"
+          ]
+        ],
         "extra_args": [],
-        "wall_sec": 143.829,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpl8xdhk7_/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpl8xdhk7_/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_2/tmpl8xdhk7_/tn_pairs.txt"
+        ],
+        "wall_sec": 139.275,
         "n_emitted_records": 2094,
-        "max_rss_kb": 847108,
-        "user_sec": 1555.38,
-        "sys_sec": 8.41
+        "max_rss_kb": 583496,
+        "user_sec": 1612.03,
+        "sys_sec": 4.35
       }
     },
     "c4_6h_v200_q25": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 98,
-        "tp_exact": 98,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 96,
+        "tp_exact": 96,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.54749,
+        "recall": 0.55172,
         "recall_95": [
-          0.47434,
-          0.61864
+          0.47751,
+          0.62371
         ],
         "precision": 1.0,
         "precision_95": [
-          0.96228,
+          0.96152,
           1.0
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
-        "ct_ga_fraction_of_all_fp": 0.0,
-        "ct_ga_fraction_of_snv_fp": 0.0
+        "ct_ga_fraction_of_all_fp": null,
+        "ct_ga_fraction_of_snv_fp": null
       },
       "SNV": {
         "truth_total": 151,
         "tp_somatic": 86,
         "tp_exact": 86,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -4849,33 +4620,35 @@
           0.95724,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 12,
-        "tp_exact": 12,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 10,
+        "tp_exact": 10,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.42857,
+        "recall": 0.43478,
         "recall_95": [
-          0.26509,
-          0.60929
+          0.25635,
+          0.63189
         ],
         "precision": 1.0,
         "precision_95": [
-          0.75751,
+          0.72247,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -4889,14 +4662,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 78,
-        "SOMATIC": 98,
+        "UNEMITTED": 75,
+        "SOMATIC": 96,
         "UNKNOWN": 3
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1116,
         "NEG_PASS": 66,
         "NEG_LowPower": 158,
         "GERMLINE_CONFIRMED": 93,
@@ -4905,67 +4680,79 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 78,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_1.5_3pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_3_6pct": {
-          "truth": 5,
-          "tp": 5,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 4,
-          "tp": 4,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 91,
-          "tp": 88,
-          "recall": 0.967
+          "truth": 174,
+          "tp": 96,
+          "recall": 0.5517
         }
       },
       "fp_examples": [],
       "runtime": {
         "task_id": "c4_6h_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "75169aef12d9d163222492950e64d73068edbcb101ca0e920c60ac50c7613f7e",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_6h_T",
+            "HCC1395BL_FFPE_6h_N"
+          ]
+        ],
         "extra_args": [
           "-Q",
           "25"
         ],
-        "wall_sec": 145.2,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_3/tmpsccekg68/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_3/tmpsccekg68/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_3/tmpsccekg68/tn_pairs.txt",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 148.139,
         "n_emitted_records": 1926,
-        "max_rss_kb": 848816,
-        "user_sec": 1734.34,
-        "sys_sec": 5.6
+        "max_rss_kb": 586364,
+        "user_sec": 1763.91,
+        "sys_sec": 4.28
       }
     },
     "c4_6h_v200_nobaq": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 102,
-        "tp_exact": 102,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 100,
+        "tp_exact": 100,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 1,
         "fp_per_mb": 1.265,
-        "recall": 0.56983,
+        "recall": 0.57471,
         "recall_95": [
-          0.49659,
-          0.64014
+          0.50042,
+          0.64578
         ],
-        "precision": 0.99029,
+        "precision": 0.9901,
         "precision_95": [
-          0.94704,
-          0.99828
+          0.94603,
+          0.99825
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 0,
         "snv_fp_count": 1,
@@ -4976,7 +4763,7 @@
         "truth_total": 151,
         "tp_somatic": 86,
         "tp_exact": 86,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 1,
         "fp_per_mb": 1.265,
@@ -4990,33 +4777,35 @@
           0.93773,
           0.99797
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 16,
-        "tp_exact": 16,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 14,
+        "tp_exact": 14,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.57143,
+        "recall": 0.6087,
         "recall_95": [
-          0.39071,
-          0.73491
+          0.40786,
+          0.77842
         ],
         "precision": 1.0,
         "precision_95": [
-          0.80639,
+          0.78469,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -5030,14 +4819,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 71,
-        "SOMATIC": 102,
+        "UNEMITTED": 68,
+        "SOMATIC": 100,
         "UNKNOWN": 6
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1088,
         "NEG_PASS": 69,
         "NEG_LowPower": 177,
         "GERMLINE_CONFIRMED": 101,
@@ -5046,24 +4837,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 71,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 8,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 99,
-          "tp": 93,
-          "recall": 0.9394
+          "truth": 174,
+          "tp": 100,
+          "recall": 0.5747
         }
       },
       "fp_examples": [
@@ -5087,38 +4863,69 @@
       ],
       "runtime": {
         "task_id": "c4_6h_v200_nobaq",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "6c64bc348e8a420e4e96a6d4166f6a25a708d4ce42c429bba12773522bb7e0db",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_6h_T",
+            "HCC1395BL_FFPE_6h_N"
+          ]
+        ],
         "extra_args": [
           "-B"
         ],
-        "wall_sec": 99.686,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_4/tmpc7l61j1j/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_4/tmpc7l61j1j/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_4/tmpc7l61j1j/tn_pairs.txt",
+          "-B"
+        ],
+        "wall_sec": 98.583,
         "n_emitted_records": 2126,
-        "max_rss_kb": 792852,
-        "user_sec": 293.03,
-        "sys_sec": 6.43
+        "max_rss_kb": 566132,
+        "user_sec": 278.54,
+        "sys_sec": 3.95
       }
     },
     "c4_6h_v200_legacy": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 109,
-        "tp_exact": 109,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 107,
+        "tp_exact": 107,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 4,
         "fp_per_mb": 5.058,
-        "recall": 0.60894,
+        "recall": 0.61494,
         "recall_95": [
-          0.53588,
-          0.67742
+          0.5409,
+          0.68402
         ],
-        "precision": 0.9646,
+        "precision": 0.96396,
         "precision_95": [
-          0.9125,
-          0.98615
+          0.91099,
+          0.9859
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 2,
         "snv_fp_count": 4,
@@ -5129,7 +4936,7 @@
         "truth_total": 151,
         "tp_somatic": 93,
         "tp_exact": 93,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 4,
         "fp_per_mb": 5.058,
@@ -5143,33 +4950,35 @@
           0.89872,
           0.98385
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 16,
-        "tp_exact": 16,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 14,
+        "tp_exact": 14,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.57143,
+        "recall": 0.6087,
         "recall_95": [
-          0.39071,
-          0.73491
+          0.40786,
+          0.77842
         ],
         "precision": 1.0,
         "precision_95": [
-          0.80639,
+          0.78469,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -5183,14 +4992,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 68,
-        "SOMATIC": 109,
+        "UNEMITTED": 65,
+        "SOMATIC": 107,
         "UNKNOWN": 2
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1198,
         "NEG_LowPower": 139,
         "NEG_PASS": 30,
         "GERMLINE_CONFIRMED": 68,
@@ -5198,24 +5009,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 68,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 2,
-          "tp": 2,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 8,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 101,
-          "tp": 99,
-          "recall": 0.9802
+          "truth": 174,
+          "tp": 107,
+          "recall": 0.6149
         }
       },
       "fp_examples": [
@@ -5280,38 +5076,69 @@
       ],
       "runtime": {
         "task_id": "c4_6h_v200_legacy",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "01a283e3c767abe306ac3f1bfa5f0007fd7354f3e989c5a903f4e422b9b994a7",
+        "solver": "legacy",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_6h_T",
+            "HCC1395BL_FFPE_6h_N"
+          ]
+        ],
         "extra_args": [
           "--legacy-model"
         ],
-        "wall_sec": 230.92,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpus7q32hm/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpus7q32hm/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_5/tmpus7q32hm/tn_pairs.txt",
+          "--legacy-model"
+        ],
+        "wall_sec": 242.444,
         "n_emitted_records": 1886,
-        "max_rss_kb": 852932,
-        "user_sec": 1841.82,
-        "sys_sec": 5.16
+        "max_rss_kb": 579148,
+        "user_sec": 1922.32,
+        "sys_sec": 6.14
       }
     },
     "c4_24h_v200_default": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 57,
-        "tp_exact": 57,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 56,
+        "tp_exact": 56,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 5,
         "fp_per_mb": 6.323,
-        "recall": 0.31844,
+        "recall": 0.32184,
         "recall_95": [
-          0.25462,
-          0.38988
+          0.25692,
+          0.39446
         ],
-        "precision": 0.91935,
+        "precision": 0.91803,
         "precision_95": [
-          0.82471,
-          0.96506
+          0.82205,
+          0.96448
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 3,
         "snv_fp_count": 5,
@@ -5322,7 +5149,7 @@
         "truth_total": 151,
         "tp_somatic": 48,
         "tp_exact": 48,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 5,
         "fp_per_mb": 6.323,
@@ -5336,33 +5163,35 @@
           0.79746,
           0.95903
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 9,
-        "tp_exact": 9,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 8,
+        "tp_exact": 8,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.32143,
+        "recall": 0.34783,
         "recall_95": [
-          0.17933,
-          0.50661
+          0.18811,
+          0.5511
         ],
         "precision": 1.0,
         "precision_95": [
-          0.70085,
+          0.67559,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 0,
         "tp_exact": 0,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -5371,20 +5200,19 @@
           0.0,
           0.79345
         ],
-        "precision": 0.0,
-        "precision_95": [
-          0.0,
-          0.0
-        ],
-        "germline_leaked_as_somatic": 0
+        "precision": null,
+        "precision_95": null,
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 73,
+        "UNEMITTED": 69,
         "GERMLINE_CONFIRMED": 40,
-        "SOMATIC": 57,
+        "SOMATIC": 56,
         "UNKNOWN": 9
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1090,
         "NEG_PASS": 70,
         "NEG_LowPower": 177,
         "GERMLINE_CONFIRMED": 100,
@@ -5393,24 +5221,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 73,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 7,
-          "tp": 6,
-          "recall": 0.8571
-        },
-        "vaf_ge15pct": {
-          "truth": 98,
-          "tp": 50,
-          "recall": 0.5102
+          "truth": 174,
+          "tp": 56,
+          "recall": 0.3218
         }
       },
       "fp_examples": [
@@ -5492,36 +5305,66 @@
       ],
       "runtime": {
         "task_id": "c4_24h_v200_default",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "4402b396ffa71ab188b866b407301a15de4cfd386cd9f237ab6e405809d7552d",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_24h_T",
+            "HCC1395BL_FFPE_24h_N"
+          ]
+        ],
         "extra_args": [],
-        "wall_sec": 139.644,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_6/tmph4ttjf94/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_6/tmph4ttjf94/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_6/tmph4ttjf94/tn_pairs.txt"
+        ],
+        "wall_sec": 160.584,
         "n_emitted_records": 2083,
-        "max_rss_kb": 849316,
-        "user_sec": 1444.06,
-        "sys_sec": 6.18
+        "max_rss_kb": 583200,
+        "user_sec": 1612.35,
+        "sys_sec": 7.71
       }
     },
     "c4_24h_v200_q25": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 57,
-        "tp_exact": 57,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 56,
+        "tp_exact": 56,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 3,
         "fp_per_mb": 3.794,
-        "recall": 0.31844,
+        "recall": 0.32184,
         "recall_95": [
-          0.25462,
-          0.38988
+          0.25692,
+          0.39446
         ],
-        "precision": 0.95,
+        "precision": 0.94915,
         "precision_95": [
-          0.86299,
-          0.98285
+          0.86083,
+          0.98256
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 2,
         "snv_fp_count": 3,
@@ -5532,7 +5375,7 @@
         "truth_total": 151,
         "tp_somatic": 47,
         "tp_exact": 47,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 3,
         "fp_per_mb": 3.794,
@@ -5546,33 +5389,35 @@
           0.83783,
           0.97939
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 10,
-        "tp_exact": 10,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 9,
+        "tp_exact": 9,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.35714,
+        "recall": 0.3913,
         "recall_95": [
-          0.20706,
-          0.5417
+          0.22158,
+          0.59214
         ],
         "precision": 1.0,
         "precision_95": [
-          0.72247,
+          0.70085,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -5586,15 +5431,17 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 77,
+        "UNEMITTED": 73,
         "GERMLINE_CONFIRMED": 40,
-        "SOMATIC": 57,
+        "SOMATIC": 56,
         "UNKNOWN": 5
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1124,
         "NEG_PASS": 67,
         "NEG_LowPower": 153,
         "GERMLINE_CONFIRMED": 93,
@@ -5603,29 +5450,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 77,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 2,
-          "tp": 2,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 6,
-          "tp": 5,
-          "recall": 0.8333
-        },
-        "vaf_ge15pct": {
-          "truth": 93,
-          "tp": 49,
-          "recall": 0.5269
-        },
-        "vaf_lt1.5pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
+          "truth": 174,
+          "tp": 56,
+          "recall": 0.3218
         }
       },
       "fp_examples": [
@@ -5674,39 +5501,71 @@
       ],
       "runtime": {
         "task_id": "c4_24h_v200_q25",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "bc53bbcec8ede13ba755fb23d5276e21912868cc9aaa830558001ff2af033a6e",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_24h_T",
+            "HCC1395BL_FFPE_24h_N"
+          ]
+        ],
         "extra_args": [
           "-Q",
           "25"
         ],
-        "wall_sec": 178.369,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpgbx1_l7e/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpgbx1_l7e/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_7/tmpgbx1_l7e/tn_pairs.txt",
+          "-Q",
+          "25"
+        ],
+        "wall_sec": 146.051,
         "n_emitted_records": 1909,
-        "max_rss_kb": 829304,
-        "user_sec": 1712.32,
-        "sys_sec": 11.77
+        "max_rss_kb": 585224,
+        "user_sec": 1696.36,
+        "sys_sec": 6.38
       }
     },
     "c4_24h_v200_nobaq": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 58,
-        "tp_exact": 58,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 57,
+        "tp_exact": 57,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 9,
         "fp_per_mb": 11.381,
-        "recall": 0.32402,
+        "recall": 0.32759,
         "recall_95": [
-          0.25978,
-          0.39566
+          0.26223,
+          0.40039
         ],
-        "precision": 0.86567,
+        "precision": 0.86364,
         "precision_95": [
-          0.764,
-          0.92769
+          0.7607,
+          0.92657
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 4,
         "snv_fp_count": 9,
@@ -5717,7 +5576,7 @@
         "truth_total": 151,
         "tp_somatic": 48,
         "tp_exact": 48,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 9,
         "fp_per_mb": 11.381,
@@ -5731,33 +5590,35 @@
           0.72637,
           0.91464
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 10,
-        "tp_exact": 10,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 9,
+        "tp_exact": 9,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.35714,
+        "recall": 0.3913,
         "recall_95": [
-          0.20706,
-          0.5417
+          0.22158,
+          0.59214
         ],
         "precision": 1.0,
         "precision_95": [
-          0.72247,
+          0.70085,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 0,
         "tp_exact": 0,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -5766,21 +5627,19 @@
           0.0,
           0.79345
         ],
-        "precision": 0.0,
-        "precision_95": [
-          0.0,
-          0.0
-        ],
-        "germline_leaked_as_somatic": 0
+        "precision": null,
+        "precision_95": null,
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 72,
+        "UNEMITTED": 68,
         "GERMLINE_CONFIRMED": 39,
-        "SOMATIC": 58,
-        "UNKNOWN": 9,
-        "SOMATIC_5bp": 1
+        "SOMATIC": 57,
+        "UNKNOWN": 10
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1089,
         "NEG_PASS": 71,
         "NEG_LowPower": 176,
         "GERMLINE_CONFIRMED": 101,
@@ -5789,24 +5648,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 72,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_3_6pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 6,
-          "tp": 5,
-          "recall": 0.8333
-        },
-        "vaf_ge15pct": {
-          "truth": 100,
-          "tp": 53,
-          "recall": 0.53
+          "truth": 174,
+          "tp": 57,
+          "recall": 0.3276
         }
       },
       "fp_examples": [
@@ -5953,38 +5797,69 @@
       ],
       "runtime": {
         "task_id": "c4_24h_v200_nobaq",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "39af87b5ea60f8f5be4602f70eb3489183add8bc756194d4058d40ee3129919e",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_24h_T",
+            "HCC1395BL_FFPE_24h_N"
+          ]
+        ],
         "extra_args": [
           "-B"
         ],
-        "wall_sec": 101.688,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpwxu1mnjx/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpwxu1mnjx/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_8/tmpwxu1mnjx/tn_pairs.txt",
+          "-B"
+        ],
+        "wall_sec": 93.333,
         "n_emitted_records": 2120,
-        "max_rss_kb": 834932,
-        "user_sec": 295.84,
-        "sys_sec": 6.11
+        "max_rss_kb": 566688,
+        "user_sec": 297.58,
+        "sys_sec": 3.57
       }
     },
     "c4_24h_v200_legacy": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 58,
-        "tp_exact": 58,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 56,
+        "tp_exact": 56,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 13,
         "fp_per_mb": 16.44,
-        "recall": 0.32402,
+        "recall": 0.32184,
         "recall_95": [
-          0.25978,
-          0.39566
+          0.25692,
+          0.39446
         ],
-        "precision": 0.8169,
+        "precision": 0.81159,
         "precision_95": [
-          0.71152,
-          0.88975
+          0.70387,
+          0.88645
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 9,
         "snv_fp_count": 13,
@@ -5995,7 +5870,7 @@
         "truth_total": 151,
         "tp_somatic": 46,
         "tp_exact": 46,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 13,
         "fp_per_mb": 16.44,
@@ -6009,33 +5884,35 @@
           0.65867,
           0.86646
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 12,
-        "tp_exact": 12,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 10,
+        "tp_exact": 10,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.42857,
+        "recall": 0.43478,
         "recall_95": [
-          0.26509,
-          0.60929
+          0.25635,
+          0.63189
         ],
         "precision": 1.0,
         "precision_95": [
-          0.75751,
+          0.72247,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 0,
         "tp_exact": 0,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -6044,20 +5921,19 @@
           0.0,
           0.79345
         ],
-        "precision": 0.0,
-        "precision_95": [
-          0.0,
-          0.0
-        ],
-        "germline_leaked_as_somatic": 0
+        "precision": null,
+        "precision_95": null,
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 69,
+        "UNEMITTED": 66,
         "GERMLINE_CONFIRMED": 50,
-        "SOMATIC": 58,
+        "SOMATIC": 56,
         "UNKNOWN": 2
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1206,
         "NEG_LowPower": 134,
         "NEG_PASS": 31,
         "GERMLINE_CONFIRMED": 68,
@@ -6065,29 +5941,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 69,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_1.5_3pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_3_6pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 7,
-          "recall": 0.875
-        },
-        "vaf_ge15pct": {
-          "truth": 100,
-          "tp": 49,
-          "recall": 0.49
+          "truth": 174,
+          "tp": 56,
+          "recall": 0.3218
         }
       },
       "fp_examples": [
@@ -6278,38 +6134,69 @@
       ],
       "runtime": {
         "task_id": "c4_24h_v200_legacy",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "8a9585dc4ce7779eb1986173cee40c5834c345ee8452713718f453174384f085",
+        "solver": "legacy",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_24h_T",
+            "HCC1395BL_FFPE_24h_N"
+          ]
+        ],
         "extra_args": [
           "--legacy-model"
         ],
-        "wall_sec": 242.489,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxi6r4yzy/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxi6r4yzy/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_9/tmpxi6r4yzy/tn_pairs.txt",
+          "--legacy-model"
+        ],
+        "wall_sec": 241.67,
         "n_emitted_records": 1896,
-        "max_rss_kb": 846556,
-        "user_sec": 1844.1,
-        "sys_sec": 6.8
+        "max_rss_kb": 590736,
+        "user_sec": 1834.87,
+        "sys_sec": 4.16
       }
     },
     "c4_24h_frozenN_v200_default": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 102,
-        "tp_exact": 102,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 100,
+        "tp_exact": 100,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 5,
         "fp_per_mb": 6.323,
-        "recall": 0.56983,
+        "recall": 0.57471,
         "recall_95": [
-          0.49659,
-          0.64014
+          0.50042,
+          0.64578
         ],
-        "precision": 0.95327,
+        "precision": 0.95238,
         "precision_95": [
-          0.89525,
-          0.97988
+          0.89334,
+          0.97949
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 3,
         "snv_fp_count": 5,
@@ -6320,7 +6207,7 @@
         "truth_total": 151,
         "tp_somatic": 88,
         "tp_exact": 88,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 5,
         "fp_per_mb": 6.323,
@@ -6334,33 +6221,35 @@
           0.88025,
           0.97682
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 14,
-        "tp_exact": 14,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 12,
+        "tp_exact": 12,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.5,
+        "recall": 0.52174,
         "recall_95": [
-          0.32633,
-          0.67367
+          0.32963,
+          0.70763
         ],
         "precision": 1.0,
         "precision_95": [
-          0.78469,
+          0.75751,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -6374,14 +6263,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 69,
-        "SOMATIC": 102,
+        "UNEMITTED": 66,
+        "SOMATIC": 100,
         "UNKNOWN": 8
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1088,
         "NEG_PASS": 69,
         "NEG_LowPower": 177,
         "UNKNOWN": 8,
@@ -6390,29 +6281,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 69,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_1.5_3pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_3_6pct": {
-          "truth": 2,
-          "tp": 2,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 8,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 99,
-          "tp": 91,
-          "recall": 0.9192
+          "truth": 174,
+          "tp": 100,
+          "recall": 0.5747
         }
       },
       "fp_examples": [
@@ -6491,36 +6362,66 @@
       ],
       "runtime": {
         "task_id": "c4_24h_frozenN_v200_default",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "a49ad24663f3ef283e5890bd99d8debe2a57206d041b83083f771b52c60aa004",
+        "solver": "compat",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_24h_T",
+            "HCC1395BL_WES_N1"
+          ]
+        ],
         "extra_args": [],
-        "wall_sec": 148.334,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp0o0k_e3x/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp0o0k_e3x/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_10/tmp0o0k_e3x/tn_pairs.txt"
+        ],
+        "wall_sec": 154.902,
         "n_emitted_records": 2086,
-        "max_rss_kb": 843076,
-        "user_sec": 1663.21,
-        "sys_sec": 5.31
+        "max_rss_kb": 591156,
+        "user_sec": 1550.68,
+        "sys_sec": 4.56
       }
     },
     "c4_24h_frozenN_v200_legacy": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 106,
-        "tp_exact": 106,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 104,
+        "tp_exact": 104,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 13,
         "fp_per_mb": 16.44,
-        "recall": 0.59218,
+        "recall": 0.5977,
         "recall_95": [
-          0.51898,
-          0.6615
+          0.52349,
+          0.66769
         ],
-        "precision": 0.89076,
+        "precision": 0.88889,
         "precision_95": [
-          0.82204,
-          0.93504
+          0.81915,
+          0.93391
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 8,
         "snv_fp_count": 13,
@@ -6531,7 +6432,7 @@
         "truth_total": 151,
         "tp_somatic": 90,
         "tp_exact": 90,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 13,
         "fp_per_mb": 16.44,
@@ -6545,33 +6446,35 @@
           0.79596,
           0.92474
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 16,
-        "tp_exact": 16,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 14,
+        "tp_exact": 14,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.57143,
+        "recall": 0.6087,
         "recall_95": [
-          0.39071,
-          0.73491
+          0.40786,
+          0.77842
         ],
         "precision": 1.0,
         "precision_95": [
-          0.80639,
+          0.78469,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -6585,14 +6488,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 67,
-        "SOMATIC": 106,
+        "UNEMITTED": 64,
+        "SOMATIC": 104,
         "UNKNOWN": 6
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1199,
         "NEG_LowPower": 137,
         "NEG_PASS": 31,
         "GERMLINE_CONFIRMED": 67,
@@ -6600,29 +6505,9 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 67,
-          "tp": 0,
-          "recall": 0.0
-        },
-        "vaf_1.5_3pct": {
-          "truth": 1,
-          "tp": 1,
-          "recall": 1.0
-        },
-        "vaf_3_6pct": {
-          "truth": 2,
-          "tp": 2,
-          "recall": 1.0
-        },
-        "vaf_6_15pct": {
-          "truth": 8,
-          "tp": 8,
-          "recall": 1.0
-        },
-        "vaf_ge15pct": {
-          "truth": 101,
-          "tp": 95,
-          "recall": 0.9406
+          "truth": 174,
+          "tp": 104,
+          "recall": 0.5977
         }
       },
       "fp_examples": [
@@ -6811,49 +6696,80 @@
       ],
       "runtime": {
         "task_id": "c4_24h_frozenN_v200_legacy",
+        "suite": "release",
         "status": "OK",
+        "engine": "v2_native",
+        "binary_version": "needlestack 2.0.0-dev (HTSlib 1.21)",
+        "binary_sha256": "3459e31c9b8396e94ab7ec86261187eaaa3c113d35fa57e4b932814eca415c24",
+        "provenance_key": "c69cfb291485e45d57ae34570def5bf9e56b31cff40f459a9a7ec382c50b0ab0",
+        "solver": "legacy",
         "threads": 32,
         "n_bams": 30,
+        "pairs": [
+          [
+            "HCC1395_FFPE_24h_T",
+            "HCC1395BL_WES_N1"
+          ]
+        ],
         "extra_args": [
           "--legacy-model"
         ],
-        "wall_sec": 257.944,
+        "command": [
+          "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
+          "call",
+          "--threads",
+          "32",
+          "--reference",
+          "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
+          "--bed",
+          "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
+          "--bam-list",
+          "/usr/local/scratch/follm/ns2fix_1056552_11/tmp3go2ut9g/bams.list",
+          "--force",
+          "--output",
+          "/usr/local/scratch/follm/ns2fix_1056552_11/tmp3go2ut9g/calls.vcf",
+          "--pairs",
+          "/usr/local/scratch/follm/ns2fix_1056552_11/tmp3go2ut9g/tn_pairs.txt",
+          "--legacy-model"
+        ],
+        "wall_sec": 236.944,
         "n_emitted_records": 1908,
-        "max_rss_kb": 833740,
-        "user_sec": 1858.84,
-        "sys_sec": 7.6
+        "max_rss_kb": 592100,
+        "user_sec": 1761.79,
+        "sys_sec": 4.35
       }
     },
     "ref_frozen_c2a_std_v200": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 106,
-        "tp_exact": 106,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 104,
+        "tp_exact": 104,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.59218,
+        "recall": 0.5977,
         "recall_95": [
-          0.51898,
-          0.6615
+          0.52349,
+          0.66769
         ],
         "precision": 1.0,
         "precision_95": [
-          0.96503,
+          0.96438,
           1.0
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
-        "ct_ga_fraction_of_all_fp": 0.0,
-        "ct_ga_fraction_of_snv_fp": 0.0
+        "ct_ga_fraction_of_all_fp": null,
+        "ct_ga_fraction_of_snv_fp": null
       },
       "SNV": {
         "truth_total": 151,
         "tp_somatic": 90,
         "tp_exact": 90,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -6867,33 +6783,35 @@
           0.95906,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 16,
-        "tp_exact": 16,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 14,
+        "tp_exact": 14,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.57143,
+        "recall": 0.6087,
         "recall_95": [
-          0.39071,
-          0.73491
+          0.40786,
+          0.77842
         ],
         "precision": 1.0,
         "precision_95": [
-          0.80639,
+          0.78469,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -6907,14 +6825,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 66,
-        "SOMATIC": 106,
+        "UNEMITTED": 63,
+        "SOMATIC": 104,
         "UNKNOWN": 7
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1088,
         "NEG_PASS": 65,
         "NEG_LowPower": 183,
         "UNKNOWN": 8,
@@ -6923,47 +6843,48 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 66,
+          "truth": 54,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_3_6pct": {
-          "truth": 5,
+          "truth": 7,
           "tp": 5,
-          "recall": 1.0
+          "recall": 0.7143
         },
         "vaf_6_15pct": {
-          "truth": 21,
-          "tp": 21,
-          "recall": 1.0
+          "truth": 24,
+          "tp": 20,
+          "recall": 0.8333
         },
         "vaf_ge15pct": {
-          "truth": 87,
-          "tp": 80,
-          "recall": 0.9195
+          "truth": 89,
+          "tp": 79,
+          "recall": 0.8876
         }
       },
       "fp_examples": []
     },
     "ref_frozen_c2a_std_v200_legacy": {
       "ALL": {
-        "truth_total": 179,
-        "tp_somatic": 113,
-        "tp_exact": 113,
-        "tp_5bp": 0,
+        "truth_total": 174,
+        "tp_somatic": 111,
+        "tp_exact": 111,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 1,
         "fp_per_mb": 1.265,
-        "recall": 0.63128,
+        "recall": 0.63793,
         "recall_95": [
-          0.55854,
-          0.69851
+          0.56425,
+          0.70565
         ],
-        "precision": 0.99123,
+        "precision": 0.99107,
         "precision_95": [
-          0.95198,
-          0.99845
+          0.95115,
+          0.99842
         ],
+        "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
         "ct_ga_fp_count": 0,
         "snv_fp_count": 1,
@@ -6974,7 +6895,7 @@
         "truth_total": 151,
         "tp_somatic": 97,
         "tp_exact": 97,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 1,
         "fp_per_mb": 1.265,
@@ -6988,33 +6909,35 @@
           0.94445,
           0.9982
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "INDEL": {
-        "truth_total": 28,
-        "tp_somatic": 16,
-        "tp_exact": 16,
-        "tp_5bp": 0,
+        "truth_total": 23,
+        "tp_somatic": 14,
+        "tp_exact": 14,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
-        "recall": 0.57143,
+        "recall": 0.6087,
         "recall_95": [
-          0.39071,
-          0.73491
+          0.40786,
+          0.77842
         ],
         "precision": 1.0,
         "precision_95": [
-          0.80639,
+          0.78469,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "homopolymer_INDEL": {
         "truth_total": 1,
         "tp_somatic": 1,
         "tp_exact": 1,
-        "tp_5bp": 0,
+        "nearby_unmatched_indel_pairs_5bp": 0,
         "tp_flagged_contam": 0,
         "fp_somatic": 0,
         "fp_per_mb": 0.0,
@@ -7028,14 +6951,16 @@
           0.20655,
           1.0
         ],
-        "germline_leaked_as_somatic": 0
+        "germline_truth_total": 1441,
+        "germline_leaked_as_somatic": null
       },
       "status_on_somatic_truth": {
-        "UNEMITTED": 61,
-        "SOMATIC": 113,
+        "UNEMITTED": 58,
+        "SOMATIC": 111,
         "UNKNOWN": 5
       },
       "status_on_germline_truth": {
+        "UNEMITTED": 1199,
         "NEG_LowPower": 139,
         "NEG_PASS": 32,
         "GERMLINE_CONFIRMED": 65,
@@ -7043,24 +6968,24 @@
       },
       "vaf_strata": {
         "ao_lt3_unobserved": {
-          "truth": 61,
+          "truth": 54,
           "tp": 0,
           "recall": 0.0
         },
         "vaf_3_6pct": {
-          "truth": 6,
+          "truth": 7,
           "tp": 6,
-          "recall": 1.0
+          "recall": 0.8571
         },
         "vaf_6_15pct": {
-          "truth": 23,
-          "tp": 22,
-          "recall": 0.9565
+          "truth": 24,
+          "tp": 21,
+          "recall": 0.875
         },
         "vaf_ge15pct": {
           "truth": 89,
-          "tp": 85,
-          "recall": 0.9551
+          "tp": 84,
+          "recall": 0.9438
         }
       },
       "fp_examples": [

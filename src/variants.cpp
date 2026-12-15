@@ -715,15 +715,10 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
                 copies = (m.inverted ? ro[i] : ao[i]) < .75 * dp[i] ? 1 : 2 - copies;
             } else {
                 const int k = m.inverted ? ro[i] : ao[i];
-                const int n_reads = dp[i];
-                if (n_reads <= 0) {
-                    copies = 1;
-                } else {
-                    const double err = std::clamp(m.error, 1e-3, 0.05);
-                    const double llr =
-                        k * std::log(2.0 * (1.0 - err)) + (n_reads - k) * std::log(2.0 * err);
-                    copies = llr >= 0 ? (2 - copies) : 1;
-                }
+                const double err = std::clamp(m.error, 1e-3, 0.05);
+                const double llr =
+                    k * std::log(2.0 * (1.0 - err)) + (dp[i] - k) * std::log(2.0 * err);
+                copies = llr >= 0 ? (2 - copies) : 1;
             }
         }
         if (s.state != State::Positive && s.state != State::Negative) {

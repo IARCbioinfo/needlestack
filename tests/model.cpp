@@ -239,6 +239,25 @@ int main() {
     expect(over_legacy.status == FitStatus::Legacy && over_legacy.sigma == 0.001,
            "legacy preserves min_sigma clamp on over-dispersed KKT boundary");
 
+    // Upper-decade conditional crossing (M3): both endpoints are negative on
+    // step 1, with a narrow positive peak near sigma ~ 9.12. Compat finds the
+    // interior crossing, flags residuals on the boundary rate, and profile
+    // recovers both interior solutions spanning QVAL 9.28..95.29.
+    const int upper_ao[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 40, 40, 43, 83, 83, 83};
+    std::vector<Observation> upper_cross;
+    for (int ao : upper_ao) upper_cross.push_back({10000, ao, 10000 - ao});
+    kkt.solver = Solver::Compat;
+    auto up_compat = fit(upper_cross, kkt);
+    expect(up_compat.status == FitStatus::Compat && !up_compat.limited &&
+               up_compat.slope_warning() && up_compat.dispersion_warning(),
+           "upper-decade interior crossing diagnostics");
+    kkt.solver = Solver::Profile;
+    auto up_prof = fit(upper_cross, kkt);
+    expect(up_prof.status == FitStatus::Interior && up_prof.alternatives.size() == 1,
+           "profile retains both interior solutions");
+    near(up_prof.range(16).first, 9.27745, 1e-3);
+    near(up_prof.range(16).second, 95.2948, 1e-3);
+
     // Default extra = true, extra_min = 0.0 excludes a 1/40 (2.5%) high-AF carrier.
     std::vector<Observation> one_carrier(40, {100, 0, 100});
     one_carrier[0] = {100, 50, 50};

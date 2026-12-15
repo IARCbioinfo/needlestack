@@ -1,6 +1,6 @@
 # Numerical reference for stress.R. Evaluate the original estimating equations
 # directly, without splines, recurrence, quadrature or a root finder.
-residuals_nb <- function(dp, y, error, sigma, profile = TRUE) {
+residuals_nb <- function(dp, y, error, sigma, profile = TRUE, clamp_bounds = TRUE) {
     mu <- dp * error
     r <- 1 / sigma
     expected <- function(m) {
@@ -25,9 +25,14 @@ residuals_nb <- function(dp, y, error, sigma, profile = TRUE) {
     psi <- digamma(y + r) - digamma(r) - log1p(mu / r) - d / (mu + r)
     score <- sum(v * psi - ex[3, ]) / (sum(abs(v * psi)) + sum(abs(ex[3, ])))
     # The dispersion score differentiates with respect to size = 1/sigma.
-    if (sigma == .001) score <- min(0, score)
-    if (sigma == 10) score <- max(0, score)
+    if (clamp_bounds && sigma == .001) score <- min(0, score)
+    if (clamp_bounds && sigma == 10) score <- max(0, score)
     c(slope = slope, dispersion = score)
+}
+
+initial_error_nb <- function(dp, y) {
+    low <- y[y / dp < .1]
+    max(.1, if (length(low)) mean(low) else .1) / mean(dp)
 }
 
 info <- function(fields, key) {

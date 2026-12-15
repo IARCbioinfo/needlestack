@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Stage public GRCh38 human sequencing cohorts and benchmark truth sets for Needlestack v2 validation."""
+"""Stage public GRCh38 human sequencing cohorts and benchmark truth sets (Python 3.10+)."""
 
 import argparse
 import csv
 import gzip
-import os
 import random
 import shutil
 import subprocess
@@ -33,7 +32,7 @@ TRUTH_URLS = {
 UCSC_REFFLAT_URL = "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/refFlat.txt.gz"
 
 
-def run_retry(cmd, retries=3):
+def run_retry(cmd: list[str], retries: int = 3):
     for attempt in range(1, retries + 1):
         res = subprocess.run(cmd)
         if res.returncode == 0:
@@ -43,14 +42,56 @@ def run_retry(cmd, retries=3):
     raise RuntimeError(f"Command failed after {retries} retries: {cmd}")
 
 
-def merge_gap(ivs, gap=0):
-    ivs = sorted(set(ivs), key=lambda x: (CHR_ORDER[x[0]], x[1], x[2]))
+def run_pipe(stages: list[list[str]], stdout_path: Path | None = None):
+    """Execute a multi-stage subprocess pipeline without shell=True (safe for spaces in paths)."""
+    procs = []
+    out_fh = stdout_path.open("wb") if stdout_path else None
+    try:
+        prev_out = None
+        for idx, cmd in enumerate(stages):
+            is_last = idx == len(stages) - 1
+            p = subprocess.Popen(
+                cmd,
+                stdin=prev_out,
+                stdout=(out_fh if (is_last and out_fh) else (None if is_last else subprocess.PIPE)),
+            )
+            if prev_out is not None:
+                prev_out.close()
+            prev_out = p.stdout
+            procs.append((cmd, p))
+        failed = []
+        for cmd, p in procs:
+            rc = p.wait()
+            if rc != 0:
+                failed.append((cmd, rc))
+        if failed:
+            raise RuntimeError(f"Pipeline stage(s) failed: {failed}")
+    finally:
+        if out_fh:
+            out_fh.close()
+
+
+def merge_gap(ivs, gap: int = 0):
+    ivs = sorted(set(ivs), key=lambda x: (CHR_ORDER.get(x[0], 999), x[0], x[1], x[2]))
     merged = []
     for c, s, e in ivs:
         if merged and merged[-1][0] == c and s <= merged[-1][2] + gap:
             merged[-1] = (c, merged[-1][1], max(merged[-1][2], e))
         else:
             merged.append((c, s, e))
+    return merged
+
+
+def intersect_and_merge_bed(bed_a: Path, bed_b: Path, out_bed: Path):
+    raw = subprocess.check_output(["bedtools", "intersect", "-a", str(bed_a), "-b", str(bed_b)], text=True)
+    ivs = []
+    for line in raw.splitlines():
+        if line and not line.startswith("#"):
+            p = line.split("\t")
+            if p[0] in CHR_ORDER:
+                ivs.append((p[0], int(p[1]), int(p[2])))
+    merged = merge_gap(ivs, 0)
+    out_bed.write_text("".join(f"{c}\t{s}\t{e}\n" for c, s, e in merged))
     return merged
 
 
@@ -71,7 +112,73 @@ def fetch_truth_and_annotations(truth_dir: Path, refflat_arg: Path | None) -> Pa
     return rf_dst
 
 
-def prepare_targets_and_manifest(work_dir: Path, refflat: Path, num_batches: int):
+def build_staging_catalog(pub: Path, ex_chrs: list[str], include_expanded: bool = True) -> list[tuple[str, str, str, str]]:
+    donors_50 = list(csv.DictReader((MANIFESTS / "cohort1_50_1000g.tsv").open(), delimiter="\t"))
+    items = []
+    for row in donors_50:
+        sm = row["sample"]
+        items.append(("slice_cram_exome", sm, row["exome_cram_url"], str(pub / f"c1_exome_bams/{sm}.bam")))
+    for row in donors_50[1:29]:
+        sm = row["sample"]
+        parts = row["wgs_cram_url"].split("/")
+        s3_url = f"https://1000genomes.s3.amazonaws.com/1000G_2504_high_coverage/data/{parts[-2]}/{parts[-1]}"
+        items.append(("slice_cram_wgs", sm, s3_url, str(pub / f"c2b_wgs_bams/{sm}.bam")))
+    for sm, fn in [
+        ("HCC1395_WES_T1", "WES_IL_T_1.bwa.dedup.bam"),
+        ("HCC1395_WES_T2", "WES_IL_T_2.bwa.dedup.bam"),
+        ("HCC1395BL_WES_N1", "WES_IL_N_1.bwa.dedup.bam"),
+        ("HCC1395BL_WES_N2", "WES_IL_N_2.bwa.dedup.bam"),
+    ]:
+        items.append(("slice_bam_exome", sm, f"https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/WES/{fn}", str(pub / f"c2a_wes_bams/{sm}.bam")))
+    items.append(("slice_bam_wgs", "HCC1395BL_WGS_N1", "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/WGS/WGS_IL_N_1.bwa.dedup.bam", str(pub / "c2b_wgs_bams/HCC1395BL_WGS_N1.bam")))
+    for sm, fn in [
+        ("HCC1395_SPP_0pct", "SPP_GT_0-1_mergeTwo.RG.bwa.bam"),
+        ("HCC1395_SPP_5pct", "SPP_GT_1-19_mergeTwo.RG.bwa.bam"),
+        ("HCC1395_SPP_10pct", "SPP_GT_1-9_mergeTwo.RG.bwa.bam"),
+        ("HCC1395_SPP_20pct", "SPP_GT_1-4_mergeTwo.RG.bwa.bam"),
+        ("HCC1395_SPP_50pct", "SPP_GT_1-1_mergeTwo.RG.bwa.bam"),
+        ("HCC1395_SPP_100pct", "SPP_GT_1-0_mergeTwo.RG.bwa.bam"),
+    ]:
+        items.append(("slice_bam_wgs", sm, f"https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/SPP/200X/{fn}", str(pub / f"c2b_wgs_bams/{sm}.bam")))
+
+    rows_45628 = list(csv.DictReader((MANIFESTS / "prjeb45628_all.tsv").open(), delimiter="\t"))
+    pos_rows = sorted([r for r in rows_45628 if "PosDeduped-" in r["submitted_ftp"]], key=lambda r: int(r["sample_alias"].split("_")[0]))
+    dedup_rows = sorted([r for r in rows_45628 if "/Deduped-" in r["submitted_ftp"]], key=lambda r: int(r["sample_alias"].split("_")[0]))
+    sort_rows = sorted([r for r in rows_45628 if "Sorted-" in r["submitted_ftp"]], key=lambda r: int(r["sample_alias"].split("_")[0]))
+
+    pos_limit = len(pos_rows) if include_expanded else 36
+    for r in pos_rows[:pos_limit]:
+        sm = f"LIBIO_{r['sample_alias']}"
+        items.append(("fetch_bam_avenio", sm, "http://" + r["submitted_ftp"].split(";")[0], str(pub / f"c3a_cfdna_posdedup_bams/{sm}.bam")))
+
+    seqc2_lbx = list(csv.DictReader((MANIFESTS / "cohort3_seqc2_samples.tsv").open(), delimiter="\t"))
+    for row in seqc2_lbx:
+        sm, u = row["sample"], row["source_url"]
+        kind = "align_avenio_fastq" if ";" in u else "fetch_bam_avenio"
+        items.append((kind, sm, u, str(pub / f"c3a_cfdna_posdedup_bams/{sm}.bam")))
+
+    for r in sort_rows[:30]:
+        sm = f"LIBIO_RAW_{r['sample_alias']}"
+        items.append(("fetch_bam_avenio", sm, "http://" + r["submitted_ftp"].split(";")[0], str(pub / f"c3b_cfdna_sorted_bams/{sm}.bam")))
+
+    if include_expanded:
+        for r in dedup_rows:
+            sm = f"LIBIO_{r['sample_alias']}"
+            items.append(("fetch_bam_avenio_pad200", sm, "http://" + r["submitted_ftp"].split(";")[0], str(pub / f"c3c_prjeb45628_deduped_bams/{sm}.bam")))
+        for r in csv.DictReader((MANIFESTS / "prjeb110902_deduped.tsv").open(), delimiter="\t"):
+            sm = r["sample"]
+            items.append(("fetch_bam_avenio_pad200", sm, r["url"], str(pub / f"c3c_prjeb110902_deduped_bams/{sm}.bam")))
+        for r in csv.DictReader((MANIFESTS / "cohort4_ffpe_srp162370.tsv").open(), delimiter="\t"):
+            sm = r["sample"]
+            items.append(("slice_bam_exome", sm, r["url"], str(pub / f"c4_ffpe_wes_bams/{sm}.bam")))
+
+    for c in sorted(ex_chrs, key=lambda x: CHR_ORDER[x]):
+        u = f"https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/20220422_3202_phased_SNV_INDEL_SV/1kGP_high_coverage_Illumina.{c}.filtered.SNV_INDEL_SV_phased_panel.vcf.gz"
+        items.append(("slice_nygc_vcf", c, u, str(pub / f"nygc_30x_panel/nygc_{c}.vcf.gz")))
+    return items
+
+
+def prepare_targets_and_manifest(work_dir: Path, refflat: Path, num_batches: int, include_expanded: bool = True):
     truth = work_dir / "public_data/truth"
     pub = work_dir / "public_data"
     targets = work_dir / "targets"
@@ -82,11 +189,18 @@ def prepare_targets_and_manifest(work_dir: Path, refflat: Path, num_batches: int
         "c2b_wgs_bams",
         "c3a_cfdna_posdedup_bams",
         "c3b_cfdna_sorted_bams",
+        "c3c_prjeb45628_deduped_bams",
+        "c3c_prjeb110902_deduped_bams",
+        "c4_ffpe_wes_bams",
         "nygc_30x_panel",
     ]:
         (pub / sub).mkdir(parents=True, exist_ok=True)
 
-    shutil.copy2(MANIFESTS / "cohort3_avenio_shared_hg38.bed", targets / "cohort3_avenio_shared_hg38.bed")
+    c3_bed = targets / "cohort3_avenio_shared_hg38.bed"
+    shutil.copy2(MANIFESTS / "cohort3_avenio_shared_hg38.bed", c3_bed)
+    c3_ivs = [(l.split("\t")[0], int(l.split("\t")[1]), int(l.split("\t")[2])) for l in c3_bed.read_text().splitlines() if l]
+    c3_pad = merge_gap([(c, max(0, s - 200), e + 200) for c, s, e in c3_ivs], 0)
+    (targets / "cohort3_avenio_shared_pad200_hg38.bed").write_text("".join(f"{c}\t{s}\t{e}\n" for c, s, e in c3_pad))
 
     all_exons = []
     with gzip.open(refflat, "rt") as fh:
@@ -142,13 +256,7 @@ def prepare_targets_and_manifest(work_dir: Path, refflat: Path, num_batches: int
     fetch_ex_bed.write_text("".join(f"{c}\t{s}\t{e}\n" for c, s, e in fetch_spans))
 
     call_ex_bed = targets / "final_exome_targets_hg38.bed"
-    subprocess.run(
-        f"set -euo pipefail; bedtools intersect -a {tmp_all_ex} -b {fetch_ex_bed} | sort -k1,1V -k2,2n | bedtools merge -i stdin > {call_ex_bed}",
-        shell=True,
-        executable="/bin/bash",
-        check=True,
-    )
-    ex_ivs = [(l.split()[0], int(l.split()[1]), int(l.split()[2])) for l in call_ex_bed.read_text().splitlines() if l]
+    ex_ivs = intersect_and_merge_bed(tmp_all_ex, fetch_ex_bed, call_ex_bed)
     ex_pad_ivs = merge_gap([(c, max(0, s - 200), e + 200) for c, s, e in ex_ivs], 0)
     (targets / "final_exome_targets_pad200_hg38.bed").write_text("".join(f"{c}\t{s}\t{e}\n" for c, s, e in ex_pad_ivs))
 
@@ -156,12 +264,7 @@ def prepare_targets_and_manifest(work_dir: Path, refflat: Path, num_batches: int
         ("final_c1_giab_hc_hg38.bed", truth / "giab_hg001/HG001_GRCh38_1_22_v4.2.1_benchmark.bed"),
         ("final_c2a_seqc2_hc_hg38.bed", truth / "seqc2_hcc1395/High-Confidence_Regions_v1.2.bed"),
     ]:
-        subprocess.run(
-            f"set -euo pipefail; bedtools intersect -a {call_ex_bed} -b {hc_src} | sort -k1,1V -k2,2n | bedtools merge -i stdin > {targets / out_name}",
-            shell=True,
-            executable="/bin/bash",
-            check=True,
-        )
+        intersect_and_merge_bed(call_ex_bed, hc_src, targets / out_name)
 
     rng = random.Random(20260201)
     sindel_lines = subprocess.check_output(
@@ -194,17 +297,12 @@ def prepare_targets_and_manifest(work_dir: Path, refflat: Path, num_batches: int
     fetch_wgs_bed = targets / "final_fetch_wgs_55blk_hg38.bed"
     fetch_wgs_bed.write_text("".join(f"{c}\t{s}\t{e}\n" for c, s, e in fetch_wgs))
     c2b_hc = targets / "final_c2b_seqc2_hc_hg38.bed"
-    subprocess.run(
-        f"set -euo pipefail; bedtools intersect -a {fetch_wgs_bed} -b {truth}/seqc2_hcc1395/High-Confidence_Regions_v1.2.bed | sort -k1,1V -k2,2n | bedtools merge -i stdin > {c2b_hc}",
-        shell=True,
-        executable="/bin/bash",
-        check=True,
-    )
+    intersect_and_merge_bed(fetch_wgs_bed, truth / "seqc2_hcc1395/High-Confidence_Regions_v1.2.bed", c2b_hc)
 
     for src_bed, dst_bed in [
         (call_ex_bed, targets / "final_exome_targets_v1matched_hg38.bed"),
         (c2b_hc, targets / "final_c2b_seqc2_hc_v1matched_hg38.bed"),
-        (targets / "cohort3_avenio_shared_hg38.bed", targets / "cohort3_avenio_shared_v1matched_hg38.bed"),
+        (c3_bed, targets / "cohort3_avenio_shared_v1matched_hg38.bed"),
     ]:
         lines_out = []
         for l in src_bed.read_text().splitlines():
@@ -213,52 +311,7 @@ def prepare_targets_and_manifest(work_dir: Path, refflat: Path, num_batches: int
                 lines_out.append(f"{c}\t{int(s)+1}\t{int(e)+1}\n")
         dst_bed.write_text("".join(lines_out))
 
-    donors_50 = list(csv.DictReader((MANIFESTS / "cohort1_50_1000g.tsv").open(), delimiter="\t"))
-    items = []
-    for row in donors_50:
-        sm = row["sample"]
-        items.append(("slice_cram_exome", sm, row["exome_cram_url"], str(pub / f"c1_exome_bams/{sm}.bam")))
-    for row in donors_50[1:29]:
-        sm = row["sample"]
-        parts = row["wgs_cram_url"].split("/")
-        s3_url = f"https://1000genomes.s3.amazonaws.com/1000G_2504_high_coverage/data/{parts[-2]}/{parts[-1]}"
-        items.append(("slice_cram_wgs", sm, s3_url, str(pub / f"c2b_wgs_bams/{sm}.bam")))
-    for sm, fn in [
-        ("HCC1395_WES_T1", "WES_IL_T_1.bwa.dedup.bam"),
-        ("HCC1395_WES_T2", "WES_IL_T_2.bwa.dedup.bam"),
-        ("HCC1395BL_WES_N1", "WES_IL_N_1.bwa.dedup.bam"),
-        ("HCC1395BL_WES_N2", "WES_IL_N_2.bwa.dedup.bam"),
-    ]:
-        items.append(("slice_bam_exome", sm, f"https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/WES/{fn}", str(pub / f"c2a_wes_bams/{sm}.bam")))
-    items.append(("slice_bam_wgs", "HCC1395BL_WGS_N1", "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/WGS/WGS_IL_N_1.bwa.dedup.bam", str(pub / "c2b_wgs_bams/HCC1395BL_WGS_N1.bam")))
-    for sm, fn in [
-        ("HCC1395_SPP_0pct", "SPP_GT_0-1_mergeTwo.RG.bwa.bam"),
-        ("HCC1395_SPP_5pct", "SPP_GT_1-19_mergeTwo.RG.bwa.bam"),
-        ("HCC1395_SPP_10pct", "SPP_GT_1-9_mergeTwo.RG.bwa.bam"),
-        ("HCC1395_SPP_20pct", "SPP_GT_1-4_mergeTwo.RG.bwa.bam"),
-        ("HCC1395_SPP_50pct", "SPP_GT_1-1_mergeTwo.RG.bwa.bam"),
-        ("HCC1395_SPP_100pct", "SPP_GT_1-0_mergeTwo.RG.bwa.bam"),
-    ]:
-        items.append(("slice_bam_wgs", sm, f"https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/SPP/200X/{fn}", str(pub / f"c2b_wgs_bams/{sm}.bam")))
-
-    rows_45628 = list(csv.DictReader((MANIFESTS / "prjeb45628_all.tsv").open(), delimiter="\t"))
-    pos_rows = sorted([r for r in rows_45628 if "PosDeduped-" in r["submitted_ftp"]], key=lambda r: int(r["sample_alias"].split("_")[0]))
-    sort_rows = sorted([r for r in rows_45628 if "Sorted-" in r["submitted_ftp"]], key=lambda r: int(r["sample_alias"].split("_")[0]))
-    for r in pos_rows[:36]:
-        sm = f"LIBIO_{r['sample_alias']}"
-        items.append(("fetch_bam_avenio", sm, "http://" + r["submitted_ftp"].split(";")[0], str(pub / f"c3a_cfdna_posdedup_bams/{sm}.bam")))
-    items.extend([
-        ("fetch_bam_avenio", "SEQC2_SampleBf_0pct", "http://ftp.sra.ebi.ac.uk/vol1/run/SRR132/SRR13209642/SampleBf_ROC2_ST20_25ng_LIB3.position_deduplicated.bam", str(pub / "c3a_cfdna_posdedup_bams/SEQC2_SampleBf_0pct.bam")),
-        ("fetch_bam_avenio", "SEQC2_SampleEp_lowVAF", "http://ftp.sra.ebi.ac.uk/vol1/run/SRR132/SRR13209596/SampleEp_ROC2_ST21_25ng_LIB1.position_deduplicated.bam", str(pub / "c3a_cfdna_posdedup_bams/SEQC2_SampleEp_lowVAF.bam")),
-        ("align_avenio_fastq", "SEQC2_SampleDf_ultralowVAF", "http://ftp.sra.ebi.ac.uk/vol1/fastq/SRR132/010/SRR13209610/SRR13209610_1.fastq.gz;http://ftp.sra.ebi.ac.uk/vol1/fastq/SRR132/010/SRR13209610/SRR13209610_2.fastq.gz", str(pub / "c3a_cfdna_posdedup_bams/SEQC2_SampleDf_ultralowVAF.bam")),
-    ])
-    for r in sort_rows[:30]:
-        sm = f"LIBIO_RAW_{r['sample_alias']}"
-        items.append(("fetch_bam_avenio", sm, "http://" + r["submitted_ftp"].split(";")[0], str(pub / f"c3b_cfdna_sorted_bams/{sm}.bam")))
-    for c in sorted({c for c, _, _ in ex_ivs}, key=lambda x: CHR_ORDER[x]):
-        u = f"https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/20220422_3202_phased_SNV_INDEL_SV/1kGP_high_coverage_Illumina.{c}.filtered.SNV_INDEL_SV_phased_panel.vcf.gz"
-        items.append(("slice_nygc_vcf", c, u, str(pub / f"nygc_30x_panel/nygc_{c}.vcf.gz")))
-
+    items = build_staging_catalog(pub, sorted({c for c, _, _ in ex_ivs}), include_expanded=include_expanded)
     manifest_out = work_dir / "staging_items.tsv"
     with manifest_out.open("w") as fh:
         fh.write("batch_id\tkind\tsample\turl\tout_path\n")
@@ -267,8 +320,9 @@ def prepare_targets_and_manifest(work_dir: Path, refflat: Path, num_batches: int
     print(f"Prepared {len(items)} staging items across {num_batches} batches -> {manifest_out}", flush=True)
 
 
-def publish_bam(local_bam: Path, out_path: Path):
-    subprocess.run(["samtools", "index", "-@", "4", str(local_bam)], check=True)
+def publish_bam(local_bam: Path, out_path: Path, threads: int):
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["samtools", "index", "-@", str(threads), str(local_bam)], check=True)
     subprocess.run(["samtools", "quickcheck", str(local_bam)], check=True)
     tmp_dst = out_path.with_suffix(".bam.tmp")
     tmp_bai = Path(str(out_path) + ".bai.tmp")
@@ -278,10 +332,12 @@ def publish_bam(local_bam: Path, out_path: Path):
     tmp_bai.replace(Path(str(out_path) + ".bai"))
 
 
-def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int):
+def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int, threads: int):
     targets = work_dir / "targets"
     manifest = work_dir / "staging_items.tsv"
     rows = [r for r in csv.DictReader(manifest.open(), delimiter="\t") if int(r["batch_id"]) == batch_id]
+    io_t = str(max(1, min(4, threads)))
+    bwa_t = str(max(1, threads))
     with tempfile.TemporaryDirectory() as tmp:
         tmp_root = Path(tmp)
         for r in rows:
@@ -294,61 +350,56 @@ def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int)
             try:
                 if kind in ("slice_cram_exome", "slice_bam_exome"):
                     raw_bam = work / "raw.bam"
-                    cmd = ["samtools", "view", "-@", "4", "-b", "-M", "-L", str(targets / "final_fetch_exome_hg38.bed"), "-o", str(raw_bam), url]
+                    cmd = ["samtools", "view", "-@", io_t, "-b", "-M", "-L", str(targets / "final_fetch_exome_hg38.bed"), "-o", str(raw_bam), url]
                     if kind == "slice_cram_exome":
                         cmd[5:5] = ["-T", str(ref_fasta)]
                     run_retry(cmd)
-                    subprocess.run(["samtools", "index", "-@", "4", str(raw_bam)], check=True)
+                    subprocess.run(["samtools", "index", "-@", io_t, str(raw_bam)], check=True)
                     clean_bam = work / "clean.bam"
-                    subprocess.run(
-                        f"set -euo pipefail; samtools view -@ 4 -b -M -L {targets}/final_exome_targets_pad200_hg38.bed {raw_bam} "
-                        f"| samtools addreplacerg -@ 4 -r 'ID:{sm}\\tSM:{sm}' -m overwrite_all -o {clean_bam} -",
-                        shell=True,
-                        executable="/bin/bash",
-                        check=True,
-                    )
-                    publish_bam(clean_bam, out_path)
+                    run_pipe([
+                        ["samtools", "view", "-@", io_t, "-b", "-M", "-L", str(targets / "final_exome_targets_pad200_hg38.bed"), str(raw_bam)],
+                        ["samtools", "addreplacerg", "-@", io_t, "-r", f"ID:{sm}\tSM:{sm}", "-m", "overwrite_all", "-o", str(clean_bam), "-"],
+                    ])
+                    publish_bam(clean_bam, out_path, int(io_t))
                 elif kind in ("slice_cram_wgs", "slice_bam_wgs"):
                     raw_bam = work / "raw.bam"
-                    cmd = ["samtools", "view", "-@", "4", "-b", "-M", "-L", str(targets / "final_fetch_wgs_55blk_hg38.bed"), "-o", str(raw_bam), url]
+                    cmd = ["samtools", "view", "-@", io_t, "-b", "-M", "-L", str(targets / "final_fetch_wgs_55blk_hg38.bed"), "-o", str(raw_bam), url]
                     if kind == "slice_cram_wgs":
                         cmd[5:5] = ["-T", str(ref_fasta)]
                     run_retry(cmd)
                     clean_bam = work / "clean.bam"
-                    subprocess.run(["samtools", "addreplacerg", "-@", "4", "-r", f"ID:{sm}\tSM:{sm}", "-m", "overwrite_all", "-o", str(clean_bam), str(raw_bam)], check=True)
-                    publish_bam(clean_bam, out_path)
-                elif kind == "fetch_bam_avenio":
+                    subprocess.run(["samtools", "addreplacerg", "-@", io_t, "-r", f"ID:{sm}\tSM:{sm}", "-m", "overwrite_all", "-o", str(clean_bam), str(raw_bam)], check=True)
+                    publish_bam(clean_bam, out_path, int(io_t))
+                elif kind in ("fetch_bam_avenio", "fetch_bam_avenio_pad200"):
                     raw_bam = work / "raw.bam"
                     run_retry(["curl", "-fsSL", "--retry", "3", "-o", str(raw_bam), url])
-                    subprocess.run(["samtools", "index", "-@", "4", str(raw_bam)], check=True)
+                    subprocess.run(["samtools", "index", "-@", io_t, str(raw_bam)], check=True)
                     clean_bam = work / "clean.bam"
-                    subprocess.run(
-                        f"set -euo pipefail; samtools view -@ 4 -b -M -L {targets}/cohort3_avenio_shared_hg38.bed {raw_bam} "
-                        f"| samtools addreplacerg -@ 4 -r 'ID:{sm}\\tSM:{sm}' -m overwrite_all -o {clean_bam} -",
-                        shell=True,
-                        executable="/bin/bash",
-                        check=True,
-                    )
-                    publish_bam(clean_bam, out_path)
+                    slice_bed = targets / ("cohort3_avenio_shared_pad200_hg38.bed" if kind == "fetch_bam_avenio_pad200" else "cohort3_avenio_shared_hg38.bed")
+                    run_pipe([
+                        ["samtools", "view", "-@", io_t, "-b", "-M", "-L", str(slice_bed), str(raw_bam)],
+                        ["samtools", "addreplacerg", "-@", io_t, "-r", f"ID:{sm}\tSM:{sm}", "-m", "overwrite_all", "-o", str(clean_bam), "-"],
+                    ])
+                    publish_bam(clean_bam, out_path, int(io_t))
                 elif kind == "align_avenio_fastq":
                     fq1, fq2 = url.split(";")
                     r1, r2 = work / "r1.fq.gz", work / "r2.fq.gz"
                     run_retry(["curl", "-fsSL", "--retry", "3", "-o", str(r1), fq1])
                     run_retry(["curl", "-fsSL", "--retry", "3", "-o", str(r2), fq2])
                     dedup_bam = work / "dedup.bam"
-                    subprocess.run(
-                        f"set -euo pipefail; bwa mem -t 8 -R '@RG\\tID:{sm}\\tSM:{sm}' {bwa_ref} {r1} {r2} "
-                        f"| samtools fixmate -@ 4 -m - - | samtools sort -@ 4 -m 1G - | samtools markdup -@ 4 -r - {dedup_bam}",
-                        shell=True,
-                        executable="/bin/bash",
-                        check=True,
-                    )
-                    subprocess.run(["samtools", "index", "-@", "4", str(dedup_bam)], check=True)
+                    run_pipe([
+                        ["bwa", "mem", "-t", bwa_t, "-R", f"@RG\tID:{sm}\tSM:{sm}", str(bwa_ref), str(r1), str(r2)],
+                        ["samtools", "fixmate", "-@", io_t, "-m", "-", "-"],
+                        ["samtools", "sort", "-@", io_t, "-m", "1G", "-"],
+                        ["samtools", "markdup", "-@", io_t, "-r", "-", str(dedup_bam)],
+                    ])
+                    subprocess.run(["samtools", "index", "-@", io_t, str(dedup_bam)], check=True)
                     clean_bam = work / "clean.bam"
-                    subprocess.run(["samtools", "view", "-@", "4", "-b", "-M", "-L", str(targets / "cohort3_avenio_shared_hg38.bed"), "-o", str(clean_bam), str(dedup_bam)], check=True)
-                    publish_bam(clean_bam, out_path)
+                    subprocess.run(["samtools", "view", "-@", io_t, "-b", "-M", "-L", str(targets / "cohort3_avenio_shared_hg38.bed"), "-o", str(clean_bam), str(dedup_bam)], check=True)
+                    publish_bam(clean_bam, out_path, int(io_t))
                 elif kind == "slice_nygc_vcf":
                     clean_vcf = work / "clean.vcf.gz"
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
                     run_retry(["bcftools", "view", "-R", str(targets / "final_exome_targets_hg38.bed"), "-Oz", "-o", str(clean_vcf), url])
                     subprocess.run(["bcftools", "index", "-ft", str(clean_vcf)], check=True)
                     shutil.copy2(clean_vcf, out_path)
@@ -359,9 +410,33 @@ def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int)
 
 def self_test():
     assert merge_gap([("chr1", 10, 20), ("chr1", 18, 30), ("chr2", 5, 10)], 0) == [("chr1", 10, 30), ("chr2", 5, 10)]
-    assert (MANIFESTS / "cohort1_50_1000g.tsv").exists()
-    assert (MANIFESTS / "prjeb45628_all.tsv").exists()
-    assert (MANIFESTS / "cohort3_avenio_shared_hg38.bed").exists()
+    for fn in (
+        "cohort1_50_1000g.tsv",
+        "prjeb45628_all.tsv",
+        "prjeb110902_deduped.tsv",
+        "cohort3_seqc2_samples.tsv",
+        "cohort3_sampleb_germline_hg38.tsv",
+        "cohort4_ffpe_srp162370.tsv",
+        "cohort3_avenio_shared_hg38.bed",
+        "PREDEFINED_PROTOCOL.md",
+        "PREDEFINED_PROTOCOL.sha256",
+    ):
+        p = MANIFESTS / fn
+        assert p.exists(), f"Missing manifest {p}"
+        assert b"\r" not in p.read_bytes(), f"CRLF detected in {p}"
+
+    # Verify space-safe pipeline helper and complete catalog counts.
+    with tempfile.TemporaryDirectory(prefix="ns stage test ") as folder:
+        root = Path(folder)
+        items_base = build_staging_catalog(root / "pub", ["chr1", "chr17"], include_expanded=False)
+        items_full = build_staging_catalog(root / "pub", ["chr1", "chr17"], include_expanded=True)
+        # Baseline: 50 C1 + 28 C2B + 4 C2A + 7 C2B_SEQC2 + 36 C3A + 3 LBx + 30 C3B + 2 NYGC = 160
+        assert len(items_base) == 160, len(items_base)
+        # Expanded adds 40 extra PosDeduped + 76 Deduped + 47 PRJEB110902 + 8 Cohort4 FFPE = +171 -> 331
+        assert len(items_full) == 331, len(items_full)
+        out_txt = root / "pipe out.txt"
+        run_pipe([["python3", "-c", "print('alpha\\nbeta')"], ["python3", "-c", "import sys; sys.stdout.write(sys.stdin.read().upper())"]], stdout_path=out_txt)
+        assert out_txt.read_text() == "ALPHA\nBETA\n"
     print("stage.py self-test OK")
 
 
@@ -372,7 +447,9 @@ def main():
     ap.add_argument("--reference", type=Path, help="Indexed GRCh38 FASTA")
     ap.add_argument("--bwa-index", type=Path, help="BWA index prefix for GRCh38 (defaults to --reference)")
     ap.add_argument("--refflat", type=Path, help="Optional local refFlat.txt.gz (downloaded from UCSC if omitted)")
+    ap.add_argument("--threads", type=int, default=4, help="Worker threads per staging task")
     ap.add_argument("--num-batches", type=int, default=24)
+    ap.add_argument("--baseline-only", action="store_true", help="Stage only the initial four-cohort baseline inputs")
     ap.add_argument("--prepare-only", action="store_true", help="Only fetch truth sets and generate target BEDs + staging_items.tsv")
     ap.add_argument("--batch", type=int, help="Execute one batch ID (1..num-batches); omit to run all batches sequentially")
     args = ap.parse_args()
@@ -384,12 +461,12 @@ def main():
     bwa_ref = args.bwa_index or args.reference
     if not (args.work_dir / "staging_items.tsv").exists() or args.prepare_only:
         rf = fetch_truth_and_annotations(args.work_dir / "public_data/truth", args.refflat)
-        prepare_targets_and_manifest(args.work_dir, rf, args.num_batches)
+        prepare_targets_and_manifest(args.work_dir, rf, args.num_batches, include_expanded=not args.baseline_only)
     if args.prepare_only:
         return
     batches = [args.batch] if args.batch else list(range(1, args.num_batches + 1))
     for bid in batches:
-        execute_batch(args.work_dir, args.reference, bwa_ref, bid)
+        execute_batch(args.work_dir, args.reference, bwa_ref, bid, max(1, args.threads))
 
 
 if __name__ == "__main__":

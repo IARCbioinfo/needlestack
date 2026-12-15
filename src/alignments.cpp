@@ -12,6 +12,7 @@
 #include <fstream>
 #include <htslib/faidx.h>
 #include <htslib/sam.h>
+#include <limits.h>
 #include <map>
 #include <mutex>
 #include <set>
@@ -203,23 +204,48 @@ struct Indel {
         return insertion < b.insertion;
     }
 };
-size_t reserve_descriptors(size_t samples, int threads, size_t handles) {
-    // Each input stays open. Allow for extra handles, indexes, reference,
-    // output and inherited descriptors. Never raise the hard limit.
+void raise_descriptor_limit(size_t samples, int threads, size_t handles) {
+    // Each CRAM handle can hold an open reference descriptor as well as the
+    // alignment stream. Allow for concurrent index opens and standard streams,
+    // without ever attempting to raise the hard limit.
     struct rlimit limit;
-    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return handles;
-    rlim_t extra = std::min(samples, size_t(threads)) + 32;
-    rlim_t wanted = samples * handles + extra;
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return;
+    rlim_t wanted = 2 * samples * handles + std::min(samples, size_t(threads)) + 64;
     if (wanted > limit.rlim_cur && limit.rlim_cur < limit.rlim_max) {
-        limit.rlim_cur = std::min(limit.rlim_max, wanted);
-        // Best effort: open() below reports the actual failing file and errno.
+        rlim_t target = limit.rlim_max == RLIM_INFINITY ? wanted : std::min(limit.rlim_max, wanted);
+        limit.rlim_cur = target;
+#ifdef OPEN_MAX
+        if (setrlimit(RLIMIT_NOFILE, &limit) != 0 && target > OPEN_MAX) {
+            if (getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur < OPEN_MAX) {
+                limit.rlim_cur = std::min<rlim_t>(limit.rlim_max, OPEN_MAX);
+                setrlimit(RLIMIT_NOFILE, &limit);
+            }
+        }
+#else
         setrlimit(RLIMIT_NOFILE, &limit);
+#endif
     }
-    if (getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY) {
-        if (limit.rlim_cur <= extra + samples) return 1;
-        handles = std::min(handles, size_t((limit.rlim_cur - extra) / samples));
-    }
-    return std::max<size_t>(1, handles);
+}
+
+size_t cap_handles_to_descriptors(size_t samples, size_t crams, int threads, size_t handles) {
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0 || limit.rlim_cur == RLIM_INFINITY) return handles;
+    size_t per_set = samples + crams;
+    size_t extra = std::min(samples, size_t(threads)) + 32;
+    if (limit.rlim_cur <= extra + per_set) return 1;
+    return std::max<size_t>(1, std::min(handles, size_t((limit.rlim_cur - extra) / per_set)));
+}
+
+// Bound total HTSlib block caches across all active alignment handles so large
+// cohorts cannot accumulate multi-gigabyte cache allocations per process.
+constexpr size_t process_cache_budget = 64 << 20;
+constexpr size_t max_handle_cache = 4 << 20;
+constexpr size_t min_handle_cache = 128 << 10;
+
+size_t handle_cache_bytes(size_t total_handles) {
+    if (!total_handles) return 0;
+    size_t bytes = std::min(max_handle_cache, process_cache_budget / total_handles);
+    return bytes >= min_handle_cache ? bytes : 0;
 }
 
 struct Handle {
@@ -227,8 +253,9 @@ struct Handle {
     File stream{nullptr, hts_close};
     std::unique_ptr<sam_hdr_t, decltype(&sam_hdr_destroy)> header{nullptr, sam_hdr_destroy};
     std::unique_ptr<hts_idx_t, decltype(&hts_idx_destroy)> index{nullptr, hts_idx_destroy};
+    bool is_cram = false;
 
-    string open(const Options& opt, const string& file, bool read_name) {
+    string open(const Options& opt, const string& file, bool read_name, size_t cache_bytes) {
         path = file;
         if (path == "-") throw runtime_error("alignments must be indexed files");
         auto open_error = [&](const char* what) {
@@ -238,11 +265,12 @@ struct Handle {
         errno = 0;
         stream.reset(sam_open(path.c_str(), "r"));
         if (!stream) throw open_error("cannot open ");
-        hts_set_cache_size(stream.get(), 4 << 20);
+        if (cache_bytes) hts_set_cache_size(stream.get(), int(cache_bytes));
         auto fmt = hts_get_format(stream.get())->format;
         if (fmt != bam && fmt != cram) throw runtime_error("expected BAM or CRAM: " + path);
+        is_cram = (fmt == cram);
         if (hts_check_EOF(stream.get()) < 1) throw runtime_error("missing EOF marker: " + path);
-        if (fmt == cram)
+        if (is_cram)
             check(hts_set_fai_filename(stream.get(), opt.reference.c_str()),
                   "cannot configure CRAM reference");
         header.reset(sam_hdr_read(stream.get()));
@@ -292,13 +320,12 @@ struct Sample {
     SlotState state;
     uint64_t capped = 0;
 
-    void open(const Options& opt, const string& file) {
+    void open(const Options& opt, const string& file, size_t cache_bytes) {
         path = file;
-        name = handles[0].open(opt, file, true);
+        name = handles[0].open(opt, file, true, cache_bytes);
     }
-    void ensure_handles(const Options& opt, size_t count) {
-        for (size_t h = 1; h < count; ++h)
-            if (!handles[h].stream) handles[h].open(opt, path, false);
+    void close_from(size_t first) {
+        for (size_t h = first; h < handles.size(); ++h) handles[h] = {};
     }
 };
 
@@ -702,7 +729,7 @@ Stats call(const Options& o) {
     check_samples(n_samp, o.quiet);
     size_t n_handles =
         o.threads > 1 ? std::clamp<size_t>((2 * size_t(o.threads) + n_samp - 1) / n_samp, 1, 3) : 1;
-    n_handles = reserve_descriptors(n_samp, o.threads, n_handles);
+    raise_descriptor_limit(n_samp, o.threads, n_handles);
     // HTSlib probaln_glocal initializes a shared Phred lookup table on
     // first use. Finish that once before any worker needs uncached BAQ.
     if (o.baq && o.threads > 1) {
@@ -714,7 +741,16 @@ Stats call(const Options& o) {
     Reference ref(o.reference);
     auto intervals = targets(o, ref);
     vector<Sample> samples(n_samp);
-    workers.each(n_samp, [&](size_t i) { samples[i].open(o, o.files[i]); });
+    size_t initial_cache = handle_cache_bytes(n_samp * n_handles);
+    workers.each(n_samp, [&](size_t i) { samples[i].open(o, o.files[i], initial_cache); });
+    size_t n_cram =
+        std::count_if(samples.begin(), samples.end(), [](const Sample& s) { return s.handles[0].is_cram; });
+    n_handles = cap_handles_to_descriptors(n_samp, n_cram, o.threads, n_handles);
+    size_t cache_bytes = handle_cache_bytes(n_samp * n_handles);
+    if (cache_bytes != initial_cache) {
+        for (auto& s : samples)
+            if (cache_bytes) hts_set_cache_size(s.handles[0].stream.get(), int(cache_bytes));
+    }
     vector<string> names;
     std::set<string> seen;
     for (auto& sample : samples) {
@@ -764,8 +800,31 @@ Stats call(const Options& o) {
                 t, o, n_samp, [&](size_t si) -> const SlotState& { return samples[si].state; }, pairs,
                 hdr.get(), out, workers, stats);
         } else {
+            for (auto& s : samples) s.state = {};
             if (!extra_opened && n_handles > 1) {
-                workers.each(n_samp, [&](size_t si) { samples[si].ensure_handles(o, n_handles); });
+                for (size_t h = 1; h < n_handles; ++h) {
+                    size_t opened = 0;
+                    bool exhausted = false;
+                    for (size_t si = 0; si < n_samp; ++si) {
+                        errno = 0;
+                        try {
+                            samples[si].handles[h].open(o, samples[si].path, false, cache_bytes);
+                            ++opened;
+                        } catch (...) {
+                            if (errno == EMFILE || errno == ENFILE) {
+                                exhausted = true;
+                                break;
+                            }
+                            for (size_t k = 0; k <= opened && k < n_samp; ++k) samples[k].close_from(h);
+                            throw;
+                        }
+                    }
+                    if (exhausted) {
+                        for (size_t k = 0; k < n_samp; ++k) samples[k].close_from(h);
+                        n_handles = h;
+                        break;
+                    }
+                }
                 extra_opened = true;
             }
             vector<SlotState> grid(nt * n_samp);
