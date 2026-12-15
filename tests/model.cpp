@@ -240,23 +240,63 @@ int main() {
            "legacy preserves min_sigma clamp on over-dispersed KKT boundary");
 
     // Upper-decade conditional crossing (M3): both endpoints are negative on
-    // step 1, with a narrow positive peak near sigma ~ 9.12. Compat finds the
-    // interior crossing, flags residuals on the boundary rate, and profile
-    // recovers both interior solutions spanning QVAL 9.28..95.29.
+    // step 1, with a narrow positive peak above sigma ~ 6 that the old 12-point
+    // log grid missed (clamping to sigma = 10 or jumping to error = 1).
     const int upper_ao[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 40, 40, 43, 83, 83, 83};
     std::vector<Observation> upper_cross;
     for (int ao : upper_ao) upper_cross.push_back({10000, ao, 10000 - ao});
-    kkt.solver = Solver::Compat;
-    auto up_compat = fit(upper_cross, kkt);
-    expect(up_compat.status == FitStatus::Compat && !up_compat.limited &&
-               up_compat.slope_warning() && up_compat.dispersion_warning(),
-           "upper-decade interior crossing diagnostics");
+    // At the initial mean mu = 375 / 17, verify the conditional dispersion score
+    // is negative at 0.001, 5.878 (the highest old 12-point interior grid point)
+    // and 10, positive at 9.0, and crosses zero at sigma ~ 8.70406.
+    auto cond_disp_score = [&](double s) {
+        const double mu0 = 375.0 / 17.0, r = 1.0 / s;
+        const double width = 3.0 * std::sqrt(mu0 * (1.0 + s * mu0));
+        const double logp = -std::log1p(mu0 * s);
+        double score = -17.0 * detail::dispersion_mean(mu0, s, true);
+        for (int y : upper_ao) {
+            double delta = y - mu0, w = detail::weight(delta / width);
+            if (!w) continue;
+            double psi = 0;
+            for (int j = 0; j < y; ++j) psi += 1.0 / (j + r);
+            score += w * (psi + logp - delta / (mu0 + r));
+        }
+        return score;
+    };
+    expect(cond_disp_score(0.001) < 0 && cond_disp_score(5.878016) < 0 &&
+               cond_disp_score(9.0) > 0 && cond_disp_score(10.0) < 0,
+           "upper-decade crossing missed by 12-point grid");
+    near(cond_disp_score(8.7040615), 0.0, 1e-5);
     kkt.solver = Solver::Profile;
     auto up_prof = fit(upper_cross, kkt);
     expect(up_prof.status == FitStatus::Interior && up_prof.alternatives.size() == 1,
            "profile retains both interior solutions");
     near(up_prof.range(16).first, 9.27745, 1e-3);
     near(up_prof.range(16).second, 95.2948, 1e-3);
+
+    // End-to-end compat fits that genuinely fail if the upper-decade interior
+    // grid is lost: the old 12-point grid returned sigma = 10 on grid_clamp
+    // and jumped to error = 1, sigma = 3.34276 on grid_jump.
+    kkt.solver = Solver::Compat;
+    const int clamp_ao[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                            0, 0, 0, 0, 1, 6, 6, 7, 8, 8, 17, 18};
+    std::vector<Observation> grid_clamp;
+    for (int ao : clamp_ao) grid_clamp.push_back({325, ao, 325 - ao});
+    auto fc_clamp = fit(grid_clamp, kkt);
+    expect(fc_clamp.status == FitStatus::Compat && !fc_clamp.limited &&
+               !fc_clamp.dispersion_warning(),
+           "24-point grid converges to upper-decade interior dispersion");
+    near(fc_clamp.sigma, 8.5290046, 1e-5);
+    near(fc_clamp.error, 0.009093996, 1e-7);
+
+    const int jump_ao[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 8, 8, 13, 15, 27};
+    std::vector<Observation> grid_jump;
+    for (int ao : jump_ao) grid_jump.push_back({241, ao, 241 - ao});
+    auto fc_jump = fit(grid_jump, kkt);
+    expect(fc_jump.status == FitStatus::Compat && !fc_jump.limited &&
+               !fc_jump.dispersion_warning(),
+           "24-point grid prevents false jump to unit error rate");
+    near(fc_jump.sigma, 8.3565049, 1e-5);
+    near(fc_jump.error, 0.01830726, 1e-6);
 
     // Default extra = true, extra_min = 0.0 excludes a 1/40 (2.5%) high-AF carrier.
     std::vector<Observation> one_carrier(40, {100, 0, 100});

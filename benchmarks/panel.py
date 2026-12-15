@@ -87,24 +87,36 @@ def panel_sites(panel, samples, cmd, bams, tmp):
     return covered
 
 
-def summarize(rows, sites, panel):
+def summarize(rows, covered, sites, panel):
     counts = Counter()
-    for site in sites:
+    no_fit_reasons = Counter()
+    for site in covered | sites:
         ref = panel.get(site)
         calls = rows.get(site)
+        fit_tag = calls[1].get("FIT", ".") if calls else "UNEMITTED"
         for i in range(93):
             sample = calls[2][i] if calls else None
-            if ref is not None and ref[i]:
+            is_pos = bool(sample and sample["FT"] == "PASS" and dosage(sample["GT"], 1) > 0)
+            if site in covered and ref is not None and ref[i]:
                 counts["panel_carriers"] += 1
-                if sample and sample["FT"] == "ModelConflict":
-                    counts["withheld_carriers"] += 1
-                if sample and sample["FT"] == "LowPower":
+                if is_pos:
+                    pass
+                elif not sample:
+                    counts["unemitted_carriers"] += 1
+                elif sample["FT"] == "StrandBias":
+                    counts["strand_bias_carriers"] += 1
+                elif sample["FT"] == "LowPower":
                     counts["low_power_carriers"] += 1
-            if not sample or sample["FT"] != "PASS":
+                elif sample["FT"] == "NoFit":
+                    counts["no_fit_carriers"] += 1
+                    no_fit_reasons[fit_tag] += 1
+                elif sample["FT"] == "ModelConflict":
+                    counts["model_conflict_carriers"] += 1
+                else:
+                    counts["negative_carriers"] += 1
+            if not is_pos:
                 continue
             n = dosage(sample["GT"], 1)
-            if not n:
-                continue
             counts["positive"] += 1
             if ref is None:
                 counts["allele_absent"] += 1
@@ -113,7 +125,33 @@ def summarize(rows, sites, panel):
                 counts["dosage_disagrees"] += n != ref[i]
             else:
                 counts["panel_reference"] += 1
-    return dict(sorted(counts.items()))
+    accounted = (
+        counts["supported"]
+        + counts["strand_bias_carriers"]
+        + counts["low_power_carriers"]
+        + counts["no_fit_carriers"]
+        + counts["model_conflict_carriers"]
+        + counts["unemitted_carriers"]
+        + counts["negative_carriers"]
+    )
+    if accounted != counts["panel_carriers"]:
+        raise ValueError(f"Carrier accounting mismatch: {accounted} != {counts['panel_carriers']}")
+    out = {
+        "panel_carriers": counts["panel_carriers"],
+        "detected": counts["supported"],
+        "strand_bias": counts["strand_bias_carriers"],
+        "low_power": counts["low_power_carriers"],
+        "no_fit": counts["no_fit_carriers"],
+        "model_conflict": counts["model_conflict_carriers"],
+        "unemitted_or_negative": counts["unemitted_carriers"] + counts["negative_carriers"],
+        "dosage_disagrees": counts["dosage_disagrees"],
+        "positive": counts["positive"],
+        "allele_absent": counts["allele_absent"],
+        "panel_reference": counts["panel_reference"],
+    }
+    if no_fit_reasons:
+        out["no_fit_fit_status"] = dict(sorted(no_fit_reasons.items()))
+    return out
 
 
 def main():
@@ -161,7 +199,7 @@ def main():
         raise ValueError("An emitted panel SNV falls outside the comparison group")
     print(f"{len(sites)} sites in the union, {len(sites & panel.keys())} present in the panel")
     for mode, rows in outputs.items():
-        print(mode, summarize(rows, covered | sites, panel))
+        print(mode, summarize(rows, covered, sites, panel))
 
 
 if __name__ == "__main__":
