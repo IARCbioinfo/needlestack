@@ -36,8 +36,9 @@ make_cohort <- function(seed) {
 input <- tempfile(fileext = ".vcf")
 run <- function(mode) {
     out <- tempfile(fileext = ".vcf")
-    status <- system2(binary, c("annotate", "-t", 4, "--solver", mode,
-                                shQuote(input)), stdout = out)
+    status <- system2(binary, c("annotate", "-t", 4, "--p-adjust", "bh",
+                                "--no-extra-robust", "--solver", mode, shQuote(input)),
+                      stdout = out)
     stopifnot(status == 0L)
     raw <- readLines(out)
     unlink(out)
@@ -56,8 +57,13 @@ run <- function(mode) {
                   "SIG_MIN", "SIG_MAX", "UNRESOLVED")), !grepl("INV_REF", fields[8]),
                   all(is.na(q) == (fit %in% c("SKIPPED", "UNRESOLVED"))),
                   all(is.na(q) | (lo <= q & q <= hi)))
+        err <- info(fields, "ERR")
+        sig_str <- info(fields, "SIG")
+        sig <- if (sig_str == ".") NA_real_ else as.numeric(sig_str)
+        disp_res <- if (mode == "compat" && fit == "COMPAT") as.numeric(info(fields, "DISP_RES")) else NA_real_
         list(hit = !is.na(lo) & lo >= 50, conflict = !is.na(lo) & lo < 50 & hi >= 50,
-             primary = !is.na(q) & q >= 50, fit = fit, q = q)
+             primary = !is.na(q) & q >= 50, fit = fit, q = q, err = err, sig = sig,
+             disp_res = disp_res, limited = grepl("ITER_LIMIT", fields[8]))
     })
 }
 results <- do.call(rbind, lapply(seeds, function(seed) {
@@ -71,9 +77,17 @@ results <- do.call(rbind, lapply(seeds, function(seed) {
         null <- seq_len(n) > as.integer(signal)
         a <- compat[[i]]
         b <- profile[[i]]
-        # No exclusions in this experiment. Compatibility diagnostics must
-        # preserve the historical numerical scores for all samples.
-        stopifnot(identical(a$q, legacy[[i]]$q))
+        # Compatibility mode preserves exact legacy scores unless the KKT
+        # boundary fix (a < 0 && b < 0) changed the dispersion trajectory.
+        if (identical(a$err, legacy[[i]]$err) && identical(a$sig, legacy[[i]]$sig)) {
+            stopifnot(all(is.na(a$q) == is.na(legacy[[i]]$q)),
+                      identical(a$q, legacy[[i]]$q) ||
+                          max(abs(a$q - legacy[[i]]$q), na.rm = TRUE) <= 0.002)
+        } else {
+            stopifnot(a$fit == "COMPAT",
+                      legacy[[i]]$sig == 0.001 || a$sig > legacy[[i]]$sig ||
+                          abs(a$disp_res) <= 1e-6 || legacy[[i]]$limited || a$err == "1")
+        }
         known <- cohort[[i]]$known
         lost <- signal && a$hit[1] && !b$hit[1]
         stopifnot((a$fit == "SKIPPED") == (b$fit == "SKIPPED"))

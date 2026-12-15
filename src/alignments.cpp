@@ -2,6 +2,7 @@
 #include "variants.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <charconv>
@@ -12,6 +13,7 @@
 #include <htslib/faidx.h>
 #include <htslib/sam.h>
 #include <map>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <string_view>
@@ -201,30 +203,32 @@ struct Indel {
         return insertion < b.insertion;
     }
 };
-void reserve_descriptors(size_t samples, int threads) {
-    // Each input stays open. Allow for indexes opened concurrently, the
-    // reference, output and inherited descriptors. Never raise the hard limit.
+size_t reserve_descriptors(size_t samples, int threads, size_t handles) {
+    // Each input stays open. Allow for extra handles, indexes, reference,
+    // output and inherited descriptors. Never raise the hard limit.
     struct rlimit limit;
-    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return;
-    rlim_t wanted = samples + std::min(samples, size_t(threads)) + 16;
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return handles;
+    rlim_t extra = std::min(samples, size_t(threads)) + 32;
+    rlim_t wanted = samples * handles + extra;
     if (wanted > limit.rlim_cur && limit.rlim_cur < limit.rlim_max) {
         limit.rlim_cur = std::min(limit.rlim_max, wanted);
         // Best effort: open() below reports the actual failing file and errno.
         setrlimit(RLIMIT_NOFILE, &limit);
     }
+    if (getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY) {
+        if (limit.rlim_cur <= extra + samples) return 1;
+        handles = std::min(handles, size_t((limit.rlim_cur - extra) / samples));
+    }
+    return std::max<size_t>(1, handles);
 }
 
-struct Sample {
-    string path, name;
+struct Handle {
+    string path;
     File stream{nullptr, hts_close};
     std::unique_ptr<sam_hdr_t, decltype(&sam_hdr_destroy)> header{nullptr, sam_hdr_destroy};
     std::unique_ptr<hts_idx_t, decltype(&hts_idx_destroy)> index{nullptr, hts_idx_destroy};
-    vector<Row> rows;
-    vector<uint8_t> masks;
-    std::map<Indel, Strand> indels;
-    uint64_t capped = 0;
 
-    void open(const Options& opt, const string& file) {
+    string open(const Options& opt, const string& file, bool read_name) {
         path = file;
         if (path == "-") throw runtime_error("alignments must be indexed files");
         auto open_error = [&](const char* what) {
@@ -234,6 +238,7 @@ struct Sample {
         errno = 0;
         stream.reset(sam_open(path.c_str(), "r"));
         if (!stream) throw open_error("cannot open ");
+        hts_set_cache_size(stream.get(), 4 << 20);
         auto fmt = hts_get_format(stream.get())->format;
         if (fmt != bam && fmt != cram) throw runtime_error("expected BAM or CRAM: " + path);
         if (hts_check_EOF(stream.get()) < 1) throw runtime_error("missing EOF marker: " + path);
@@ -245,6 +250,8 @@ struct Sample {
         errno = 0;
         index.reset(sam_index_load3(stream.get(), path.c_str(), nullptr, 0));
         if (!index) throw open_error("cannot load index for ");
+        if (!read_name) return {};
+        string name;
         if (opt.filenames)
             name = std::filesystem::path(path).stem().string();
         else {
@@ -262,8 +269,9 @@ struct Sample {
         if (name.empty() || name.find_first_of(":,;") != string::npos ||
             std::any_of(name.begin(), name.end(), [](unsigned char c) { return c <= ' '; }))
             throw runtime_error("invalid or absent sample name in " + path + " (see --use-file-name)");
+        return name;
     }
-    int tid(const std::pair<string, int64_t>& contig) {
+    int tid(const std::pair<string, int64_t>& contig) const {
         int id = sam_hdr_name2tid(header.get(), contig.first.c_str());
         if (id < 0 || sam_hdr_tid2len(header.get(), id) != contig.second)
             throw runtime_error("missing or different length for " + contig.first + " in " + path);
@@ -271,10 +279,34 @@ struct Sample {
     }
 };
 
+struct SlotState {
+    vector<Row> rows;
+    vector<uint8_t> masks;
+    std::map<Indel, Strand> indels;
+    uint64_t capped = 0;
+};
+
+struct Sample {
+    string path, name;
+    std::array<Handle, 3> handles;
+    SlotState state;
+    uint64_t capped = 0;
+
+    void open(const Options& opt, const string& file) {
+        path = file;
+        name = handles[0].open(opt, file, true);
+    }
+    void ensure_handles(const Options& opt, size_t count) {
+        for (size_t h = 1; h < count; ++h)
+            if (!handles[h].stream) handles[h].open(opt, path, false);
+    }
+};
+
 struct Reader {
     const Options& opt;
     const Tile& tile;
-    Sample& sample;
+    Handle& handle;
+    SlotState& state;
     std::unique_ptr<hts_itr_t, decltype(&hts_itr_destroy)> itr{nullptr, hts_itr_destroy};
     std::exception_ptr error;
     bool direct = false, pileup = false, retry = false;
@@ -282,15 +314,16 @@ struct Reader {
     size_t batch = 0;
     bool paused = false;
 
-    Reader(const Options& o, const Tile& t, Sample& s) : opt(o), tile(t), sample(s) {}
+    Reader(const Options& o, const Tile& t, Handle& h, SlotState& s)
+        : opt(o), tile(t), handle(h), state(s) {}
 
-    bool target(size_t j) const { return tile.bases[j] < 4 && (!retry || sample.masks[j] == CAP); }
+    bool target(size_t j) const { return tile.bases[j] < 4 && (!retry || state.masks[j] == CAP); }
     bool saturated(Pos begin, Pos end) const {
         Pos first = std::max(begin, tile.begin) - tile.begin;
         Pos last = std::min(end, tile.end) - tile.begin;
         // Only a dropped usable base sets CAP. Replay keeps that mask but resets depth.
         for (Pos j = first; j < last; ++j)
-            if (target(j) && (sample.masks[j] != CAP || sample.rows[j].depth < opt.max_depth))
+            if (target(j) && (state.masks[j] != CAP || state.rows[j].depth < opt.max_depth))
                 return false;
         return true;
     }
@@ -329,7 +362,7 @@ struct Reader {
         if (opt.redo_baq) flags |= BAQ_REDO;
         int rc = sam_prob_realn(b, ref->c_str(), ref->size(), flags);
         b->core.pos = start;
-        if (rc == -4) throw runtime_error("BAQ failed for " + sample.path);
+        if (rc == -4) throw runtime_error("BAQ failed for " + handle.path);
     }
     // Contiguous matches need neither a pileup node nor a CIGAR lookup per
     // base. Keep the read hot in cache while adding it to the count matrix.
@@ -350,7 +383,7 @@ struct Reader {
             len += bam_cigar_oplen(cigar[i]);
         }
         if (!len) return false;
-        if (qstart + len > b->core.l_qseq) throw runtime_error("invalid CIGAR in " + sample.path);
+        if (qstart + len > b->core.l_qseq) throw runtime_error("invalid CIGAR in " + handle.path);
         if (opt.overlaps && (b->core.flag & BAM_FPROPER_PAIR)) {
             // Keep possible overlaps together in HTSlib. A left mate ending
             // before the right starts cannot overlap. In coordinate order a
@@ -371,10 +404,10 @@ struct Reader {
             int nt = bam_seqi(seq, q);
             int k = nt ? seq_nt16_int[nt] : tile.bases[j];
             if (k >= 4) continue;
-            auto& row = sample.rows[j];
+            auto& row = state.rows[j];
             if (row.depth >= cap) {
                 if (!opt.max_depth) throw runtime_error("sample depth exceeds integer range");
-                sample.masks[j] = CAP;
+                state.masks[j] = CAP;
                 continue;
             }
             ++row.depth;
@@ -390,7 +423,7 @@ struct Reader {
         if (self.paused) return -1;
         try {
             for (;;) {
-                int rc = sam_itr_next(self.sample.stream.get(), self.itr.get(), b);
+                int rc = sam_itr_next(self.handle.stream.get(), self.itr.get(), b);
                 if (rc < 0) return rc;
                 const auto flag = b->core.flag;
                 if (flag & (BAM_FUNMAP | BAM_FSECONDARY | BAM_FQCFAIL | BAM_FDUP)) continue;
@@ -448,13 +481,13 @@ struct Reader {
         int64_t length = 0;
         while (next < n && bam_cigar_op(cigar[next]) == op) length += bam_cigar_oplen(cigar[next++]);
         if (next == n || bam_cigar_type(bam_cigar_op(cigar[next])) != 3) return;
-        if (!length || length > INT_MAX) throw runtime_error("invalid indel length in " + sample.path);
+        if (!length || length > INT_MAX) throw runtime_error("invalid indel length in " + handle.path);
         Indel key{pos, 0, {}};
         if (p.indel < 0)
             key.deletion = int(length);
         else {
             if (p.qpos + length + 1 >= p.b->core.l_qseq)
-                throw runtime_error("malformed insertion in " + sample.path);
+                throw runtime_error("malformed insertion in " + handle.path);
             auto* seq = bam_get_seq(p.b);
             key.insertion.reserve(length);
             for (int q = p.qpos + 1; q <= p.qpos + length; ++q) {
@@ -463,21 +496,22 @@ struct Reader {
                 key.insertion += "ACGT"[base];
             }
         }
-        sample.indels[std::move(key)].add(reverse);
+        state.indels[std::move(key)].add(reverse);
         ++row.events;
     }
     void count() {
         size_t len = tile.bases.size();
-        sample.rows.assign(len, {});
-        sample.masks.assign(len, 0);
-        sample.indels.clear();
+        state.rows.assign(len, {});
+        state.masks.assign(len, 0);
+        state.indels.clear();
+        state.capped = 0;
         accumulate(tile.begin, tile.end);
         finish_counts(len);
     }
     void accumulate(Pos begin, Pos end) {
         itr.reset(
-            sam_itr_queryi(sample.index.get(), sample.tid(tile.ref.contigs[tile.rid]), begin, end));
-        if (!itr) throw runtime_error("cannot query " + sample.path);
+            sam_itr_queryi(handle.index.get(), handle.tid(tile.ref.contigs[tile.rid]), begin, end));
+        if (!itr) throw runtime_error("cannot query " + handle.path);
         void* data = this;
         std::unique_ptr<bam_mplp_s, decltype(&bam_mplp_destroy)> pile(bam_mplp_init(1, next, &data),
                                                                       bam_mplp_destroy);
@@ -505,7 +539,7 @@ struct Reader {
             auto off = pos - tile.begin;
             if (!target(off)) continue;
             int ref = tile.bases[off];
-            auto& row = sample.rows[off];
+            auto& row = state.rows[off];
             // HTSlib marks the discarded mate with Q0. At -Q0 distinguish
             // an actual overlap from a genuine zero-quality singleton.
             if (opt.overlaps && !opt.baseq) {
@@ -531,7 +565,7 @@ struct Reader {
                 int base = nt ? seq_nt16_int[nt] : ref;
                 if (base >= 4) continue;
                 if (opt.max_depth && row.depth == opt.max_depth) {
-                    sample.masks[off] = CAP;
+                    state.masks[off] = CAP;
                     break;
                 }
                 if (row.depth == INT_MAX) throw runtime_error("sample depth exceeds integer range");
@@ -542,52 +576,53 @@ struct Reader {
             }
         }
         if (error) std::rethrow_exception(error);
-        if (rc < 0) throw runtime_error("error reading pileup from " + sample.path);
+        if (rc < 0) throw runtime_error("error reading pileup from " + handle.path);
     }
     void finish_counts(size_t len) {
-        auto capped = std::count(sample.masks.begin(), sample.masks.end(), CAP);
+        auto capped = std::count(state.masks.begin(), state.masks.end(), CAP);
         // Direct counts can overtake queued pileup reads. Only capped columns
         // need file-order replay. Keep the original counts everywhere else.
         if (capped && direct && pileup) {
             Pos first = tile.end, end = tile.begin;
             for (size_t j = 0; j < len; ++j) {
-                if (sample.masks[j] != CAP) continue;
-                sample.rows[j] = {};
+                if (state.masks[j] != CAP) continue;
+                state.rows[j] = {};
                 first = std::min(first, tile.begin + Pos(j));
                 end = tile.begin + j + 1;
             }
-            for (auto it = sample.indels.begin(); it != sample.indels.end();) {
-                if (sample.masks[it->first.pos - tile.begin] == CAP)
-                    it = sample.indels.erase(it);
+            for (auto it = state.indels.begin(); it != state.indels.end();) {
+                if (state.masks[it->first.pos - tile.begin] == CAP)
+                    it = state.indels.erase(it);
                 else
                     ++it;
             }
-            Reader replay(opt, tile, sample);
+            Reader replay(opt, tile, handle, state);
             replay.retry = true;
             replay.accumulate(first, end);
         }
-        sample.capped += capped;
+        state.capped = capped;
         for (size_t off = 0; off < len; ++off) {
-            const auto& row = sample.rows[off];
+            const auto& row = state.rows[off];
             if (!row.depth) continue;
             uint8_t mask = COVERED;
             for (int k = 0; k < 4; ++k) {
                 int ao = row.bases[k].total();
                 if (k != tile.bases[off] && (opt.all || (ao && ao >= opt.min_ao))) mask |= 1 << k;
             }
-            sample.masks[off] = mask;
+            state.masks[off] = mask;
         }
     }
 };
 
-void process(const Tile& t, const Options& opt, vector<Sample>& samples, const Pairs& pairs,
-             const bcf_hdr_t* hdr, Writer& out, Workers& workers, Stats& stats) {
-    workers.each(samples.size(), [&](size_t i) { Reader(opt, t, samples[i]).count(); });
+template <class StateAt>
+void emit_tile(const Tile& t, const Options& opt, size_t n_samp, StateAt state_at,
+               const Pairs& pairs, const bcf_hdr_t* hdr, Writer& out, Workers& workers,
+               Stats& stats) {
     // A byte per offset lets most positions exit before gathering a cohort.
     vector<uint8_t> masks(t.bases.size());
     std::set<Indel> events;
-    for (size_t i = 0; i < samples.size(); ++i) {
-        const auto& s = samples[i];
+    for (size_t i = 0; i < n_samp; ++i) {
+        const auto& s = state_at(i);
         for (size_t j = 0; j < masks.size(); ++j) masks[j] |= s.masks[j];
         for (const auto& [key, v] : s.indels) {
             auto j = key.pos - t.begin;
@@ -607,7 +642,7 @@ void process(const Tile& t, const Options& opt, vector<Sample>& samples, const P
         vector<Record> records;
     };
     // Bound the completed-but-unwritten records even under --all-snvs.
-    const size_t batch = std::clamp<size_t>(32768 / samples.size(), 1, 1024);
+    const size_t batch = std::clamp<size_t>(32768 / n_samp, 1, 1024);
     const auto& all_events = events;
     for (size_t start = 0; start < positions.size(); start += batch) {
         vector<Result> results(std::min(batch, positions.size() - start));
@@ -615,7 +650,7 @@ void process(const Tile& t, const Options& opt, vector<Sample>& samples, const P
             auto& result = results[idx];
             size_t j = positions[start + idx];
             Pos pos = t.begin + j;
-            vector<Evidence> counts(samples.size());
+            vector<Evidence> counts(n_samp);
             auto emit = [&](const Allele& a) {
                 try {
                     auto rec = variant(opt, pairs, hdr, a, counts, result.stats);
@@ -625,24 +660,25 @@ void process(const Tile& t, const Options& opt, vector<Sample>& samples, const P
                                         " " + a.ref + ">" + a.alt + ": " + e.what());
                 }
             };
-            for (size_t i = 0; i < samples.size(); ++i) {
-                auto& row = samples[i].rows[j];
+            for (size_t i = 0; i < n_samp; ++i) {
+                const auto& row = state_at(i).rows[j];
                 counts[i] = {row.depth, row.bases[t.bases[j]], {}};
             }
             for (int k : {0, 3, 1, 2}) {
                 if (!(masks[j] & (1 << k))) continue;
-                for (size_t i = 0; i < samples.size(); ++i) counts[i].alt = samples[i].rows[j].bases[k];
+                for (size_t i = 0; i < n_samp; ++i)
+                    counts[i].alt = state_at(i).rows[j].bases[k];
                 emit(t.allele(pos, 0, string(1, "ACGT"[k]), true));
             }
             if (masks[j] & INDEL) {
                 auto it = all_events.lower_bound({pos, INT_MAX, {}});
                 for (; it != all_events.end() && it->pos == pos; ++it) {
-                    for (size_t i = 0; i < samples.size(); ++i) {
-                        const auto& indels = samples[i].indels;
-                        auto hit = indels.find(*it);
-                        const auto& row = samples[i].rows[j];
+                    for (size_t i = 0; i < n_samp; ++i) {
+                        const auto& s = state_at(i);
+                        auto hit = s.indels.find(*it);
+                        const auto& row = s.rows[j];
                         counts[i] = {row.junction_depth(), row.uninterrupted,
-                                     hit == indels.end() ? Strand{} : hit->second};
+                                     hit == s.indels.end() ? Strand{} : hit->second};
                     }
                     emit(t.allele(pos, it->deletion, it->insertion));
                 }
@@ -662,8 +698,11 @@ void process(const Tile& t, const Options& opt, vector<Sample>& samples, const P
 Stats call(const Options& o) {
     BgzfPool io;
     Workers workers(io.configure(o));
-    check_samples(o.files.size(), o.quiet);
-    reserve_descriptors(o.files.size(), o.threads);
+    const size_t n_samp = o.files.size();
+    check_samples(n_samp, o.quiet);
+    size_t n_handles =
+        o.threads > 1 ? std::clamp<size_t>((2 * size_t(o.threads) + n_samp - 1) / n_samp, 1, 3) : 1;
+    n_handles = reserve_descriptors(n_samp, o.threads, n_handles);
     // HTSlib probaln_glocal initializes a shared Phred lookup table on
     // first use. Finish that once before any worker needs uncached BAQ.
     if (o.baq && o.threads > 1) {
@@ -674,8 +713,8 @@ Stats call(const Options& o) {
     }
     Reference ref(o.reference);
     auto intervals = targets(o, ref);
-    vector<Sample> samples(o.files.size());
-    workers.each(samples.size(), [&](size_t i) { samples[i].open(o, o.files[i]); });
+    vector<Sample> samples(n_samp);
+    workers.each(n_samp, [&](size_t i) { samples[i].open(o, o.files[i]); });
     vector<string> names;
     std::set<string> seen;
     for (auto& sample : samples) {
@@ -686,24 +725,87 @@ Stats call(const Options& o) {
     auto hdr = call_header(o, ref.contigs, names);
     Writer out(o, hdr.get(), io);
     Stats stats;
-    const Pos span = std::clamp<Pos>((64LL << 20) / (sizeof(Row) * samples.size()), 256, 65536);
+    std::vector<std::array<std::mutex, 3>> handle_mtx(n_samp);
+    const Pos span = std::clamp<Pos>((64LL << 20) / (sizeof(Row) * n_samp), 256, 65536);
+    const size_t max_tiles = o.threads > 1 ? 64 : 1;
+    bool extra_opened = false;
     for (size_t i = 0; i < intervals.size();) {
-        auto r = intervals[i];
-        Pos end = std::min(r.end, r.begin + span);
-        size_t last = i;
-        while (last + 1 < intervals.size()) {
-            auto next = intervals[last + 1];
-            if (next.rid != r.rid || next.begin >= r.begin + span || next.begin > end + 2048) break;
-            ++last;
-            end = std::min(next.end, r.begin + span);
+        vector<Tile> batch_tiles;
+        batch_tiles.reserve(max_tiles);
+        Pos sum_bases = 0;
+        while (i < intervals.size() && batch_tiles.size() < max_tiles) {
+            auto r = intervals[i];
+            Pos end = std::min(r.end, r.begin + span);
+            size_t last = i;
+            while (last + 1 < intervals.size()) {
+                auto next = intervals[last + 1];
+                if (next.rid != r.rid || next.begin >= r.begin + span || next.begin > end + 2048) break;
+                ++last;
+                end = std::min(next.end, r.begin + span);
+            }
+            Pos tile_len = end - r.begin;
+            if (!batch_tiles.empty() && sum_bases + tile_len > span) break;
+            batch_tiles.emplace_back(ref, intervals, i, last, r.begin, end);
+            sum_bases += tile_len;
+            if (end < intervals[last].end) {
+                intervals[last].begin = end;
+                i = last;
+            } else
+                i = last + 1;
         }
-        Tile tile(ref, intervals, i, last, r.begin, end);
-        process(tile, o, samples, pairs, hdr.get(), out, workers, stats);
-        if (end < intervals[last].end) {
-            intervals[last].begin = end;
-            i = last;
-        } else
-            i = last + 1;
+        const size_t nt = batch_tiles.size();
+        if (nt == 1) {
+            const Tile& t = batch_tiles[0];
+            workers.each(n_samp, [&](size_t si) {
+                Reader(o, t, samples[si].handles[0], samples[si].state).count();
+            });
+            for (size_t si = 0; si < n_samp; ++si) samples[si].capped += samples[si].state.capped;
+            emit_tile(
+                t, o, n_samp, [&](size_t si) -> const SlotState& { return samples[si].state; }, pairs,
+                hdr.get(), out, workers, stats);
+        } else {
+            if (!extra_opened && n_handles > 1) {
+                workers.each(n_samp, [&](size_t si) { samples[si].ensure_handles(o, n_handles); });
+                extra_opened = true;
+            }
+            vector<SlotState> grid(nt * n_samp);
+            struct Task {
+                size_t ti, si, len;
+            };
+            vector<Task> tasks;
+            tasks.reserve(nt * n_samp);
+            for (size_t ti = 0; ti < nt; ++ti) {
+                size_t len = batch_tiles[ti].bases.size();
+                for (size_t si = 0; si < n_samp; ++si) tasks.push_back({ti, si, len});
+            }
+            std::stable_sort(tasks.begin(), tasks.end(),
+                             [](const Task& a, const Task& b) { return a.len > b.len; });
+            workers.each(tasks.size(), [&](size_t idx) {
+                const auto& task = tasks[idx];
+                size_t ti = task.ti, si = task.si;
+                size_t chosen = ti % n_handles;
+                std::unique_lock<std::mutex> lock;
+                for (size_t h = 0; h < n_handles; ++h) {
+                    std::unique_lock<std::mutex> attempt(handle_mtx[si][h], std::try_to_lock);
+                    if (attempt.owns_lock()) {
+                        chosen = h;
+                        lock = std::move(attempt);
+                        break;
+                    }
+                }
+                if (!lock.owns_lock()) lock = std::unique_lock<std::mutex>(handle_mtx[si][chosen]);
+                Reader(o, batch_tiles[ti], samples[si].handles[chosen], grid[ti * n_samp + si]).count();
+            });
+            for (size_t ti = 0; ti < nt; ++ti) {
+                for (size_t si = 0; si < n_samp; ++si)
+                    samples[si].capped += grid[ti * n_samp + si].capped;
+                emit_tile(
+                    batch_tiles[ti], o, n_samp,
+                    [&](size_t si) -> const SlotState& { return grid[ti * n_samp + si]; }, pairs,
+                    hdr.get(), out, workers, stats);
+                for (size_t si = 0; si < n_samp; ++si) grid[ti * n_samp + si] = {};
+            }
+        }
     }
     for (auto& sample : samples) stats.capped += sample.capped;
     out.finish();

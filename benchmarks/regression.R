@@ -43,21 +43,27 @@ for (i in seq_len(nrow(times))) {
     times[i, 1] <- system.time(q <- reference())[["elapsed"]]
     for (j in 2:3) {
         out <- tempfile(fileext = ".vcf")
-        times[i, j] <- system.time(annotate(c(1, 4)[j - 1], out))[["elapsed"]]
+        times[i, j] <- system.time(annotate(c(1, 4)[j - 1], out, "--legacy-model"))[["elapsed"]]
         actual <- scores(out)
         unlink(out)
         stopifnot(identical(dim(q), dim(actual)), all((q >= 50) == (actual >= 50)))
         if (j == 2) single <- actual else stopifnot(identical(single, actual))
     }
 }
-annotate(1, out, "--legacy-model")
-old <- scores(out)
-annotate(1, out, c("--solver", "profile"))
+out <- tempfile(fileext = ".vcf")
+annotate(1, out, c("--p-adjust", "bh", "--no-extra-robust"))
+compat_bh <- scores(out)
+annotate(1, out, c("--solver", "profile", "--p-adjust", "bh", "--no-extra-robust"))
 profile <- scores(out)
+annotate(1, out)
+v2_1 <- scores(out)
+annotate(4, out)
+v2_4 <- scores(out)
 unlink(c(input, out))
-stopifnot(max(abs(q - old)) < .01, identical(old, actual))
+stopifnot(max(abs(q - actual)) < .01, identical(compat_bh, actual), identical(v2_1, v2_4))
 print(times)
 cat("Median seconds per 450 regressions\n")
 print(apply(times, 2, median))
 cat("Maximum QVAL difference over", length(q), "scores versus R\n")
-print(c(compat = max(abs(q - actual)), profile = max(abs(q - profile))))
+print(c(legacy = max(abs(q - actual)), compat = max(abs(q - compat_bh)),
+        profile = max(abs(q - profile))))

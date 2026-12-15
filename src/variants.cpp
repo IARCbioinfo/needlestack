@@ -109,8 +109,8 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
               const bcf_hdr_t* h, vector<Sample>& s) {
     if (!fit) return;
     vector<Power> powers;
-    powers.emplace_back(fit);
-    for (auto& alternative : fit.alternatives) powers.emplace_back(alternative);
+    powers.emplace_back(fit, o.p_adjust);
+    for (auto& alternative : fit.alternatives) powers.emplace_back(alternative, o.p_adjust);
     vector<double> af(s.size(), o.power_af);
     vector<int> matched(s.size(), -1);
     for (auto [t, n] : pairs) {
@@ -365,10 +365,11 @@ void model_header(bcf_hdr_t* h, const Options& opt) {
     const char* solver = opt.solver == Solver::Compat    ? "compat"
                          : opt.solver == Solver::Profile ? "profile"
                                                          : "legacy";
+    const char* p_adjust = opt.p_adjust == PAdjust::None ? "none" : "bh";
     args << "##needlestackModel=<ID=needlestack,minDP=\"" << opt.min_dp << "\",minAO=\"" << opt.min_ao
          << "\",minAF=\"" << opt.min_af << "\",extraRobust=\"" << opt.extra << "\",extraAF=\""
          << opt.extra_af << "\",extraMin=\"" << opt.extra_min << "\",extraMax=\"" << opt.extra_max
-         << "\",solver=\"" << solver << "\">";
+         << "\",solver=\"" << solver << "\",p_adjust=\"" << p_adjust << "\">";
     line(h, args.str());
     field(h, "INFO", "ERR", "A", "Float", "Fitted sequencing error rate");
     field(h, "INFO", "SIG", "A", "Float", "Fitted negative binomial overdispersion");
@@ -387,10 +388,23 @@ void model_header(bcf_hdr_t* h, const Options& opt) {
     field(h, "INFO", "FIT", "A", "String",
           "Primary fit: COMPAT, INTERIOR, SIG_MIN, SIG_MAX, NO_BACKGROUND, UNRESOLVED, SKIPPED or "
           "LEGACY");
-    field(h, "FORMAT", "QVAL", "A", "Float", "Phred BH-adjusted inclusive upper tail");
-    field(h, "FORMAT", "QVAL_INV", "A", "Float", "Phred BH score for reference in an inverted model");
-    field(h, "FORMAT", "QVAL_LO", "A", "Float", "Lowest Phred BH score across detected solutions");
-    field(h, "FORMAT", "QVAL_HI", "A", "Float", "Highest Phred BH score across detected solutions");
+    if (opt.p_adjust == PAdjust::None) {
+        field(h, "FORMAT", "QVAL", "A", "Float", "Phred upper-tail score");
+        field(h, "FORMAT", "QVAL_INV", "A", "Float",
+              "Phred upper-tail score for reference in an inverted model");
+        field(h, "FORMAT", "QVAL_LO", "A", "Float",
+              "Lowest Phred upper-tail score across detected solutions");
+        field(h, "FORMAT", "QVAL_HI", "A", "Float",
+              "Highest Phred upper-tail score across detected solutions");
+    } else {
+        field(h, "FORMAT", "QVAL", "A", "Float", "Phred BH-adjusted inclusive upper tail");
+        field(h, "FORMAT", "QVAL_INV", "A", "Float",
+              "Phred BH score for reference in an inverted model");
+        field(h, "FORMAT", "QVAL_LO", "A", "Float",
+              "Lowest Phred BH score across detected solutions");
+        field(h, "FORMAT", "QVAL_HI", "A", "Float",
+              "Highest Phred BH score across detected solutions");
+    }
 }
 
 Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& contigs,
@@ -409,17 +423,20 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
          << "\",redoBAQ=\"" << o.redo_baq << "\",dedupOverlap=\"" << o.overlaps << "\",indels=\""
          << o.indels << "\",allSNVs=\"" << o.all << "\",bias=\"" << o.bias << "\",snvLimit=\""
          << o.snv_bias << "\",indelLimit=\"" << o.indel_bias << "\",powerAF=\"" << o.power_af
-         << "\",normalSigma=\"" << o.normal_sigma << "\",paired=\"" << !o.pairs.empty() << "\">";
+         << "\",normalSigma=\"" << o.normal_sigma << "\",paired=\"" << !o.pairs.empty()
+         << "\",legacyGT=\"" << o.legacy_gt << "\">";
     line(hdr, args.str());
     field(hdr, "INFO", "TYPE", "1", "String", "Allele type: snv, ins or del");
     field(hdr, "INFO", "CONT", "1", "String", "Three flanking bases on each side of the event");
     field(hdr, "INFO", "NS", "1", "Integer", "Samples with positive FORMAT/DP");
     field(hdr, "INFO", "NS_CALL_FRAC", "A", "Float",
           "Positive calls divided by NS after all filters (tested ALT, or REF for INV_REF)");
-    line(hdr, "##needlestackQUAL=Phred BH score for ALT (REF at INV_REF). PASS uses the highest "
-              "accepted score after taking each sample's minimum across fits. Filtered sites report "
-              "the highest primary score or . without a fit. This score does not estimate the "
-              "probability of ALT absence.");
+    line(hdr,
+         string("##needlestackQUAL=") +
+             (o.p_adjust == PAdjust::None ? "Phred upper-tail score" : "Phred BH score") +
+             " for ALT (REF at INV_REF). PASS uses the highest accepted score after taking each "
+             "sample's minimum across fits. Filtered sites report the highest primary score or . "
+             "without a fit. This score does not estimate the probability of ALT absence.");
     for (auto id : {"SRF", "SRR", "SAF", "SAR"})
         field(hdr, "INFO", id, "1", "Integer",
               string("Total ") + (id[1] == 'R' ? "reference" : "alternate") + " observations on the " +
@@ -444,7 +461,10 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     field(hdr, "FORMAT", "AF", "A", "Float", "Alternate observations divided by depth");
     field(hdr, "FORMAT", "SB", "4", "Integer", "Strand counts SRF,SRR,SAF,SAR");
     field(hdr, "FORMAT", "QVAL_minAF", "1", "Float",
-          "Lowest Phred power score across fits at the first percentile of the alternative");
+          o.p_adjust == PAdjust::None
+              ? "Lowest Phred power score across fits at the first percentile of the alternative"
+              : "Lowest Holm-adjusted Phred power score across fits at the first percentile of the "
+                "alternative");
     field(hdr, "FORMAT", "STATUS", "1", "String", "Tumor-normal classification");
     for (const auto& name : names)
         check(bcf_hdr_add_sample(hdr, name.c_str()), "cannot add sample " + name);
@@ -690,8 +710,22 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
         rvsb[i] = s.bias.rvsb;
         fs[i] = s.bias.fs;
         int copies = m.inverted ? 2 : 0;
-        if (s.state == State::Positive)
-            copies = (m.inverted ? ro[i] : ao[i]) < .75 * dp[i] ? 1 : 2 - copies;
+        if (s.state == State::Positive) {
+            if (o.legacy_gt) {
+                copies = (m.inverted ? ro[i] : ao[i]) < .75 * dp[i] ? 1 : 2 - copies;
+            } else {
+                const int k = m.inverted ? ro[i] : ao[i];
+                const int n_reads = dp[i];
+                if (n_reads <= 0) {
+                    copies = 1;
+                } else {
+                    const double err = std::clamp(m.error, 1e-3, 0.05);
+                    const double llr =
+                        k * std::log(2.0 * (1.0 - err)) + (n_reads - k) * std::log(2.0 * err);
+                    copies = llr >= 0 ? (2 - copies) : 1;
+                }
+            }
+        }
         if (s.state != State::Positive && s.state != State::Negative) {
             gt[2 * i] = gt[2 * i + 1] = bcf_gt_missing;
         } else {

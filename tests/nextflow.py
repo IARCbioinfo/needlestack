@@ -45,3 +45,38 @@ with tempfile.TemporaryDirectory() as folder:
                    cwd=root, check=True)
     actual = records(run(bcf, "view", "-H", root / "panel/needlestack.vcf.gz"))
     assert actual and actual == records(run(ns, "call", "-f", ref, "-r", "chr1:10-20", "-B", *bams))
+
+    # Exercise v2.0.0 Nextflow parameters: p_adjust, extra_robust, legacy_model, legacy_gt.
+    subprocess.run([*common, "--bams", reads, "--bed", bed, "--no_baq",
+                    "--p_adjust", "bh", "--extra_robust", "false", "--legacy_gt",
+                    "--outdir", "v2_flags"], cwd=root, check=True)
+    actual = records(run(bcf, "view", "-H", root / "v2_flags/needlestack.vcf.gz"))
+    assert actual == records(run(ns, "call", "-f", ref, "-r", "chr1:10-20", "-B",
+                                 "--p-adjust", "bh", "--no-extra-robust", "--legacy-gt", *bams))
+
+    subprocess.run([*common, "--bams", reads, "--bed", bed, "--no_baq",
+                    "--legacy_model", "--outdir", "legacy_mode"], cwd=root, check=True)
+    actual = records(run(bcf, "view", "-H", root / "legacy_mode/needlestack.vcf.gz"))
+    assert actual == records(run(ns, "call", "-f", ref, "-r", "chr1:10-20", "-B",
+                                 "--legacy-model", *bams))
+
+    # Reject --legacy_gt on annotate mode; allow --legacy_model and --p_adjust on annotate.
+    ann_vcf = (
+        "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=90000>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Counts">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t"
+        + "\t".join(f"S{i:02}" for i in range(20))
+        + "\nchr1\t10\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+        + "\t".join(["100:80,20"] + ["100:100,0"] * 19)
+        + "\n"
+    ).encode()
+    ann_in = root / "ann_input.vcf.gz"
+    run(bcf, "view", "-Oz", "-o", ann_in, "-", stdin=ann_vcf)
+    rej = subprocess.run(["nextflow", "run", workflow, "--annotate", ann_in, "--legacy_gt",
+                          "--outdir", "ann_rej"], cwd=root, capture_output=True)
+    assert rej.returncode != 0
+    subprocess.run(["nextflow", "run", workflow, "--annotate", ann_in, "--legacy_model",
+                    "--p_adjust", "none", "--outdir", "ann_ok"], cwd=root, check=True)
+    ann_out = records(run(bcf, "view", "-H", root / "ann_ok/annotated.vcf.gz"))
+    assert ann_out and ann_out == records(run(ns, "annotate", "--legacy-model", "--p-adjust", "none", ann_in))

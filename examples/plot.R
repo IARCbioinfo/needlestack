@@ -11,7 +11,7 @@ source(file.path(dirname(normalizePath(script)), "..", "bin", "plot_rob_nb.r"))
 plot_calls <- function(path) {
     input <- file("stdin", open="r")
     on.exit(close(input))
-    threshold <- 50
+    threshold <- 65
     labels <- NULL
     pages <- 0L
     while (length(line <- readLines(input, n=1L, warn=FALSE))) {

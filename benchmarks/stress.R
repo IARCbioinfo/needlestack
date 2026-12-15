@@ -38,9 +38,11 @@ for (group in groups) {
         paste(c("panel",i,".","A","T",".","PASS",".","DP:AD",sample), collapse = "\t")
     })
     writeLines(c(header, rows), input)
+    extra_flags <- if (first$extra) c("--extra-robust", "--extra-min", "0.1") else "--no-extra-robust"
     run <- function(option = NULL) {
         out <- system2(binary, c("annotate", "--quiet", "--min-dp", 1, "--min-ao", 1,
-                                 option, if (first$extra) "--extra-robust", shQuote(input)), stdout = TRUE)
+                                 "--p-adjust", "bh", extra_flags, option, shQuote(input)),
+                       stdout = TRUE)
         records <- strsplit(out[!startsWith(out, "#")], "\t")
         stopifnot(is.null(attr(out, "status")), length(records) == length(group))
         records
@@ -68,13 +70,21 @@ for (group in groups) {
         if (isTRUE(legacy$extra_rob)) keep <- keep & y <= .2 * x$dp
         empty <- all(y[keep] == 0)
         stopifnot(grepl("ZERO_BACKGROUND", rec[8]) == empty)
-        stopifnot(info(rec, "FIT") == "COMPAT", identical(q, values(rec, key)),
-                  identical(info(rec, "ERR"), info(old[[j]], "ERR")),
-                  identical(info(rec, "SIG"), info(old[[j]], "SIG")),
+        sig_cur <- as.numeric(info(rec, "SIG"))
+        sig_old <- as.numeric(info(old[[j]], "SIG"))
+        kkt_diverged <- !identical(info(rec, "ERR"), info(old[[j]], "ERR")) ||
+                        !identical(info(rec, "SIG"), info(old[[j]], "SIG"))
+        stopifnot(info(rec, "FIT") == "COMPAT",
                   grepl("SINGLE_SUPPORT", rec[8]) == (sum(y[keep] > 0) == 1))
+        if (!kkt_diverged) {
+            stopifnot(identical(q, values(rec, key)))
+        } else {
+            stopifnot(sig_old == 0.001 || sig_cur > sig_old ||
+                      abs(as.numeric(info(rec, "DISP_RES"))) <= 1e-6)
+        }
         actual <- as.numeric(c(info(rec, "SLOPE_RES"), info(rec, "DISP_RES")))
         expected <- residuals_nb(x$dp[keep], y[keep], as.numeric(info(rec, "ERR")),
-                                 as.numeric(info(rec, "SIG")), profile = FALSE)
+                                 sig_cur, profile = FALSE)
         stopifnot(all(is.finite(actual)),
                   grepl("SLOPE_RESIDUAL", rec[8]) == (abs(actual[1]) > 1e-6),
                   grepl("DISPERSION_RESIDUAL", rec[8]) == (abs(actual[2]) > 1e-6))
@@ -82,6 +92,7 @@ for (group in groups) {
         results[[i]] <- c(samples = n, positive = sum(legacy$GQ >= 50),
                           limited = grepl("ITER_LIMIT", old[[j]][8]),
                           empty = empty, compat_positive = sum(values(rec, key) >= 50, na.rm = TRUE),
+                          kkt_diverged = kkt_diverged, kkt_fixed = sig_cur > sig_old,
                           residual = grepl("RESIDUAL", rec[8]), single = grepl("SINGLE_SUPPORT", rec[8]),
                           slope_diff = unname(diff[1]), dispersion_diff = unname(diff[2]),
                           delta = max(abs(q - legacy$GQ)), checked)

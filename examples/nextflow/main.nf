@@ -13,11 +13,14 @@ params.annotate = null
 params.parts = 4
 params.threads = 2
 params.solver = 'compat'
+params.p_adjust = null
+params.legacy_model = false
+params.legacy_gt = false
 params.outdir = 'results'
 params.min_dp = null
 params.min_ao = null
 params.min_af = null
-params.extra_robust = false
+params.extra_robust = null
 params.extra_af = null
 params.extra_min = null
 params.extra_max = null
@@ -138,11 +141,25 @@ process ANNOTATE {
 
 workflow {
     if (!(params.solver in ['compat', 'profile', 'legacy'])) error 'solver must be compat, profile or legacy'
+    if (params.p_adjust != null && !(params.p_adjust in ['none', 'bh']))
+        error 'p_adjust must be none or bh'
     if ((params.threads as int) < 1) error 'threads must be positive'
     def common = numericFlags([min_dp: params.min_dp, min_ao: params.min_ao, min_af: params.min_af,
         extra_af: params.extra_af, extra_min: params.extra_min, extra_max: params.extra_max])
-    common += " --solver ${params.solver}"
-    if (params.extra_robust) common += ' --extra-robust'
+    if (params.legacy_model) {
+        common += ' --legacy-model'
+    } else {
+        common += " --solver ${params.solver}"
+    }
+    if (params.p_adjust != null) common += " --p-adjust ${params.p_adjust}"
+    if (params.extra_robust != null) {
+        if (params.extra_robust in [true, 'true'])
+            common += ' --extra-robust'
+        else if (params.extra_robust in [false, 'false'])
+            common += ' --no-extra-robust'
+        else
+            error 'extra_robust must be true or false'
+    }
 
     def calling = numericFlags([min_baseq: params.min_baseq, min_mapq: params.min_mapq,
         max_depth: params.max_depth, min_qval: params.min_qval, sb_snv: params.sb_snv,
@@ -157,6 +174,7 @@ workflow {
     if (params.all_snvs) calling += ' --all-snvs'
     if (params.no_baq) calling += ' -B'
     if (params.redo_baq) calling += ' -E'
+    if (params.legacy_gt) calling += ' --legacy-gt'
 
     if (params.annotate) {
         if (params.ref || params.bams || params.bed || params.region || params.pairs || calling)

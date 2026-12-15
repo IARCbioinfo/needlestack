@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 520" width="1220" height="520" font-family="Helvetica, Arial, sans-serif">
+<title>Ultra-Deep cfDNA Liquid Biopsy and Diagnostic Warning Validation</title>
+<rect x="0" y="0" width="1220" height="520" fill="#ffffff"/>
+<text x="30" y="34" font-size="17.5" font-weight="bold" fill="#111827">Cohort 3 (PRJEB45628 + SEQC2 PRJNA677999 Roche AVENIO cfDNA) and Warning Diagnostics</text>
+<text x="55" y="62" font-size="13.5" font-weight="bold" fill="#1f2937">A. SEQC2 ctDNA Recall Across Low-VAF Strata (Sample Ep &amp; Sample Df)</text>
+<rect x="55" y="75" width="550" height="385" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="247" y="122.9" font-size="10.8" text-anchor="end" fill="#0f172a">Ep (0.1-0.5% VAF) v1.1</text>
+<rect x="255" y="110.9" width="31.2" height="16" fill="#94a3b8"/>
+<text x="291.2" y="122.9" font-size="10.2" fill="#1e293b">17.8% (13/73), Bf FP=19</text>
+<text x="247" y="166.6" font-size="10.8" text-anchor="end" fill="#0f172a">Ep (0.1-0.5% VAF) v2 compat</text>
+<rect x="255" y="154.6" width="31.2" height="16" fill="#38bdf8"/>
+<text x="291.2" y="166.6" font-size="10.2" fill="#1e293b">17.8% (13/73), Bf FP=19</text>
+<text x="247" y="210.4" font-size="10.8" text-anchor="end" fill="#0f172a">Ep (0.1-0.5% VAF) v2 + extra-rob</text>
+<rect x="255" y="198.4" width="52.7" height="16" fill="#22c55e"/>
+<text x="312.7" y="210.4" font-size="10.2" fill="#1e293b">30.1% (22/73), Bf FP=19</text>
+<text x="247" y="254.1" font-size="10.8" text-anchor="end" fill="#0f172a">Df (0.4-2.5% VAF) v1.1 mixed @SQ</text>
+<rect x="255" y="242.1" width="4.8" height="16" fill="#ef4444"/>
+<text x="264.8" y="254.1" font-size="10.2" fill="#1e293b">2.7% (2/73), Bf FP=21</text>
+<text x="247" y="297.9" font-size="10.8" text-anchor="end" fill="#0f172a">Df (0.4-2.5% VAF) v1.1 harm. @SQ</text>
+<rect x="255" y="285.9" width="127.1" height="16" fill="#475569"/>
+<text x="387.1" y="297.9" font-size="10.2" fill="#1e293b">72.6% (53/73), Bf FP=19</text>
+<text x="247" y="341.6" font-size="10.8" text-anchor="end" fill="#0f172a">Df (0.4-2.5% VAF) v2 compat</text>
+<rect x="255" y="329.6" width="127.1" height="16" fill="#1f77b4"/>
+<text x="387.1" y="341.6" font-size="10.2" fill="#1e293b">72.6% (53/73), Bf FP=19</text>
+<text x="247" y="385.4" font-size="10.8" text-anchor="end" fill="#0f172a">Df (0.4-2.5% VAF) v2 + extra-rob</text>
+<rect x="255" y="373.4" width="146.2" height="16" fill="#15803d"/>
+<text x="406.2" y="385.4" font-size="10.2" fill="#1e293b">83.6% (61/73), Bf FP=19</text>
+<text x="247" y="429.1" font-size="10.8" text-anchor="end" fill="#0f172a">Df (0.4-2.5% VAF) v2 profile</text>
+<rect x="255" y="417.1" width="127.1" height="16" fill="#d62728"/>
+<text x="387.1" y="429.1" font-size="10.2" fill="#1e293b">72.6% (53/73), Bf FP=19</text>
+<text x="635" y="62" font-size="13.5" font-weight="bold" fill="#1f2937">B. Empirical Precision of Positive Calls by Fit Diagnostic Flag</text>
+<rect x="635" y="75" width="555" height="385" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="810" y="118.4" font-size="10.8" text-anchor="end" fill="#0f172a">No fit warning (clean)</text>
+<rect x="818" y="107.4" width="167.6" height="14" fill="#16a34a"/>
+<text x="990.6" y="118.4" font-size="10.2" fill="#1e293b">90.6% true (106 TP / 11 FP)</text>
+<text x="810" y="157.3" font-size="10.8" text-anchor="end" fill="#0f172a">SINGLE_SUPPORT</text>
+<rect x="818" y="146.3" width="160.9" height="14" fill="#16a34a"/>
+<text x="983.9" y="157.3" font-size="10.2" fill="#1e293b">87.0% true (194 TP / 29 FP)</text>
+<text x="810" y="196.2" font-size="10.8" text-anchor="end" fill="#0f172a">DISPERSION_RESIDUAL</text>
+<rect x="818" y="185.2" width="166.9" height="14" fill="#16a34a"/>
+<text x="989.9" y="196.2" font-size="10.2" fill="#1e293b">90.2% true (249 TP / 27 FP)</text>
+<text x="810" y="235.1" font-size="10.8" text-anchor="end" fill="#0f172a">SIG = 0.001 floor</text>
+<rect x="818" y="224.1" width="157.8" height="14" fill="#16a34a"/>
+<text x="980.8" y="235.1" font-size="10.2" fill="#1e293b">85.3% true (633 TP / 109 FP)</text>
+<text x="810" y="274.0" font-size="10.8" text-anchor="end" fill="#0f172a">DISP_RES + SIG=0.001</text>
+<rect x="818" y="263.0" width="164.4" height="14" fill="#16a34a"/>
+<text x="987.4" y="274.0" font-size="10.2" fill="#1e293b">88.8% true (207 TP / 26 FP)</text>
+<text x="810" y="312.9" font-size="10.8" text-anchor="end" fill="#0f172a">ZERO_BACKGROUND</text>
+<text x="823" y="312.9" font-size="10.2" fill="#64748b">0 occurrences</text>
+<text x="810" y="351.8" font-size="10.8" text-anchor="end" fill="#0f172a">FLAT_PROFILE (profile)</text>
+<text x="823" y="351.8" font-size="10.2" fill="#64748b">0 occurrences</text>
+<text x="810" y="390.7" font-size="10.8" text-anchor="end" fill="#0f172a">MULTIPLE_FITS (profile)</text>
+<rect x="818" y="379.7" width="177.0" height="14" fill="#16a34a"/>
+<text x="1000.0" y="390.7" font-size="10.2" fill="#1e293b">95.7% true (89 TP / 4 FP)</text>
+<text x="810" y="429.6" font-size="10.8" text-anchor="end" fill="#0f172a">ModelConflict (withheld)</text>
+<rect x="818" y="418.6" width="55.1" height="14" fill="#7c3aed"/>
+<text x="878.1" y="429.6" font-size="10.2" fill="#1e293b">29.8% true (448 TP / 1056 FP)</text>
+</svg>

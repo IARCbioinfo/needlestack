@@ -67,15 +67,34 @@ double dispersion_score(const std::vector<Group>& groups, const std::vector<Obse
     return score;
 }
 
-double dispersion(const std::vector<Group>& groups, const std::vector<Observation>& data) {
+double dispersion(const std::vector<Group>& groups, const std::vector<Observation>& data,
+                  bool legacy) {
     auto f = [&](double s) {
         double score = dispersion_score(groups, data, s);
         if (!std::isfinite(score)) throw Unresolved{};
         return score;
     };
     double a = f(min_sigma), b = f(max_sigma);
-    if (a == 0 || (b != 0 && (a > 0) == (b > 0))) return min_sigma;
+    if (a == 0) return min_sigma;
     if (b == 0) return max_sigma;
+    if ((a > 0) == (b > 0)) {
+        if (legacy || a > 0) return min_sigma;
+        double prev_s = min_sigma, prev_f = a;
+        for (int gi = 1; gi <= 12; ++gi) {
+            double gs = min_sigma * std::pow(max_sigma / min_sigma, gi / 13.0);
+            double gf = f(gs);
+            if (prev_f < 0 && gf >= 0) {
+                if (gf == 0) return gs;
+                boost::uintmax_t n = 50;
+                auto r2 = boost::math::tools::toms748_solve(
+                    f, prev_s, gs, prev_f, gf, [](double l, double h) { return h - l < 1e-8; }, n);
+                return (r2.first + r2.second) * 0.5;
+            }
+            prev_s = gs;
+            prev_f = gf;
+        }
+        return max_sigma;
+    }
     boost::uintmax_t n = 50;
     auto root = boost::math::tools::toms748_solve(
         f, min_sigma, max_sigma, a, b, [](double l, double h) { return h - l < 1e-8; }, n);
@@ -335,7 +354,7 @@ void estimate(const std::vector<Observation>& data, int max_dp, Fit& result, Sol
     double beta = std::log(initial);
     for (int outer = 0; outer < iterations; ++outer) {
         double prev_sigma = sigma, prev_beta = beta;
-        sigma = dispersion(groups, data);
+        sigma = dispersion(groups, data, solver == Solver::Legacy);
         for (int inner = 0; inner < iterations; ++inner) {
             double old = beta, numer = 0, denom = 0;
             for (auto g : groups) {
@@ -435,12 +454,16 @@ Fit fit(const std::vector<Observation>& obs, const ModelOptions& opt) {
     auto score = [&](Model& model) {
         model.p.reserve(n);
         for (auto o : obs) model.p.push_back(tail(count(o), model.error * o.dp, model.sigma));
+        model.q.resize(n);
+        if (opt.p_adjust == PAdjust::None) {
+            for (size_t i = 0; i < n; ++i) model.q[i] = phred(model.p[i]);
+            return;
+        }
         std::vector<size_t> order(n);
         std::iota(order.begin(), order.end(), 0);
         std::sort(order.begin(), order.end(),
                   [&](size_t a, size_t b) { return model.p[a] < model.p[b]; });
         double adjusted = 1;
-        model.q.resize(n);
         for (size_t i = n; i > 0; --i) {
             size_t j = order[i - 1];
             adjusted = std::min(adjusted, model.p[j] * n / i);
@@ -504,7 +527,10 @@ double fisher_phred(int a, int b, int c, int d) {
     return phred(p);
 }
 
-Power::Power(const Model& fit) : model(fit), sorted(fit.p), prefix(sorted.size() + 1) {
+Power::Power(const Model& fit, PAdjust adjust) : model(fit), adjust_(adjust) {
+    if (adjust_ != PAdjust::BH) return;
+    sorted = fit.p;
+    prefix.resize(sorted.size() + 1);
     std::sort(sorted.begin(), sorted.end());
     for (size_t i = 0; i < sorted.size(); ++i)
         prefix[i + 1] = std::max(prefix[i], sorted[i] * (sorted.size() + 1 - i));
@@ -538,8 +564,10 @@ double Power::score(int dp, double af, double sigma) const {
             sum += term;
             ++y;
         }
-        return -10 / std::log(10.) * (logmass + std::log(sum * (sorted.size() + 1)));
+        double factor = adjust_ == PAdjust::BH ? sum * (sorted.size() + 1) : sum;
+        return -10 / std::log(10.) * (logmass + std::log(factor));
     }
+    if (adjust_ == PAdjust::None) return p >= 1 ? 0 : -10 * std::log10(p);
     size_t rank = std::lower_bound(sorted.begin(), sorted.end(), p) - sorted.begin();
     double adjusted = std::min(1., std::max(prefix[rank], p * (sorted.size() + 1 - rank)));
     return adjusted == 1 ? 0 : -10 * std::log10(adjusted);

@@ -150,7 +150,7 @@ def test_tile_boundary(d):
         run(sam, "index", bam)
         files.append(bam)
     for cap in (0, 40):
-        args = [ns, "call", "-f", ref, "-B", "-d", str(cap)]
+        args = [ns, "call", "-f", ref, "-B", "-d", str(cap), "--min-qval", "0"]
         rows = records(run(*args, *files))
         assert [(r[1], r[4]) for r in rows] == [("65536", "AG"), ("65537", "T")]
         for row in rows:
@@ -171,9 +171,10 @@ def test_call(d):
     result = run(*args, "--pairs", pairs, *files)
     rows = records(result)
     assert b'##needlestackModel=<ID=needlestack,minDP="30",' in result
-    assert b',solver="compat">' in result
-    assert b'##needlestackCall=<ID=needlestack,minQVAL="50",' in result
-    assert b"##needlestackQUAL=Phred BH score for ALT (REF at INV_REF)" in result
+    assert b',solver="compat",p_adjust="none">' in result
+    assert b'##needlestackCall=<ID=needlestack,minQVAL="65",' in result
+    assert b',legacyGT="0">' in result
+    assert b"##needlestackQUAL=Phred upper-tail score for ALT (REF at INV_REF)" in result
     assert b"##INFO=<ID=AF," not in result and b"##INFO=<ID=NS_QVAL," not in result
     for kind, key, number, dtype in [
         ("INFO", "NS_CALL_FRAC", "A", "Float"),
@@ -209,6 +210,17 @@ def test_call(d):
     ], [r[:6] for r in rows]
     assert [samples(r)[0]["STATUS"] for r in rows[:3]] == [
         "SOMATIC",
+        "UNKNOWN",
+        "GERMLINE_UNCONFIRMED",
+    ]
+    assert samples(rows[1])[1]["FT"] == "StrandBias"
+    bh_rows = records(run(*args, "--p-adjust", "bh", "--pairs", pairs, *files))
+    for i, s_idx in ((0, 0), (1, 0), (2, 1), (3, 0)):
+        key = "QVAL_INV" if i == 3 else "QVAL"
+        assert float(samples(rows[i])[s_idx][key]) > float(samples(bh_rows[i])[s_idx][key])
+    permissive = [*args, "--sb-snv", "100"]
+    assert [samples(r)[0]["STATUS"] for r in records(run(*permissive, "--pairs", pairs, *files))[:3]] == [
+        "SOMATIC",
         "GERMLINE_CONFIRMED",
         "GERMLINE_UNCONFIRMED",
     ]
@@ -217,7 +229,7 @@ def test_call(d):
     pairs.write_text("TUMOR NORMAL\nS00 S01\nS03 S02\n")
     joint = records(run(*args, "--pairs", pairs, *files))
     at30 = samples(joint[2])
-    assert float(at30[0]["QVAL_minAF"]) > 50 and at30[0]["GT"] == "0/0"
+    assert float(at30[0]["QVAL_minAF"]) > 65 and at30[0]["GT"] == "0/0"
     assert float(at30[3]["QVAL_minAF"]) == 0 and at30[3]["GT"] == "./."
     assert at30[0]["FT"] == "PASS" and at30[3]["FT"] == "LowPower"
     # A filtered partner is neither a positive observation nor a confident negative.
@@ -231,24 +243,24 @@ def test_call(d):
         assert observed[0]["FT"] == "PASS" and observed[0]["GT"] == "0/1"
         assert observed[1]["FT"] == "StrandBias" and observed[1]["GT"] == "./."
         assert observed[0]["STATUS"] == observed[1]["STATUS"] == status
-        assert observed[1]["SB"] == "30,50,20,0" and float(observed[1]["QVAL"]) > 50
+        assert observed[1]["SB"] == "30,50,20,0" and float(observed[1]["QVAL"]) > 65
     pairs.write_text("TUMOR NORMAL\nS00 NA\n")
     assert samples(records(run(*args, "--pairs", pairs, *files))[0])[0]["STATUS"] == "UNKNOWN"
     # A positive sample with no entry in the pairing table is also a possible source.
     pairs.write_text("TUMOR NORMAL\nS00 S02\n")
-    at20 = samples(records(run(*args, "--pairs", pairs, *files))[1])
+    at20 = samples(records(run(*permissive, "--pairs", pairs, *files))[1])
     assert at20[1]["FT"] == "PASS" and at20[1]["STATUS"] == "."
     # A donor name in a FORMAT value must survive VCF percent decoding.
     donor = d / "S%3A=1.bam"
     donor.symlink_to(files[1])
     Path(str(donor) + ".bai").symlink_to(str(files[1]) + ".bai")
-    encoded = run(*args, "--pairs", pairs, "--use-file-name", "-r", "chr1:20-20",
+    encoded = run(*permissive, "--pairs", pairs, "--use-file-name", "-r", "chr1:20-20",
                   files[0], donor, *files[2:])
     assert b"\tS%3A=1\t" in encoded
     assert samples(records(encoded)[0])[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S%253A%3D1"
     assert at20[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S01"
     pairs.write_text("TUMOR NORMAL\nS00 S02\nS03 S01\n")
-    at20 = samples(records(run(*args, "--pairs", pairs, *files))[1])
+    at20 = samples(records(run(*permissive, "--pairs", pairs, *files))[1])
     # S01 carries the allele. Its negative partner S03 has no ALT evidence.
     assert at20[0]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S01"
     assert at20[3]["STATUS"] == "GERMLINE_UNCONFIRMED" and at20[3]["AO"] == "0"
@@ -257,13 +269,13 @@ def test_call(d):
     assert at20[3]["STATUS"] == "."
     # S00 primary and S01 relapse share S02 blood. A filtered relapse is not a foreign donor.
     pairs.write_text("TUMOR NORMAL\nS00 S02\nS01 S02\n")
-    shared = samples(records(run(*args, "--pairs", pairs, *files))[1])
+    shared = samples(records(run(*permissive, "--pairs", pairs, *files))[1])
     assert [s["STATUS"] for s in shared[:3]] == ["SOMATIC", "SOMATIC", "."]
     shared = samples(records(run(*restricted, *files))[0])
     assert shared[1]["FT"] == "StrandBias" and shared[0]["STATUS"] == "SOMATIC"
     for order in ["S00 S01\nS03 S01", "S03 S01\nS00 S01"]:
         pairs.write_text("TUMOR NORMAL\n" + order + "\n")
-        s = samples(records(run(*args, "--pairs", pairs, *files))[1])
+        s = samples(records(run(*permissive, "--pairs", pairs, *files))[1])
         assert s[0]["STATUS"] == s[1]["STATUS"] == "GERMLINE_CONFIRMED"
         assert s[3]["STATUS"] == "GERMLINE_UNCONFIRMED"
         s = samples(records(run(*restricted, *files))[0])
@@ -550,7 +562,9 @@ def test_junctions(d):
         run(sam, "index", bam)
         files.append(bam)
     args = [ns, "call", "-f", ref, "-B"]
-    rows = records(run(*args, "-L", bed, *files))
+    default_rows = records(run(*args, "-L", bed, *files))
+    assert [r[4] for r in default_rows] == ["AC"]
+    rows = records(run(*args, "--sb-indel", "100", "-L", bed, *files))
     assert len(rows) == 2
     by_alt = {r[4]: samples(r)[0] for r in rows}
     assert by_alt["AC"]["SB"] == "42,28,4,16"
@@ -658,12 +672,12 @@ def test_fit_states(d):
     pair.write_text("TUMOR\tNORMAL\nM1\tM0\n")
     args = [ns, "call", "-f", ref, "-B", "--min-dp", "1", "--pairs", pair]
     a, b, c = records(run(*args, "--solver", "profile", "--extra-robust", *paths))
-    assert a[6] == "PASS" and info(a)["WARN"] == "MULTIPLE_FITS"
+    assert a[6] == "PASS" and set(info(a)["WARN"].split("/")) == {"EXTRA_ROBUST_GL", "MULTIPLE_FITS"}
     assert info(a)["FIT"] == "SIG_MIN" and info(a)["OTHER_FITS"].endswith("|10")
     normal, tumor = samples(a)[:2]
     assert normal["FT"] == "ModelConflict" and normal["GT"] == "./."
-    assert abs(float(normal["QVAL_LO"]) - 21.37677) < 0.0001
-    assert abs(float(normal["QVAL_HI"]) - 71.669) < 0.001
+    assert abs(float(normal["QVAL_LO"]) - 36.8573) < 0.0001
+    assert abs(float(normal["QVAL_HI"]) - 87.5731) < 0.001
     assert tumor["STATUS"] == "UNKNOWN" and tumor["FT"] == "PASS"
     assert info(a)["NS"] == "63"
     assert abs(float(info(a)["NS_CALL_FRAC"]) - 1 / 63) < 1e-6
@@ -691,13 +705,20 @@ def test_fit_states(d):
     old = records(run(*args, "--legacy-model", "-r", "m:5-5", *paths))[0]
     assert info(old)["FIT"] == "LEGACY" and info(old)["WARN"] == "ITER_LIMIT"
     assert abs(float(samples(old)[0]["QVAL"]) - 21.49) < 0.02
-    # A numerical warning must not let the experimental solver change GT,
-    # power or paired classification in the default mode.
+    # With BH + no-extra-robust, compat resolves the KKT upper boundary cleanly at SIG=10.
+    compat_bh = records(run(*args, "--solver", "compat", "--p-adjust", "bh",
+                            "--no-extra-robust", "--min-qval", "50", "--legacy-gt",
+                            "-r", "m:5-5", *paths))[0]
+    assert info(compat_bh)["FIT"] == "COMPAT" and info(compat_bh)["SIG"] == "10"
+    assert info(compat_bh)["DISP_RES"] == "0"
+    assert abs(float(samples(compat_bh)[0]["QVAL"]) - 21.3768) < 0.001
+    assert "SLOPE_RESIDUAL" in info(compat_bh)["WARN"]
+    # Default v2.0.0 uses PAdjust::None and extra-robust (excluding M1).
     current = records(run(*args, "-r", "m:5-5", *paths))[0]
-    assert info(current)["FIT"] == "COMPAT" and current[8:] == old[8:]
-    assert current[5:7] == old[5:7]
-    assert "ITER_LIMIT" in info(current)["WARN"] and "RESIDUAL" in info(current)["WARN"]
-    assert "OTHER_FITS" not in info(current)
+    assert info(current)["FIT"] == "COMPAT" and info(current)["SIG"] == "10"
+    assert info(current)["DISP_RES"] == "0" and "EXTRA_ROBUST_GL" in info(current)["WARN"]
+    assert abs(float(samples(current)[0]["QVAL"]) - 36.8574) < 0.001
+    assert samples(current)[0]["FT"] == "LowPower" and "OTHER_FITS" not in info(current)
     clean = [*args, "--extra-robust", "-r", "m:45-45"]
     low = run(*clean, *paths)
     guard = records(low)[0]
@@ -708,7 +729,11 @@ def test_fit_states(d):
         run("Rscript", "--vanilla", plot, pdf, stdin=low)
         assert pdf.read_bytes().startswith(b"%PDF")
     historic = records(run(*clean, "--solver", "legacy", *paths))[0]
-    assert guard[5:7] == historic[5:7] == ["1000", "PASS"] and guard[8:] == historic[8:]
+    assert guard[5:7] == historic[5:7] == ["1000", "PASS"]
+    assert [(s["GT"], s["QVAL"], s["FT"]) for s in samples(guard)] == [
+        (s["GT"], s["QVAL"], s["FT"]) for s in samples(historic)
+    ]
+    assert info(guard)["SIG"] == "10" and info(historic)["SIG"] == "0.001"
     assert "ZERO_BACKGROUND" in info(guard)["WARN"] and "ZERO_BACKGROUND" not in info(historic)["WARN"]
     for flag, limit in [("--min-ao", "51"), ("--min-af", ".51")]:
         assert not records(run(*clean, flag, limit, *paths))
@@ -744,13 +769,13 @@ def test_fit_states(d):
     raw = run(*ann, "-", stdin=(header + line).encode())
     row = records(run(bcf, "view", "-H", "-", stdin=raw))[0]
     assert info(row)["FIT"] == "COMPAT,COMPAT"
-    # This v1 fit stops early even though neither equation is satisfied.
+    # Compat now satisfies both equations on the first allele while flagging zero background on the second.
     for key in ["SLOPE_RES", "DISP_RES"]:
         value, clean_value = info(row)[key].split(",")
-        assert float(value) < -1e-6 and clean_value != "."
+        assert abs(float(value)) < 1e-6 and clean_value != "."
     first, second = info(row)["WARN"].split(",")
-    assert first == "SLOPE_RESIDUAL/DISPERSION_RESIDUAL/SINGLE_SUPPORT/FLAT_PROFILE"
-    assert {"ZERO_BACKGROUND", "EXTRA_ROBUST_GL"} <= set(second.split("/"))
+    assert first == "SINGLE_SUPPORT/FLAT_PROFILE"
+    assert {"ZERO_BACKGROUND", "EXTRA_ROBUST_GL", "SLOPE_RESIDUAL"} <= set(second.split("/"))
 
 
 def test_sparse():
@@ -768,24 +793,29 @@ def test_sparse():
         header += f"m\t{i}\t.\tA\tG\t90\tPASS\t.\tDP:AD\t" + "\t".join(cells) + "\n"
     data = header.encode()
     legacy = run(ns, "annotate", "--legacy-model", "-", stdin=data)
-    assert legacy == run(ns, "annotate", "--solver", "legacy", "-", stdin=data)
+    assert legacy == run(ns, "annotate", "--solver", "legacy", "--p-adjust", "bh",
+                         "--no-extra-robust", "--extra-min", "0.1", "-", stdin=data)
+    assert legacy != run(ns, "annotate", "--solver", "legacy", "-", stdin=data)
     rows = records(run(ns, "annotate", "-", stdin=data))
-    assert len(rows) == 3 and [r[8:] for r in rows] == [r[8:] for r in records(legacy)]
+    assert len(rows) == 3
     for i, row in enumerate(rows):
         f = info(row)
         assert "SINGLE_SUPPORT" in f["WARN"] and abs(float(f["SLOPE_RES"])) < 1e-6
-        assert ("DISPERSION_RESIDUAL" in f["WARN"]) == (i != 1)
-        assert ("ITER_LIMIT" in f["WARN"]) == (i != 1)
+        assert ("DISPERSION_RESIDUAL" in f["WARN"]) == (i == 2)
+        assert ("ITER_LIMIT" in f["WARN"]) == (i == 2)
         assert ("FLAT_PROFILE" in f["WARN"]) == (i == 1)
-        assert abs(float(samples(row)[0]["QVAL"]) - [48.5681, 46.2004, 44.0758][i]) < 0.01
-    assert float(info(rows[0])["DISP_RES"]) > 3e-6
+        assert abs(float(samples(row)[0]["QVAL"]) - [100.658, 96.92, 84.5291][i]) < 0.01
+    assert abs(float(info(rows[0])["DISP_RES"])) < 1e-6
     assert float(info(rows[2])["DISP_RES"]) < -3e-6
+    legacy_rows = records(legacy)
+    for i, row in enumerate(legacy_rows):
+        assert abs(float(samples(row)[0]["QVAL"]) - [48.5681, 46.2004, 44.0758][i]) < 0.01
     profile = records(run(ns, "annotate", "--solver", "profile", "-", stdin=data))
     assert all("SINGLE_SUPPORT" in info(row)["WARN"] for row in profile)
     assert "FLAT_PROFILE" in info(profile[1])["WARN"]
     assert [info(row)["FIT"] for row in profile] == ["SIG_MIN", "SIG_MIN", "SIG_MAX"]
     mid = samples(profile[1])[0]
-    assert float(mid["QVAL_LO"]) < 32 and float(mid["QVAL_HI"]) > 84
+    assert float(mid["QVAL_LO"]) < 48 and float(mid["QVAL_HI"]) > 100
 
 
 def test_split_depth():
@@ -808,7 +838,7 @@ def test_split_depth():
         output = run(*args, stdin=split)
         assert b'##needlestackAnnotation=<ID=needlestack,depth="MAX_DP_AD",reference="AD0">' in output
         t = [r for r in records(output) if r[4] == "T"]
-        assert len(t) == 2 and float(samples(t[0])[0]["QVAL"]) < 10
+        assert len(t) == 2 and float(samples(t[0])[0]["QVAL"]) < 30
         for row, single in zip(unsplit, t):
             assert info(single)["FIT"] == info(row)["FIT"].split(",")[1] != "SKIPPED"
             assert [s["QVAL"].split(",")[1] for s in samples(row)] == [s["QVAL"] for s in samples(single)]
@@ -986,7 +1016,11 @@ def test_annotation(d):
     same_ref = score(["100:0,100"] * 19 + ["100:15,85"])
     assert samples(test)[-1]["QVAL_INV"] == samples(same_ref)[-1]["QVAL_INV"] != "."
     old = score(["100:0,90"] * 19 + ["100:15,85"], "--ad-depth")
-    assert abs(float(samples(old)[-1]["QVAL_INV"]) - 331.177) < .01
+    assert abs(float(samples(old)[-1]["QVAL_INV"]) - 342.887) < .01
+    old_bh = score(["100:0,90"] * 19 + ["100:15,85"], "--ad-depth", "--p-adjust", "bh")
+    assert abs(float(samples(old_bh)[-1]["QVAL_INV"]) - 329.876) < .01
+    old_legacy = score(["100:0,90"] * 19 + ["100:15,85"], "--ad-depth", "--legacy-model")
+    assert abs(float(samples(old_legacy)[-1]["QVAL_INV"]) - 331.177) < .01
     greater = score(["100:100,0"] * 19 + ["25:12,15"])
     matched = score(["100:100,0"] * 19 + ["27:12,15"])
     assert samples(greater)[-1]["QVAL"] == samples(matched)[-1]["QVAL"] != "."
@@ -1005,6 +1039,94 @@ def test_annotation(d):
     run(*args, "-", stdin=run(*args, "-", stdin=data), ok=False)
 
 
+def test_v2_contracts(d):
+    # #130 binomial LLR genotype dosage, --legacy-model precedence, annotate --legacy-gt rejection,
+    # and multi-tile 2D (tile, sample) threading bit-identity across 65kb tiles + --shard.
+    seq = "A" * 200000
+    ref = d / "v2.fa"
+    ref.write_text(">m\n" + seq + "\n")
+    run(sam, "faidx", ref)
+    files = []
+    # Positions: 10 (8/10 ALT), 30 (9/10 ALT), 50 (INV_REF 8/10 REF), 70 (INV_REF 9/10 REF),
+    # plus variants in tiles 2 and 3 (70000 and 140000) for multi-tile threading + sharding.
+    sites = [(1, 8, 2), (21, 9, 1), (41, 2, 8), (61, 1, 9)]
+    for i in range(20):
+        bam = d / f"V{i:02}.bam"
+        lines = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:{len(seq)}\n@RG\tID:r\tSM:V{i:02}\n"]
+        for start, ao_s0, alt_other in sites:
+            ao = ao_s0 if i == 0 else (10 if alt_other > 5 else 0)
+            for j in range(10):
+                base = "C" if j < ao else "A"
+                s = "A" * 9 + base + "A" * 10
+                lines.append(
+                    f"r{len(lines)}\t{16 * (j % 2)}\tm\t{start}\t60\t20M\t*\t0\t0\t{s}\t{'I'*20}\tRG:Z:r\n"
+                )
+        for pos in (70000, 140000):
+            for j in range(20):
+                base = "G" if (i == 0 and j < 10) else "A"
+                s = "A" * 9 + base + "A" * 10
+                lines.append(
+                    f"r{len(lines)}\t{16 * (j % 2)}\tm\t{pos - 9}\t60\t20M\t*\t0\t0\t{s}\t{'I'*20}\tRG:Z:r\n"
+                )
+        run(sam, "view", "-b", "-o", bam, "-", stdin="".join(lines).encode())
+        run(sam, "index", bam)
+        files.append(bam)
+
+    gt_args = [ns, "call", "-f", ref, "-B", "--min-dp", "1", "-r", "m:1-80"]
+    default_vcf = run(*gt_args, *files)
+    default_rows = records(default_vcf)
+    assert [(r[1], samples(r)[0]["GT"]) for r in default_rows] == [
+        ("10", "0/1"),
+        ("30", "1/1"),
+        ("50", "0/1"),
+        ("70", "0/0"),
+    ]
+    for flag in ("--legacy-gt", "--legacy-model"):
+        legacy_rows = records(run(*gt_args, flag, *files))
+        assert [(r[1], samples(r)[0]["GT"]) for r in legacy_rows] == [
+            ("10", "1/1"),
+            ("30", "1/1"),
+            ("50", "0/0"),
+            ("70", "0/0"),
+        ]
+
+    # --legacy-model order-independent precedence on call and annotate, and annotate --legacy-gt rejection.
+    a = run(*gt_args, "--min-qval", "70", "--legacy-model", *files)
+    b = run(*gt_args, "--legacy-model", "--min-qval", "70", *files)
+    assert a == b
+    assert b'##needlestackCall=<ID=needlestack,minQVAL="70",' in a
+    assert b',solver="legacy",p_adjust="bh">' in a
+    assert b',legacyGT="1">' in a
+
+    ann_in = (
+        "##fileformat=VCFv4.3\n##contig=<ID=m,length=100>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Counts">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t"
+        + "\t".join(f"V{i:02}" for i in range(20))
+        + "\nm\t10\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+        + "\t".join(["100:90,10"] + ["100:100,0"] * 19)
+        + "\n"
+    ).encode()
+    ann_a = run(ns, "annotate", "--legacy-model", "-", stdin=ann_in)
+    assert b',extraRobust="0",extraAF="0.2",extraMin="0.1",extraMax="0.5",solver="legacy",p_adjust="bh">' in ann_a
+    ann_b = run(ns, "annotate", "--p-adjust", "none", "--legacy-model", "-", stdin=ann_in)
+    ann_c = run(ns, "annotate", "--legacy-model", "--p-adjust", "none", "-", stdin=ann_in)
+    assert ann_b == ann_c and b',solver="legacy",p_adjust="none">' in ann_b
+    rej = subprocess.run([ns, "annotate", "--legacy-gt", "-"], input=ann_in, capture_output=True)
+    assert rej.returncode == 2 and b"calling option used with annotate" in rej.stderr
+
+    # Multi-tile 2D (tile, sample) bit-identity across 65kb tiles + --shard
+    # (exercises n_handles = 1, 2, 3 at -t 4, 12, 22 on 20 samples).
+    mt_args = [ns, "call", "-f", ref, "-B", "--min-dp", "1"]
+    t1 = run(*mt_args, "-t", "1", *files)
+    for threads in ("4", "12", "22"):
+        assert t1 == run(*mt_args, "-t", threads, *files)
+    assert [r[1] for r in records(t1)] == ["10", "30", "50", "70", "70000", "140000"]
+    sharded = [r for i in range(1, 5) for r in records(run(*mt_args, "-t", "4", "--shard", f"{i}/4", *files))]
+    assert sharded == records(t1)
+
+
 if __name__ == "__main__":
     test_sparse()
     test_split_depth()
@@ -1015,3 +1137,4 @@ if __name__ == "__main__":
         test_strand_limits(Path(folder))
         test_fit_states(Path(folder))
         test_annotation(Path(folder))
+        test_v2_contracts(Path(folder))

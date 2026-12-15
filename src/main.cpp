@@ -36,27 +36,30 @@ Calling (one coordinate-sorted, indexed BAM or CRAM per sample):
   -x, --count-overlaps   Count overlapping mates independently
       --no-indels        Only consider SNVs
       --all-snvs         Emit three SNV records at each covered A/C/G/T site
-      --min-qval FLOAT   Minimum Phred BH score for a call [50]
+      --min-qval FLOAT   Minimum Phred score for a call [65]
       --sb-type METHOD   Strand bias metric, SOR, RVSB or FS [SOR]
-      --sb-snv FLOAT     Maximum SNV strand bias [100 or 1000 for FS]
-      --sb-indel FLOAT   Maximum indel strand bias [100 or 1000 for FS]
+      --sb-snv FLOAT     Maximum SNV strand bias [4 for SOR, 100 for RVSB, 1000 for FS]
+      --sb-indel FLOAT   Maximum indel strand bias [10 for SOR, 100 for RVSB, 1000 for FS]
       --pairs FILE       Table with TUMOR and NORMAL headers, NA for absent
       --power-min-af F   Binomial power AF [0.01 for tumors, NB otherwise]
       --sigma-normal F   Germline power overdispersion [0.1]
+      --legacy-gt        Use legacy 75% allele-fraction threshold for homozygous genotypes
 
 Model (both commands, requires at least 10 samples above minimum depth):
       --min-dp INT       Minimum median depth [30]
       --min-ao INT       Minimum peak alternative count [3]
       --min-af FLOAT     Minimum peak allele fraction [0]
-      --extra-robust     Exclude common high-AF samples from the fit
+      --p-adjust METHOD  Multiple-testing adjustment: none [default] or bh
+      --extra-robust     Exclude common high-AF samples from the fit [default]
+      --no-extra-robust  Do not exclude high-AF samples from the fit
       --extra-af FLOAT   High-AF cutoff [0.2]
-      --extra-min FLOAT  Lower excluded fraction, exclusive [0.1]
+      --extra-min FLOAT  Lower excluded fraction, exclusive [0]
       --extra-max FLOAT  Upper excluded fraction, exclusive [0.5]
       --solver MODE      compat [default], profile or legacy
                          compat checks the v1 estimates and flags large residuals
                          profile requires agreement across detected fits (experimental)
                          legacy reproduces v1 fitting for comparison
-      --legacy-model     Alias for --solver legacy
+      --legacy-model     Reproduce v1.1 defaults (--solver legacy, --p-adjust bh, --min-qval 50, --no-extra-robust, --extra-min 0.1, --legacy-gt, permissive strand limits)
 
 I/O (both commands):
   -t, --threads INT      Total compute and BGZF workers [1]
@@ -114,7 +117,9 @@ Options parse(int argc, char** argv, bool ann) {
         DP = 256,
         AO,
         AF,
+        P_ADJUST,
         EXTRA,
+        NO_EXTRA,
         EAF,
         EMIN,
         EMAX,
@@ -134,7 +139,8 @@ Options parse(int argc, char** argv, bool ann) {
         PAIRS,
         POWER,
         SIGMA,
-        SHARD
+        SHARD,
+        LEGACY_GT
     };
     const option flags[] = {{"help", 0, nullptr, 'h'},
                             {"version", 0, nullptr, 'V'},
@@ -148,7 +154,9 @@ Options parse(int argc, char** argv, bool ann) {
                             {"min-dp", 1, nullptr, DP},
                             {"min-ao", 1, nullptr, AO},
                             {"min-af", 1, nullptr, AF},
+                            {"p-adjust", 1, nullptr, P_ADJUST},
                             {"extra-robust", 0, nullptr, EXTRA},
+                            {"no-extra-robust", 0, nullptr, NO_EXTRA},
                             {"extra-af", 1, nullptr, EAF},
                             {"extra-min", 1, nullptr, EMIN},
                             {"extra-max", 1, nullptr, EMAX},
@@ -175,9 +183,11 @@ Options parse(int argc, char** argv, bool ann) {
                             {"power-min-af", 1, nullptr, POWER},
                             {"sigma-normal", 1, nullptr, SIGMA},
                             {"shard", 1, nullptr, SHARD},
+                            {"legacy-gt", 0, nullptr, LEGACY_GT},
                             {nullptr, 0, nullptr, 0}};
     int c;
-    bool solver_set = false;
+    bool solver_set = false, legacy_model = false, padj_set = false, qval_set = false,
+         extra_set = false, emin_set = false, lgt_set = false;
     opterr = 0;
     while ((c = getopt_long(argc, argv, "hVt:o:O:f:b:r:L:q:Q:d:BEx", flags, nullptr)) != -1) {
         if (ann && (c >= NAMES || (c < 256 && std::string_view("fbrLqQdBEx").find(char(c)) !=
@@ -253,14 +263,31 @@ Options parse(int argc, char** argv, bool ann) {
         case AF:
             o.min_af = number(optarg);
             break;
+        case P_ADJUST: {
+            std::string_view m = optarg;
+            if (m == "none")
+                o.p_adjust = PAdjust::None;
+            else if (m == "bh")
+                o.p_adjust = PAdjust::BH;
+            else
+                throw Usage("--p-adjust must be none or bh");
+            padj_set = true;
+            break;
+        }
         case EXTRA:
             o.extra = true;
+            extra_set = true;
+            break;
+        case NO_EXTRA:
+            o.extra = false;
+            extra_set = true;
             break;
         case EAF:
             o.extra_af = number(optarg);
             break;
         case EMIN:
             o.extra_min = number(optarg);
+            emin_set = true;
             break;
         case EMAX:
             o.extra_max = number(optarg);
@@ -269,6 +296,7 @@ Options parse(int argc, char** argv, bool ann) {
         case LEGACY: {
             if (solver_set) throw Usage("specify the solver only once");
             solver_set = true;
+            if (c == LEGACY) legacy_model = true;
             std::string_view mode = c == LEGACY ? "legacy" : optarg;
             if (mode == "compat")
                 o.solver = Solver::Compat;
@@ -295,6 +323,7 @@ Options parse(int argc, char** argv, bool ann) {
             break;
         case QVAL:
             o.threshold = number(optarg, 1000);
+            qval_set = true;
             break;
         case BIAS:
             o.bias = optarg;
@@ -323,11 +352,22 @@ Options parse(int argc, char** argv, bool ann) {
             o.shard = integer(s.substr(0, slash), 1, o.shards);
             break;
         }
+        case LEGACY_GT:
+            o.legacy_gt = true;
+            lgt_set = true;
+            break;
         default:
             throw Usage("unknown or incomplete option " + std::string(argv[optind - 1]));
         }
     }
     for (int i = optind; i < argc; ++i) o.files.emplace_back(argv[i]);
+    if (legacy_model) {
+        if (!padj_set) o.p_adjust = PAdjust::BH;
+        if (!qval_set) o.threshold = 50;
+        if (!extra_set) o.extra = false;
+        if (!emin_set) o.extra_min = 0.1;
+        if (!lgt_set) o.legacy_gt = true;
+    }
     if (o.extra_min >= o.extra_max) throw Usage("extra-min must be below extra-max");
     if (ann) {
         if (o.files.size() != 1) throw Usage("annotate requires one input VCF/BCF");
@@ -341,8 +381,10 @@ Options parse(int argc, char** argv, bool ann) {
         throw Usage("invalid strand bias method");
     if (o.power_af == 0 || o.normal_sigma == 0)
         throw Usage("power AF and normal sigma must be positive");
-    if (o.snv_bias < 0) o.snv_bias = o.bias == "FS" ? 1000 : 100;
-    if (o.indel_bias < 0) o.indel_bias = o.bias == "FS" ? 1000 : 100;
+    double default_sb = o.bias == "FS" ? 1000 : ((o.bias == "SOR" && !legacy_model) ? 4 : 100);
+    double default_sb_indel = o.bias == "FS" ? 1000 : ((o.bias == "SOR" && !legacy_model) ? 10 : 100);
+    if (o.snv_bias < 0) o.snv_bias = default_sb;
+    if (o.indel_bias < 0) o.indel_bias = default_sb_indel;
     return o;
 }
 } // namespace

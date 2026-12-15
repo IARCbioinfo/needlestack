@@ -47,11 +47,15 @@ int main() {
     // Two samples can still leave dispersion unidentified. The interval
     // is diagnostic only in compatibility mode.
     ModelOptions opt;
+    opt.p_adjust = PAdjust::BH;
+    opt.extra = false;
     std::vector<Observation> tied(80, {100, 0, 100});
     tied[0] = tied[1] = {100, 5, 95};
     auto compat = fit(tied, opt);
     expect(compat.flat && !compat.single_support && compat.alternatives.empty(), "flat diagnostic");
-    near(compat.q[0], 46.2004, .01);
+    expect(!compat.slope_warning() && !compat.dispersion_warning(), "flat compat equations");
+    opt.solver = Solver::Legacy;
+    near(fit(tied, opt).q[0], 46.2004, .01);
     opt.solver = Solver::Profile;
     std::vector<Observation> sparse(30, {100, 0, 100});
     sparse.back() = {100, 4, 96};
@@ -138,15 +142,15 @@ int main() {
     near(m.error, 2.74980295953748e-5, 1e-12);
     near(m.sigma, 0.001, 1e-12);
     near(m.q.back(), 369.503351804165, 1e-6);
-    near(Power(m).score(1000, .01, .1), 41.66891980146, 1e-6);
-    near(Power(m).score(1000, -1, .1), 6927.59233217, 1e-5);
-    near(Power(m).score(0, -1, .1), 0, 1e-12);
+    near(Power(m, PAdjust::BH).score(1000, .01, .1), 41.66891980146, 1e-6);
+    near(Power(m, PAdjust::BH).score(1000, -1, .1), 6927.59233217, 1e-5);
+    near(Power(m, PAdjust::BH).score(0, -1, .1), 0, 1e-12);
     for (auto& x : data) std::swap(x.ao, x.ro);
     auto inv = fit(data, opt);
     expect(inv.inverted && inv.q == m.q, "inverted reference");
     for (auto& x : data) x = {100, 0, 100};
     data.back() = {100, 16, 84};
-    near(Power(fit(data, opt)).score(100, -1, .1), 425.22147348, 1e-6);
+    near(Power(fit(data, opt), PAdjust::BH).score(100, -1, .1), 425.22147348, 1e-6);
     for (int i = 0; i < 10; ++i) data[i] = {30, 0, 30};
     expect(bool(fit(data, opt)), "exactly ten above min DP");
     data[10] = {30, 0, 30};
@@ -154,6 +158,7 @@ int main() {
     for (int i = 0; i < 20; ++i) data[i] = {1000, i < 16 ? i % 5 : 500, i < 16 ? 1000 - i % 5 : 500};
     data[15] = {1000, 1, 999};
     opt.extra = true;
+    opt.extra_min = 0.1;
     auto robust = fit(data, opt);
     expect(robust.extra && robust.q.size() == 20, "refit and restore high AF samples");
     near(robust.error, .00204560964234, 1e-10);
@@ -161,6 +166,7 @@ int main() {
     near(robust.q.back(), 1000, 1e-10);
     opt.extra_min = .2;
     expect(!fit(data, opt).extra, "exclusive extra cutoff");
+    opt.extra = false;
 
     // The full cohort must qualify before high-AF samples can be excluded.
     ModelOptions gates;
@@ -187,5 +193,59 @@ int main() {
     near(wide.error, .01772895225925, 1e-6);
     near(wide.sigma, .009126886871, 1e-6);
     near(wide.q.back(), 123.866827484, 0.02);
+
+    // Default v2.0.0 options: PAdjust::None, extra=true, extra_min=0.0, unadjusted Power::score.
+    ModelOptions def;
+    expect(def.solver == Solver::Compat && def.p_adjust == PAdjust::None && def.extra &&
+               def.extra_min == 0.0,
+           "v2 defaults");
+    std::vector<Observation> single_sig(20, {1000, 0, 1000});
+    single_sig.back() = {1000, 16, 984};
+    auto raw = fit(single_sig, def);
+    expect(raw.p.size() == 20 && raw.q.size() == 20, "raw sizes");
+    for (size_t i = 0; i < raw.p.size(); ++i) {
+        double expected = raw.p[i] >= 1 ? 0.0 : -10.0 * std::log10(std::max(raw.p[i], 1e-100));
+        near(raw.q[i], expected, 1e-12);
+    }
+    near(Power(raw).score(1000, .01, .1),
+         Power(raw, PAdjust::BH).score(1000, .01, .1) + 10.0 * std::log10(20.0), 1e-6);
+    near(Power(raw).score(1000, -1, .1),
+         Power(raw, PAdjust::BH).score(1000, -1, .1) + 10.0 * std::log10(21.0), 1e-6);
+
+    // Compat dispersion KKT boundary fix: sub-dispersed (a>0, b>0 -> min_sigma) and
+    // over-dispersed (a<0, b<0 -> max_sigma vs legacy min_sigma collapse).
+    ModelOptions kkt;
+    kkt.extra = false;
+    std::vector<Observation> sub_disp(40, {1000, 10, 990});
+    sub_disp.back() = {1000, 100, 900};
+    auto sub_compat = fit(sub_disp, kkt);
+    kkt.solver = Solver::Legacy;
+    auto sub_legacy = fit(sub_disp, kkt);
+    expect(sub_compat.status == FitStatus::Compat && sub_compat.sigma == 0.001 &&
+               sub_compat.dispersion_residual == 0.0 && sub_legacy.sigma == 0.001,
+           "sub-dispersed KKT boundary");
+
+    const int over_ao[] = {0, 0, 5,  0,  0, 16,  0,   0,  0,  0, 0, 108, 3, 5, 0, 2, 30, 286, 0, 0,
+                           5, 83, 0, 0,  0, 0,   0,   0,  0,  0, 0, 33,  0, 0, 0, 2, 0,  0,   0, 0};
+    std::vector<Observation> over_disp;
+    for (int ao : over_ao) over_disp.push_back({1000, ao, 1000 - ao});
+    kkt.solver = Solver::Compat;
+    auto over_compat = fit(over_disp, kkt);
+    kkt.solver = Solver::Legacy;
+    auto over_legacy = fit(over_disp, kkt);
+    expect(over_compat.status == FitStatus::Compat && over_compat.sigma == 10.0 &&
+               over_compat.dispersion_residual == 0.0 && !over_compat.slope_warning(),
+           "over-dispersed KKT max_sigma clamp");
+    expect(over_legacy.status == FitStatus::Legacy && over_legacy.sigma == 0.001,
+           "legacy preserves min_sigma clamp on over-dispersed KKT boundary");
+
+    // Default extra = true, extra_min = 0.0 excludes a 1/40 (2.5%) high-AF carrier.
+    std::vector<Observation> one_carrier(40, {100, 0, 100});
+    one_carrier[0] = {100, 50, 50};
+    auto ex_def = fit(one_carrier, def);
+    expect(ex_def.extra && ex_def.zero_background, "default extra_min=0 excludes 1/40 carrier");
+    def.extra_min = 0.1;
+    auto ex_ten = fit(one_carrier, def);
+    expect(!ex_ten.extra && !ex_ten.zero_background, "extra_min=0.1 retains 1/40 carrier");
     return 0;
 }

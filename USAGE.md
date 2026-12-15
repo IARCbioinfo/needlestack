@@ -20,8 +20,9 @@ The v1.1 Nextflow pipeline ran samtools, a pileup converter and R. Version 2 rea
 | `--min_qval`, `--sb_type`, `--sb_snv`, `--sb_indel` | `--min-qval`, `--sb-type`, `--sb-snv`, `--sb-indel` for `call` |
 | `--tn_pairs`, `--power_min_af`, `--sigma_normal` | `--pairs`, `--power-min-af`, `--sigma-normal` |
 | `--all_SNVs`, `--no_indels` | `--all-snvs`, `--no-indels` |
-| `--extra_robust_gl` | `--extra-robust` |
-| `--min_af_extra_rob`, `--min_prop_extra_rob`, `--max_prop_extra_rob` | `--extra-af`, `--extra-min`, `--extra-max`. The defaults are 0.2, 0.1 and 0.5. The v1.1 script used 0.5 for the last option despite the old README listing 0.8. |
+| `--extra_robust_gl` | `--extra-robust` (now enabled by default in v2; `--no-extra-robust` disables it) |
+| `--min_af_extra_rob`, `--min_prop_extra_rob`, `--max_prop_extra_rob` | `--extra-af`, `--extra-min`, `--extra-max`. The v2 defaults are 0.2, 0 and 0.5 (v1.1 defaulted to `--no-extra-robust` and `--extra-min 0.1`, restored by `--legacy-model`). |
+| Historical v1.1 statistical defaults | `--legacy-model` sets `--solver legacy`, `--p-adjust bh`, `--min-qval 50`, `--no-extra-robust`, `--extra-min 0.1`, `--legacy-gt` and permissive strand limits (`100` for `SOR`/`RVSB`, `1000` for `FS`) unless overridden. |
 | `--nsplit` | `--shard I/N` in each job, or `--parts N` in Nextflow. Use `-t N` for threads within one job. |
 | `--plots`, `--no_labels` | Select records with bcftools and pipe to [plot.R](examples/plot.R). Labels are optional (`--labels`). |
 | `--do_alignments`, `--genome_release`, contour settings | The v2 plotting example shows the primary regression only. For the historical reports use [v1.1](LEGACY.md). |
@@ -90,16 +91,16 @@ For each candidate, Needlestack fits a robust negative binomial regression acros
 
 **Which alleles are tested?** By default, at least one sample must have three ALT reads (`--min-ao 3`). The maximum ALT fraction must meet `--min-af` (default 0). Different samples can satisfy the two criteria. These checks precede inversion or exclusion. The samples retained for fitting must have median depth ≥ 30 and at least ten depths **above** 30 (`--min-dp 30`). An individual at lower depth can still receive a call. A sample below a user-specified `--min-af` can also be called.
 
-**Which samples are positive?** QVAL is the Phred transform of the Benjamini–Hochberg adjusted probability of observing at least that many supporting reads under the fitted model. The correction covers all samples for one allele, separately at each locus. Scores are capped at 1,000. A positive call requires depth, QVAL ≥ 50 by default, and a strand score within the chosen limit. In profile mode all detected fits must support the call.
+**Which samples are positive?** By default (`--p-adjust none`), `QVAL` is the raw Phred-scaled upper-tail probability `phred(p)` of observing at least that many supporting reads under the fitted model, making sample scores invariant to cohort size `N`. Passing `--p-adjust bh` restores the historical per-site Benjamini–Hochberg adjustment across all covered samples for that allele. Scores are capped at 1,000. `##needlestackModel` records `p_adjust="none"` or `p_adjust="bh"`. A positive call requires depth, `QVAL >= 65` by default (`--min-qval 65`; consider `45–55` for small targeted panels and `60–80` for heterogeneous-depth WGS), and a strand score within the chosen limit. In profile mode all detected fits must support the call.
 
 | Result in `call` | Ordinary site | Inverted site |
 |---|---|---|
-| Positive with tested read fraction < 75% | `0/1` | `0/1` |
-| Positive with tested read fraction ≥ 75% | `1/1` | `0/0` |
+| Positive, binomial LLR favours heterozygous (`0.5` vs `1 - err`) | `0/1` | `0/1` |
+| Positive, binomial LLR favours homozygous (`1 - err` vs `0.5`) | `1/1` | `0/0` |
 | Adequately powered negative | `0/0` | `1/1` |
 | Insufficient evidence to assign a genotype | `./.` | `./.` |
 
-Dosage is a heuristic. A 75% cutoff can misclassify a heterozygote at low depth. `FT=PASS` covers both positives and powered negatives. For a missing genotype, `FT` gives the reason (`NoDepth`, `LowPower`, `NoFit`, `StrandBias` or `ModelConflict`). A significant strand-rejected observation retains its score and counts.
+Genotypes (`0/1` vs `1/1`, or `0/1` vs `0/0` at inverted sites) compare the binomial log-likelihoods of homozygous (`1 - clamp(ERR, 1e-3, 0.05)`) against heterozygous (`0.5`), eliminating low-depth heterozygous-to-homozygous overcalls (`#130`). Pass `--legacy-gt` (`call` only) to restore the historical 75% allele-fraction cutoff. `FT=PASS` covers both positives and powered negatives. For a missing genotype, `FT` gives the reason (`NoDepth`, `LowPower`, `NoFit`, `StrandBias` or `ModelConflict`). A significant strand-rejected observation retains its score and counts.
 
 ### Reading a regression plot
 
@@ -111,11 +112,11 @@ Each dot is one sample. The solid line gives the fitted mean ALT count at that d
 
 When more than half the cohort has ALT fraction above 0.8, the model tests the rarer REF against ALT. Look for `INV_REF` in `INFO/WARN` and use `QVAL_INV`. The REF and ALT columns stay in their original order. Without extra-robust exclusion, the tested allele must have nonzero support and meet the peak count and fraction thresholds too.
 
-For recurrent high-fraction alleles, `--extra-robust` can exclude likely carriers while estimating the background. By default, the fraction of samples with tested allele fraction > 0.2 must be strictly between 0.1 and 0.5, and more than ten samples must remain. `EXTRA_ROBUST_GL` records when exclusion took place. All samples are then scored. Common variants can still escape detection.
+For recurrent high-fraction alleles, `--extra-robust` is enabled by default with `--extra-min 0` (use `--no-extra-robust` to disable it, and pass `--extra-min 0.1` for the historical lower cutoff). By default, any site with at least one sample above `--extra-af` (`0.2`) and fewer than `--extra-max` (`0.5`) of samples above `0.2`, leaving more than ten samples (`n - excluded > 10`), excludes those high-AF samples from background fitting (`EXTRA_ROBUST_GL`). All samples are then scored. Common variants can still escape detection. In small cohorts (`N < 25`), excluding 10%–50% of samples can leave too few controls and hurt sensitivity, so consider `--no-extra-robust`.
 
 ### Strand bias
 
-Select `--sb-type SOR` (default), `RVSB` or `FS`. The strand score must be at or below `--sb-snv` or `--sb-indel` as appropriate. The default limits are permissive (100, or 1,000 for FS). If you need stricter limits, assess them on controls from your assay.
+Select `--sb-type SOR` (default), `RVSB` or `FS`. The strand score must be at or below `--sb-snv` or `--sb-indel` as appropriate. Under the default `SOR` metric, v2.0.0 applies `--sb-snv 4` and `--sb-indel 10` (`100` under `--legacy-model`). Defaults for `RVSB` (`100`) and `FS` (`1000`) remain permissive; if you use those metrics and want stricter limits, consider assay-calibrated cutoffs such as `RVSB <= 0.85` or `FS <= 60` (SNV) / `200` (indel).
 
 SOR uses the unsmoothed odds ratio. Opposite strands with no common support score 99. A missing allele or support confined to the same strand gives −1 (undefined). A limit below 99 rejects complete separation. SOR and RVSB test REF at inverted sites, both per sample and across the cohort. `FORMAT/SB` always lists forward and reverse REF counts followed by forward and reverse ALT counts. `INFO/SRF,SRR,SAF,SAR` use the same order.
 
@@ -147,7 +148,7 @@ Use a two-column `TUMOR NORMAL` table as in the [paired example](README.md#call-
 
 If neither sample is positive, `STATUS` is missing. Each tumour keeps its own result. For a shared normal the priority is confirmed germline, unconfirmed germline, unconfirmable germline, unknown, then missing.
 
-**Can this sample support a negative call?** `QVAL_minAF` scores a hypothetical observation at the first percentile of the expected count distribution, using Holm adjustment. A score below the calling threshold gives `LowPower` for an otherwise negative sample. The [calculation](benchmarks/README.md#implementation-and-compatibility) depends on the sample's role.
+**Can this sample support a negative call?** `QVAL_minAF` scores a hypothetical observation at the first percentile of the expected count distribution. By default (`--p-adjust none`), `QVAL_minAF` is the unadjusted Phred tail `phred(p)` (cohort-size-invariant); under `--p-adjust bh`, it uses the historical Holm insertion rank across cohort samples. A score below `--min-qval` gives `LowPower` for an otherwise negative sample. The [calculation](benchmarks/README.md#implementation-and-compatibility) depends on the sample's role.
 
 - A germline model applies to normals, to a tumour whose own normal is positive and by default to samples outside the pairs table. Its mean is half the depth and its negative binomial dispersion is `--sigma-normal` (0.1).
 - Other listed tumours use a binomial model with an allele fraction of 0.01 by default. `--power-min-af` changes that fraction and also selects the binomial model for unlisted samples. Use it when you want to distinguish a negative result from insufficient power at a specified fraction. It does not impose a minimum observed allele fraction on positives.
@@ -160,9 +161,9 @@ Check `INFO/FIT` for the result of fitting and `INFO/WARN` for cautions. Warning
 
 | Solver | When to use it |
 |---|---|
-| `compat` (default) | Keep the historical estimate and evaluate both estimating equations at that estimate. Warnings alone leave scores and decisions unchanged. |
+| `compat` (default) | Keep the historical estimate, clamp strictly overdispersed boundary fits (`S_{1/sigma} < 0` at both `0.001` and `10`) cleanly to `max_sigma = 10` (`DISP_RES=0`), and evaluate both estimating equations. Warnings alone leave scores and decisions unchanged. |
 | `profile` (experimental) | Check whether other plausible solutions change a decision. Can cost sensitivity. |
-| `legacy` (also `--legacy-model`) | Compare the historical numerical fit without the default residual checks. The v2 counting and classification rules still apply. |
+| `legacy` (also `--legacy-model`) | Compare the historical numerical fit without the default residual checks (preserving the historical `0.001` fallback when endpoint dispersion scores share the same sign). Use `--legacy-model` to also restore `--p-adjust bh`, `--min-qval 50`, `--no-extra-robust`, `--extra-min 0.1`, `--legacy-gt` and permissive strand limits. |
 
 `FIT=COMPAT` or `LEGACY` identifies a successful fit in the corresponding mode. `SKIPPED` means that the allele did not meet the fitting criteria. `UNRESOLVED` means no usable estimate was found. `NO_BACKGROUND` means the profile solver could not score the allele after exclusion left only zeros. Failed models retain counts and have missing scores. `annotate` always preserves the input genotypes.
 
@@ -178,7 +179,15 @@ Check `INFO/FIT` for the result of fitting and `INFO/WARN` for cautions. Warning
 | `NO_FIT` | No score is available. See `FIT` for the reason. |
 | `INV_REF`, `EXTRA_ROBUST_GL` | The tested allele or the samples used to estimate the background changed. See [common alleles](#common-alleles). |
 
-**When SIG is 0.001**, check for `DISPERSION_RESIDUAL`. If the dispersion scores at 0.001 and 10 have the same nonzero sign, the historical procedure falls back to 0.001. The relevant solution may lie above 10. Underestimating variability can inflate QVAL even on a PASS record. A small residual alone cannot establish uniqueness or calibration.
+**When SIG is 0.001**, check for `DISPERSION_RESIDUAL`. Under `--solver legacy`, if the dispersion scores at 0.001 and 10 have the same nonzero sign, the historical procedure falls back to 0.001. Under default `--solver compat`, strictly sub-dispersed sites (`S_{1/sigma} > 0` at both bounds) clamp cleanly to `0.001` (`DISP_RES=0`), whereas strictly overdispersed sites (`S_{1/sigma} < 0` at both bounds) scan 12 interior log-spaced points for a double crossing and otherwise clamp cleanly to `max_sigma = 10` (`DISP_RES=0`). Underestimating variability at `SIG=0.001` on sparse or depth-mismatched cohorts can still inflate `QVAL` even on a `PASS` record; a small residual alone cannot establish uniqueness or calibration.
+
+### Operating guidance
+
+- **Small targeted panels (`< 100 kb`)**: With `--p-adjust none`, raw per-sample testing incurs a much smaller multiple-testing penalty than exome/genome scans; consider lowering `--min-qval` to `45–55` when maximizing ultra-low-VAF sensitivity.
+- **Heterogeneous-depth WGS (e.g. `200×` tumour against `30×` controls)**: Raise `--min-qval` to `60–80` (or match cohort sequencing depth/protocol) to suppress `SIG = 0.001` boundary noise.
+- **Standard `~30×` WGS**: Disjoint indel junction depths can sit right around `28–30×`, so lower `--min-dp` from `30` to `15–20` to avoid dropping true indels.
+- **Small cohorts (`N < 25`)**: Pass `--no-extra-robust` so excluding `10%–50%` of samples does not leave too few background observations.
+- **Ultra-deep cfDNA (`3,000×–50,000×+`)**: Keep extended BAQ enabled and consider `-Q 25` to `30` (cuts clinical donor background calls by ~33–44% at matched sensitivity); passing `-B` (`--no-baq`) is ~3.3× faster with a higher strand-filter burden.
 
 To investigate, list the warnings and rerun the **same cohort and targets** with `--solver profile`.
 
@@ -227,8 +236,8 @@ nextflow run . --annotate cohort.bcf --threads 4 --outdir scores
 
 - `--bams` accepts a directory of BAM or CRAM files with their indexes, or an ordered manifest. Relative paths in a Nextflow manifest start at the **manifest directory**. In the CLI, `-b` resolves them against the working directory. Use absolute paths to share a list. The workflow stages adjacent indexes, the reference and any BED and pair files.
 - Calling uses four parts and two threads per part by default. Choose `--region` or `--bed`, or omit both. The result is `needlestack.vcf.gz` with a CSI index. Annotation runs as one task and produces `annotated.vcf.gz` in input order without an index.
-- Both modes accept `--solver`, `--min_dp`, `--min_ao`, `--min_af`, `--extra_robust`, `--extra_af`, `--extra_min` and `--extra_max`. Annotation alone accepts `--ad_depth`.
-- Calling also accepts `--pairs`, `--use_file_name`, `--no_indels`, `--all_snvs`, `--no_baq` or `--redo_baq`, `--min_baseq`, `--min_mapq`, `--max_depth`, `--min_qval`, `--sb_type`, `--sb_snv`, `--sb_indel`, `--power_min_af` and `--sigma_normal`.
+- Both modes accept `--solver`, `--p_adjust`, `--legacy_model`, `--min_dp`, `--min_ao`, `--min_af`, `--extra_robust` (`true`/`false`), `--extra_af`, `--extra_min` and `--extra_max`. Annotation alone accepts `--ad_depth`.
+- Calling also accepts `--pairs`, `--use_file_name`, `--no_indels`, `--all_snvs`, `--no_baq` or `--redo_baq`, `--min_baseq`, `--min_mapq`, `--max_depth`, `--min_qval`, `--sb_type`, `--sb_snv`, `--sb_indel`, `--power_min_af`, `--sigma_normal` and `--legacy_gt`.
 
 ### Containers
 

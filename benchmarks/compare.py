@@ -208,10 +208,11 @@ def main():
             f"--GQ_threshold={threshold}",
         ],
     ]
-    cmd = [args.binary.resolve(), "call", "-f", ref, "-r", region, "--min-qval", threshold]
+    base_cmd = [args.binary.resolve(), "call", "-f", ref, "-r", region]
     if args.redo_baq:
         old[0].insert(2, "-E")
-        cmd.append("-E")
+        base_cmd.append("-E")
+    cmd = [*base_cmd, "--legacy-model", "--min-qval", threshold]
     print("BAQ:", "recompute (-E)" if args.redo_baq else "use stored BQ when available", data)
     threads = sorted({1, args.threads})
     times = {t: [] for t in [0, *threads]}
@@ -253,10 +254,39 @@ def main():
                             joined.extend(line)
                 if joined != (d / "0.1.vcf").read_bytes():
                     raise ValueError("Reassembled TP53 shards differ from the single-thread VCF")
-            # The optional profile comparison is outside the timings.
+            # The optional profile comparison and v2.0.0 thread invariance check are outside timings.
             profile = d / "profile.vcf"
-            subprocess.run([*cmd, "--solver", "profile", "-o", profile, *bams], check=True, **kw)
+            profile_cmd = [
+                *base_cmd,
+                "--min-qval",
+                threshold,
+                "--solver",
+                "profile",
+                "--p-adjust",
+                "bh",
+                "--no-extra-robust",
+                "--extra-min",
+                "0.1",
+                "--sb-snv",
+                "100",
+                "--sb-indel",
+                "100",
+                "--legacy-gt",
+            ]
+            subprocess.run([*profile_cmd, "-o", profile, *bams], check=True, **kw)
             compare_profile(d / "0.1.vcf", profile)
+            v2_threads = max(4, args.threads)
+            v2_cmd = [*base_cmd, *(["--min-qval", threshold] if args.all_fits else [])]
+            v2_1 = d / "v2.1.vcf"
+            v2_t = d / f"v2.{v2_threads}.vcf"
+            subprocess.run([*v2_cmd, "-t", "1", "-o", v2_1, *bams], check=True, **kw)
+            subprocess.run([*v2_cmd, "-t", str(v2_threads), "-o", v2_t, *bams], check=True, **kw)
+            if v2_1.read_bytes() != v2_t.read_bytes():
+                raise ValueError(f"v2.0.0 default output differed between -t 1 and -t {v2_threads}")
+            v2_count = sum(
+                1 for line in v2_1.read_text().splitlines() if line and not line.startswith("#")
+            )
+            print(f"v2.0.0 default: {v2_count} records, bit-identical across -t 1 and -t {v2_threads}.")
         for t, values in times.items():
             label = {0: "legacy", 1: "1 thread"}.get(t, f"{t} threads")
             median = statistics.median(values)

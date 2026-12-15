@@ -46,7 +46,7 @@ values <- function(fields, key) {
     as.numeric(v)
 }
 
-check_fit <- function(fields, dp, y, key, legacy) {
+check_fit <- function(fields, dp, y, key, legacy, p_adjust = "bh") {
     keep <- dp > 0
     if (isTRUE(legacy$extra_rob)) keep <- keep & y <= .2 * dp
     q <- values(fields, key)
@@ -73,7 +73,8 @@ check_fit <- function(fields, dp, y, key, legacy) {
     residuals <- abs(apply(models, 1, function(m) residuals_nb(dp[keep], y[keep], m[1], m[2])))
     scores <- apply(models, 1, function(m) {
         p <- pnbinom(y - 1, mu = dp * m[1], size = 1 / m[2], lower.tail = FALSE)
-        -10 * log10(pmax(1e-100, p.adjust(p, "BH")))
+        adj <- if (p_adjust == "bh") p.adjust(p, "BH") else p
+        -10 * log10(pmax(1e-100, adj))
     })
     lo <- hi <- q
     if (length(other)) {

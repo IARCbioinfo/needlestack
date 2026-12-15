@@ -1,0 +1,8 @@
+run_id	snv_recall	snv_fp	indel_recall	indel_fp	all_recall	all_fp_per_mb	dosage_concordance	nygc_50donor_carrier_recall
+c1_full_v1_default	0.14993	34	0.06827	6	0.14458	9.847	1.0	0.13617
+c1_full_v1_matched	0.14993	34	0.06827	6	0.14458	9.847	1.0	0.13654
+c1_full_v2_compat	0.15021	34	0.07229	6	0.14511	9.847	1.0	0.13716
+c1_full_v2_legacy	0.15021	34	0.07229	6	0.14511	9.847	1.0	0.13716
+c1_full_v2_profile	0.10239	19	0.06024	3	0.09963	5.416	1.0	0.10169
+c1_full_v2_compat_extra	0.27426	37	0.1245	6	0.26446	10.586	0.99801	0.25533
+c1_full_v2_profile_extra	0.23544	29	0.09237	3	0.22608	7.878	0.99767	0.21312
