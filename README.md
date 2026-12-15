@@ -63,14 +63,14 @@ bcftools index results/tp53.vcf.gz
 bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%FILTER\t%INFO/WARN\n' results/tp53.vcf.gz
 ```
 
-With `--legacy-model` (reproducing the historical v1.1 statistical defaults at `--min-qval 50 --p-adjust bh`), Needlestack fits 66 alleles across 7,148 bases and reports 11 PASS records (with default v2.0.0 settings: `--min-qval 65`, `--p-adjust none`, `--extra-robust`, and `SOR` limits `4`/`10`, raw per-sample `QVAL` and stricter strand filtering apply). Four carry [fit warnings](#fit-diagnostics). Under `--legacy-model`, querying `17:7578210` shows three called samples:
+Needlestack fits 65 alleles across 7,148 bases and reports 11 PASS records (66 fits and 11 PASS records under `--legacy-model`). All 11 exclude high-AF carriers from background fitting (`EXTRA_ROBUST_GL`), and five carry additional [fit warnings](#fit-diagnostics). Querying `17:7578210` shows three called samples:
 
 ```sh
 bcftools query -r 17:7578210-7578210 -i 'GT="alt"' \
     -f '[%SAMPLE\t%GT\t%FT\t%DP\t%AO\t%AF\t%QVAL\n]' results/tp53.vcf.gz
 ```
 
-Needlestack calls the C allele in those three samples (`NA07357` has 18 of 41 reads, 44%, genotype `0/1`, `QVAL` 138 under `--p-adjust bh`; `NA12413` sets site `QUAL` 274). A PASS site can still have missing genotypes, so check each sample's `GT` and `FT`.
+Needlestack calls the C allele in those three samples. In `NA07357`, 18 of 41 reads (44%) support C, with genotype `0/1` and `QVAL` 167 (`138` under `--legacy-model`). The highest `QVAL` among accepted calls is 339 in `NA12413` (`274` under `--legacy-model`), which sets the site `QUAL`. A PASS site can still have missing genotypes, so check each sample's `GT` and `FT`.
 
 To plot this substitution, pipe the record to the [plotting script](examples/plot.R) from the source checkout. This step requires base R.
 
@@ -129,7 +129,7 @@ The query prints each sample’s name, QVAL and QVAL_INV. The input must contain
 bcftools view -f PASS -i 'QUAL>=80' results/tp53.vcf.gz
 ```
 
-This retains nine of the 11 TP53 records. Use **FILTER and QUAL together**. On PASS sites, QUAL is the highest score among accepted calls. A rejected sample scoring 1,000 cannot raise a passing call from 52 to 1,000. A filtered record can still have a high diagnostic score.
+This retains eight of the 11 TP53 records (`nine` under `--legacy-model`). Use **FILTER and QUAL together**. On PASS sites, QUAL is the highest score among accepted calls. A rejected sample scoring 1,000 cannot raise a passing call from 52 to 1,000. A filtered record can still have a high diagnostic score.
 
 - `QVAL` measures evidence for an excess of ALT reads via the Phred-scaled upper-tail probability under the fitted background (`--p-adjust none`, default, cohort-size-invariant across `N`), or after per-site Benjamini–Hochberg correction (`--p-adjust bh`). The default calling threshold is `--min-qval 65` (consider `45–55` for small targeted panels and `60–80` for heterogeneous-depth WGS). [At inverted sites](USAGE.md#common-alleles), check `QVAL_INV` for excess **REF** reads.
 - `FORMAT/AF` is the sample's ALT read fraction. `INFO/NS_CALL_FRAC` is the fraction of covered samples called for the tested allele. Neither estimates population allele frequency.

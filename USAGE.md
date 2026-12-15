@@ -187,7 +187,8 @@ Check `INFO/FIT` for the result of fitting and `INFO/WARN` for cautions. Warning
 - **Heterogeneous-depth WGS (e.g. `200×` tumour against `30×` controls)**: Raise `--min-qval` to `60–80` (or match cohort sequencing depth/protocol) to suppress `SIG = 0.001` boundary noise.
 - **Standard `~30×` WGS**: Disjoint indel junction depths can sit right around `28–30×`, so lower `--min-dp` from `30` to `15–20` to avoid dropping true indels.
 - **Small cohorts (`N < 25`)**: Pass `--no-extra-robust` so excluding `10%–50%` of samples does not leave too few background observations.
-- **Ultra-deep cfDNA (`3,000×–50,000×+`)**: Keep extended BAQ enabled and consider `-Q 25` to `30` (cuts clinical donor background calls by ~33–44% at matched sensitivity); passing `-B` (`--no-baq`) is ~3.3× faster with a higher strand-filter burden.
+- **Ultra-deep non-UMI cfDNA (`3,000×–50,000×+`)**: Keep extended BAQ enabled and consider `-Q 25` to `30` (cuts clinical donor background calls by ~33–44% at matched sensitivity); passing `-B` (`--no-baq`) is ~3.3× faster with a higher strand-filter burden.
+- **UMI-collapsed or molecular-consensus cfDNA (`ERR < 10⁻⁵`)**: When consensus deduplication drives most background sample counts to zero, site-wise dispersion frequently clamps to `SIG = 0.001` and inflates `QVAL` on 3–4 molecule artifacts (`Cohort 3C` in [biological validation](benchmarks/validation/README.md)). Require `-Q 25` to `30`, keep samples within a single library and sequencing batch, and apply stricter `--min-qval` or `--min-ao` filtering until empirical-Bayes dispersion pooling (`#202`) lands in v2.1.
 
 To investigate, list the warnings and rerun the **same cohort and targets** with `--solver profile`.
 
