@@ -110,7 +110,33 @@ def fmt_prop(p, digits: int = 5):
     return None if p is None else round(p, digits)
 
 
-def cluster_bootstrap_recall(locus_hits, n_boot: int = 2000, seed: int = 20261213):
+BOOTSTRAP_SEED = 20261213
+BOOTSTRAP_REPLICATES = 2000
+MIN_BOOTSTRAP_CLUSTERS = 50
+
+
+def canon_cluster_key(ck: tuple[str, int]) -> tuple[int, str, int]:
+    """Canonical order-invariant sort key for 100-kb genomic locus clusters `(chrom, pos_1based // 100000)`."""
+    chrom, bin_idx = ck
+    s = chrom[3:] if chrom.startswith("chr") else chrom
+    if s.isdigit():
+        c_ord = int(s)
+    elif s == "X":
+        c_ord = 23
+    elif s == "Y":
+        c_ord = 24
+    elif s in ("M", "MT"):
+        c_ord = 25
+    else:
+        c_ord = 99
+    return (c_ord, chrom, bin_idx)
+
+
+def ordered_cluster_values(cluster_map: dict) -> list:
+    return [cluster_map[k] for k in sorted(cluster_map.keys(), key=canon_cluster_key)]
+
+
+def cluster_bootstrap_recall(locus_hits, n_boot: int = BOOTSTRAP_REPLICATES, seed: int = BOOTSTRAP_SEED):
     if not locus_hits or sum(tot for _, tot in locus_hits) <= 0:
         return (None, None)
     rng = random.Random(seed)
@@ -130,7 +156,7 @@ def cluster_bootstrap_recall(locus_hits, n_boot: int = 2000, seed: int = 2026121
     return (vals[int(0.025 * len(vals))], vals[int(0.975 * len(vals))])
 
 
-def paired_cluster_bootstrap_diff(cluster_pairs, n_boot: int = 2000, seed: int = 20261213):
+def paired_cluster_bootstrap_diff(cluster_pairs, n_boot: int = BOOTSTRAP_REPLICATES, seed: int = BOOTSTRAP_SEED):
     """Paired 100-kb locus-cluster bootstrap 95% CI for (rate_a - rate_b) preserving within-locus correlation."""
     if not cluster_pairs:
         return (None, None, None)
@@ -469,7 +495,7 @@ def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_
             "precision": fmt_prop(prec_p), "precision_wilson_95": fmt_ci(prec_lo, prec_hi),
         }
     if not skip_bootstrap:
-        boot_lo, boot_hi = cluster_bootstrap_recall(list(locus_bins.values()))
+        boot_lo, boot_hi = cluster_bootstrap_recall(ordered_cluster_values(locus_bins))
         summary["ALL"]["recall_cluster_boot_95"] = fmt_ci(boot_lo, boot_hi)
     tot_dos = res["dosage"]["exact_match"] + res["dosage"]["mismatch"]
     dp_p, dp_lo, dp_hi = wilson_ci(res["dosage"]["exact_match"], tot_dos)
@@ -525,7 +551,11 @@ def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=No
                                 strata[tag]["hom_called_het"] += 1
                     else:
                         if cell and (cell["ft"] == "NoFit" or rec["filter"] == "NoFit"):
-                            strata[tag]["abstain_nofit"] += 1
+                            fit_st = str(rec["info"].get("FIT", "UNKNOWN")).split(",")[0]
+                            if fit_st == "SKIPPED":
+                                strata[tag]["abstain_skipped_prefit"] += 1
+                            else:
+                                strata[tag]["abstain_nofit"] += 1
                         elif cell and (cell["ft"] == "NoDepth" or cell["dp"] == 0):
                             strata[tag]["abstain_nodepth"] += 1
                         elif cell and "ModelConflict" in cell["ft"]:
@@ -561,29 +591,39 @@ def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=No
             "true_carriers": tc, "detected_carriers": dc,
             "carrier_recall": fmt_prop(rec_p), "carrier_recall_95": fmt_ci(rec_lo, rec_hi),
             "dosage_concordance": fmt_prop(dos_p), "het_called_hom": c["het_called_hom"], "hom_called_het": c["hom_called_het"],
-            "abstain_lowpower": c["abstain_lowpower"], "abstain_nodepth": c["abstain_nodepth"], "abstain_nofit": c["abstain_nofit"],
+            "abstain_lowpower": c["abstain_lowpower"], "abstain_nodepth": c["abstain_nodepth"],
+            "abstain_skipped_prefit": c["abstain_skipped_prefit"], "abstain_nofit": c["abstain_nofit"],
             "abstain_conflict": c["abstain_conflict"], "abstain_sb": c["abstain_sb"],
             "fp_at_panel_sites": c["fp_at_panel_sites"],
         }
     if not skip_bootstrap and "ALL" in out:
-        blo, bhi = cluster_bootstrap_recall(list(locus_bins.values()))
+        blo, bhi = cluster_bootstrap_recall(ordered_cluster_values(locus_bins))
         out["ALL"]["carrier_recall_cluster_boot_95"] = fmt_ci(blo, bhi)
     out["inv_ref_minor_allele"] = dict(inv_ref_minor)
     return out
 
 
-def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_truth):
-    """Compare binomial LLR vs --legacy-gt 75% rule on the exact same accepted true carriers, stratified by depth and variant class."""
+def compare_dosage_same_carriers(
+    recs_llr,
+    recs_legacy_gt,
+    cohort_samples,
+    nygc_truth,
+    n_boot: int = BOOTSTRAP_REPLICATES,
+    seed: int = BOOTSTRAP_SEED,
+):
+    """Compare binomial LLR vs --legacy-gt 75% rule on the exact same accepted true carriers, with paired 100-kb locus-cluster bootstrap CIs."""
     bucket_names = [
         "ALL", "dp_lt20", "dp_ge20", "SNV", "INDEL",
         "dp_lt20_SNV", "dp_lt20_INDEL", "dp_ge20_SNV", "dp_ge20_INDEL",
         "dp_ge20_SNV_MHC_chr6", "dp_ge20_SNV_nonMHC",
     ]
     buckets = {b: Counter() for b in bucket_names}
+    clusters_by_bucket: dict[str, dict[tuple[str, int], list[int]]] = {
+        b: defaultdict(lambda: [0, 0, 0, 0]) for b in bucket_names
+    }
     hom_called_het_af_bins = Counter()
     examples_dp_ge20_hom_to_het = []
     discordant_indel_hom_to_het = []
-    cluster_err_pairs = defaultdict(lambda: [0, 0, 0, 0])
 
     for key, tinfo in nygc_truth.items():
         r_a, r_b = recs_llr.get(key), recs_legacy_gt.get(key)
@@ -591,6 +631,7 @@ def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_
             continue
         vt = "SNV" if vtype(key[2], key[3]) == "SNV" else "INDEL"
         is_mhc = key[0] == "chr6" and 28500000 <= key[1] <= 33500000
+        ckey = (key[0], key[1] // 100000)
         dos_map = tinfo["dosages"]
         for sm in cohort_samples:
             true_d = dos_map.get(sm)
@@ -607,9 +648,11 @@ def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_
             tags = ["ALL", dp_tag, vt, f"{dp_tag}_{vt}"]
             if dp_tag == "dp_ge20" and vt == "SNV":
                 tags.append("dp_ge20_SNV_MHC_chr6" if is_mhc else "dp_ge20_SNV_nonMHC")
+            err_a = int(ca["alt_dosage"] != true_d)
+            err_b = int(cb["alt_dosage"] != true_d)
             for btag in tags:
                 buckets[btag]["shared_detected_carriers"] += 1
-                buckets[btag][f"true_het" if true_d == 1 else "true_hom"] += 1
+                buckets[btag]["true_het" if true_d == 1 else "true_hom"] += 1
                 for label, d_call in (("llr", ca["alt_dosage"]), ("legacy_gt", cb["alt_dosage"])):
                     if d_call == true_d:
                         buckets[btag][f"{label}_exact"] += 1
@@ -617,6 +660,11 @@ def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_
                         buckets[btag][f"{label}_het_called_hom"] += 1
                     elif true_d == 2 and d_call == 1:
                         buckets[btag][f"{label}_hom_called_het"] += 1
+                cp = clusters_by_bucket[btag][ckey]
+                cp[0] += err_a
+                cp[1] += 1
+                cp[2] += err_b
+                cp[3] += 1
             if true_d == 2 and ca["alt_dosage"] == 1 and ca["dp"] >= 20:
                 af_v = ca["af"]
                 afb = "af_lt0.75" if af_v < 0.75 else ("af_0.75_0.85" if af_v < 0.85 else ("af_0.85_0.90" if af_v < 0.90 else "af_ge0.90"))
@@ -631,41 +679,106 @@ def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_
                         examples_dp_ge20_hom_to_het.append(rec_info)
                     if vt == "INDEL":
                         discordant_indel_hom_to_het.append(rec_info)
-            ckey = (key[0], key[1] // 100000)
-            cp = cluster_err_pairs[ckey]
-            cp[0] += int(ca["alt_dosage"] != true_d)
-            cp[1] += 1
-            cp[2] += int(cb["alt_dosage"] != true_d)
-            cp[3] += 1
 
-    out = {}
+    out: dict = {
+        "bootstrap_specification": {
+            "unit": "100kb_genomic_locus_cluster (chrom, pos_1based // 100000)",
+            "cluster_ordering": "canonical_chromosome_then_100kb_bin",
+            "n_replicates": n_boot,
+            "seed": seed,
+            "quantiles_95": f"empirical_sorted_indices_[{int(0.025 * n_boot)}, {int(0.975 * n_boot)}]_of_{n_boot} (2.5%, 97.5%)",
+            "min_clusters_for_ci": MIN_BOOTSTRAP_CLUSTERS,
+            "rate_estimand": "(sum_c e_{c,binomial_llr} / sum_c n_c) - (sum_c e_{c,legacy_75pct} / sum_c n_c) on identical detected true carriers",
+            "count_estimand": "N_subgroup * error_rate_diff_proportion (ratio-standardized paired error-count difference at observed shared-carrier denominator N_subgroup)",
+        }
+    }
     for btag in bucket_names:
         c = buckets[btag]
         n = c["shared_detected_carriers"]
+        llr_err_tot = c["llr_het_called_hom"] + c["llr_hom_called_het"]
+        leg_err_tot = c["legacy_gt_het_called_hom"] + c["legacy_gt_hom_called_het"]
+        ord_clusters = ordered_cluster_values(clusters_by_bucket[btag])
+        n_cl = len(ord_clusters)
+
+        if btag == "dp_ge20_SNV_MHC_chr6":
+            boot_entry = {
+                "supported": False,
+                "n_locus_clusters_100kb": n_cl,
+                "shared_carrier_denominator": n,
+                "error_count_diff_point": int(llr_err_tot - leg_err_tot),
+                "error_rate_diff_proportion_point": fmt_prop((llr_err_tot - leg_err_tot) / n if n else None, 6),
+                "error_rate_diff_pct_points_point": round(((llr_err_tot - leg_err_tot) / n) * 100.0, 4) if n else None,
+                "reason": "Single 5-Mb MHC region on chr6 (28.5-33.5 Mb) exhibits multi-megabase HLA linkage disequilibrium across <=50 contiguous 100-kb bins; independent 100-kb cluster resampling is not justified.",
+            }
+        elif n_cl < MIN_BOOTSTRAP_CLUSTERS or n <= 0:
+            boot_entry = {
+                "supported": False,
+                "n_locus_clusters_100kb": n_cl,
+                "shared_carrier_denominator": n,
+                "error_count_diff_point": int(llr_err_tot - leg_err_tot),
+                "error_rate_diff_proportion_point": fmt_prop((llr_err_tot - leg_err_tot) / n if n else None, 6),
+                "error_rate_diff_pct_points_point": round(((llr_err_tot - leg_err_tot) / n) * 100.0, 4) if n else None,
+                "reason": f"Only {n_cl} populated 100-kb locus clusters (< {MIN_BOOTSTRAP_CLUSTERS} minimum required for cluster-bootstrap quantiles).",
+            }
+        else:
+            d_pt, d_lo, d_hi = paired_cluster_bootstrap_diff(ord_clusters, n_boot=n_boot, seed=seed)
+            assert d_pt is not None and d_lo is not None and d_hi is not None
+            boot_entry = {
+                "supported": True,
+                "n_locus_clusters_100kb": n_cl,
+                "shared_carrier_denominator": n,
+                "n_replicates": n_boot,
+                "seed": seed,
+                "error_rate_diff_proportion": {
+                    "point": fmt_prop(d_pt, 6),
+                    "ci_95": fmt_ci(d_lo, d_hi, 6),
+                    "units": "error_proportion (binomial_llr - legacy_75pct_gt)",
+                },
+                "error_rate_diff_pct_points": {
+                    "point": round(d_pt * 100.0, 4),
+                    "ci_95": [round(d_lo * 100.0, 4), round(d_hi * 100.0, 4)],
+                    "units": "percentage_points (binomial_llr - legacy_75pct_gt)",
+                },
+                "error_count_diff_at_observed_n": {
+                    "point": int(llr_err_tot - leg_err_tot),
+                    "ci_95": [round(d_lo * n, 1), round(d_hi * n, 1)],
+                    "ci_95_rounded_int": [int(round(d_lo * n)), int(round(d_hi * n))],
+                    "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)",
+                },
+            }
+
         out[btag] = {
             "shared_detected_carriers": n,
+            "n_locus_clusters_100kb": n_cl,
             "true_het": c["true_het"],
             "true_hom": c["true_hom"],
             "binomial_llr": {
                 "exact": c["llr_exact"],
-                "total_errors": c["llr_het_called_hom"] + c["llr_hom_called_het"],
+                "total_errors": llr_err_tot,
                 "concordance": fmt_prop(c["llr_exact"] / n if n else None),
                 "het_called_hom": c["llr_het_called_hom"],
                 "hom_called_het": c["llr_hom_called_het"],
             },
             "legacy_75pct_gt": {
                 "exact": c["legacy_gt_exact"],
-                "total_errors": c["legacy_gt_het_called_hom"] + c["legacy_gt_hom_called_het"],
+                "total_errors": leg_err_tot,
                 "concordance": fmt_prop(c["legacy_gt_exact"] / n if n else None),
                 "het_called_hom": c["legacy_gt_het_called_hom"],
                 "hom_called_het": c["legacy_gt_hom_called_het"],
             },
+            "paired_cluster_bootstrap_95": boot_entry,
         }
-    diff_pt, diff_lo, diff_hi = paired_cluster_bootstrap_diff(list(cluster_err_pairs.values()))
-    out["ALL"]["error_rate_diff_llr_minus_legacy_cluster_boot_95"] = {
-        "point": fmt_prop(diff_pt, 6),
-        "ci_95": fmt_ci(diff_lo, diff_hi, 6),
-    }
+        if btag == "ALL":
+            if boot_entry["supported"]:
+                out["ALL"]["error_rate_diff_llr_minus_legacy_cluster_boot_95"] = {
+                    "point": boot_entry["error_rate_diff_proportion"]["point"],
+                    "ci_95": boot_entry["error_rate_diff_proportion"]["ci_95"],
+                }
+            else:
+                out["ALL"]["error_rate_diff_llr_minus_legacy_cluster_boot_95"] = {
+                    "point": boot_entry["error_rate_diff_proportion_point"],
+                    "ci_95": None,
+                }
     indel_afs = [r["af"] for r in discordant_indel_hom_to_het]
     out["dp_ge20_llr_hom_called_het_af_breakdown"] = dict(sorted(hom_called_het_af_bins.items()))
     out["dp_ge20_discordant_indel_hom_to_het_summary"] = {
@@ -874,7 +987,7 @@ def evaluate_somatic_paired(
             "germline_leaked_as_somatic": gl_leaked if grp == "ALL" else None,
         }
     fp_all = counts["ALL"]["fp_somatic"]
-    sboot_lo, sboot_hi = cluster_bootstrap_recall(list(locus_bins.values()))
+    sboot_lo, sboot_hi = cluster_bootstrap_recall(ordered_cluster_values(locus_bins))
     out["ALL"]["recall_cluster_boot_95"] = fmt_ci(sboot_lo, sboot_hi)
     out["ALL"]["ct_ga_fp_count"] = ct_ga_fp
     out["ALL"]["snv_fp_count"] = snv_fp_total
@@ -957,7 +1070,7 @@ def evaluate_cfdna_lbx(
     )
     tot = tp + fn
     rp, rlo, rhi = wilson_ci(tp, tot)
-    cboot_lo, cboot_hi = cluster_bootstrap_recall(list(locus_bins.values()))
+    cboot_lo, cboot_hi = cluster_bootstrap_recall(ordered_cluster_values(locus_bins))
     return {
         "nominal_dilution": nominal_dilution,
         "empirical_dilution": empirical_dilution,
@@ -1204,6 +1317,7 @@ def validate_suite_completeness(
     strict: bool = True,
     issue201_subdir: str = "runs_issue201",
     check_cross_suite: bool = True,
+    task_filter: str | None = None,
 ) -> dict:
     """Live provenance, VCF sample-column, option-header, and cross-suite dependency audit."""
     from run import (
@@ -1259,7 +1373,18 @@ def validate_suite_completeness(
 
             vcheck = inspect_vcf_integrity(vpath)
             ver = verify_task_against_spec(
-                sp, meta, vcheck, vpath, ref_fasta, b_digest, prov_sum, live_prov, default_threads=default_threads
+                sp,
+                meta,
+                vcheck,
+                vpath,
+                ref_fasta,
+                b_digest,
+                prov_sum,
+                live_prov,
+                default_threads=default_threads,
+                dcache=dcache,
+                v1_dir=v1_dir,
+                converter_bin=converter_bin,
             )
             if not ver["verified_for_reuse"]:
                 c["mismatch_or_stale"] += 1
@@ -1275,7 +1400,13 @@ def validate_suite_completeness(
 
     suite_caps = base_caps if suite == "baseline" else cur_caps
     s1, s2 = build_specs(work_dir, default_threads, suite=suite, ns2_caps=suite_caps, issue201_subdir=issue201_subdir)
-    primary_counts, problems = _audit_spec_list([*s1, *s2], suite)
+    eval_specs = [*s1, *s2]
+    if task_filter:
+        rx_tf = re.compile(task_filter)
+        eval_specs = [sp for sp in eval_specs if rx_tf.search(sp["task_id"])]
+        if not eval_specs:
+            raise RuntimeError(f"No tasks in suite {suite!r} matched task_filter={task_filter!r}")
+    primary_counts, problems = _audit_spec_list(eval_specs, suite)
 
     cross_audits: dict[str, dict] = {}
     if check_cross_suite:
@@ -1901,6 +2032,37 @@ def self_test():
     assert dils["SEQC2_SampleDf_ultralowVAF"]["nominal_dilution"] == 0.20
     assert len(load_fixed_sampleb_germline({})) == 29
 
+    # Finding 3.C unit check: paired 100-kb locus-cluster dosage bootstrap exports deterministic rate & count CIs
+    # across >=50 independent clusters, is invariant to truth-dict insertion order, and excludes single-region MHC chr6.
+    dos_llr, dos_leg, dos_truth = {}, {}, {}
+    for cl_i in range(60):
+        pos = cl_i * 100000 + 500
+        k_snv = ("chr1", pos, "A", "G")
+        # In first 18 clusters, legacy_75pct makes a het_called_hom error at DP=12 while binomial LLR gets exact 0/1.
+        leg_dos = 2 if cl_i < 18 else 1
+        dos_llr[k_snv] = {
+            "inv_ref": False, "filter": "PASS", "err": 1e-3,
+            "samples": {"S0": {"dp": 12, "ro": 3, "ao": 9, "af": 0.75, "tested_pos": True, "alt_dosage": 1}},
+        }
+        dos_leg[k_snv] = {
+            "inv_ref": False, "filter": "PASS", "err": 1e-3,
+            "samples": {"S0": {"dp": 12, "ro": 3, "ao": 9, "af": 0.75, "tested_pos": True, "alt_dosage": leg_dos}},
+        }
+        dos_truth[k_snv] = {"dosages": {"S0": 1}}
+    k_mhc = ("chr6", 30000000, "C", "T")
+    dos_llr[k_mhc] = {"inv_ref": False, "filter": "PASS", "err": 1e-3, "samples": {"S0": {"dp": 40, "ro": 20, "ao": 20, "af": 0.5, "tested_pos": True, "alt_dosage": 1}}}
+    dos_leg[k_mhc] = {"inv_ref": False, "filter": "PASS", "err": 1e-3, "samples": {"S0": {"dp": 40, "ro": 20, "ao": 20, "af": 0.5, "tested_pos": True, "alt_dosage": 1}}}
+    dos_truth[k_mhc] = {"dosages": {"S0": 1}}
+
+    df_fwd = compare_dosage_same_carriers(dos_llr, dos_leg, ["S0"], dos_truth)
+    df_rev = compare_dosage_same_carriers(dos_llr, dos_leg, ["S0"], dict(reversed(list(dos_truth.items()))))
+    assert df_fwd["ALL"]["paired_cluster_bootstrap_95"] == df_rev["ALL"]["paired_cluster_bootstrap_95"]
+    b_all = df_fwd["ALL"]["paired_cluster_bootstrap_95"]
+    assert b_all["supported"] is True and b_all["n_locus_clusters_100kb"] == 61
+    assert b_all["error_count_diff_at_observed_n"]["point"] == -18
+    assert b_all["error_count_diff_at_observed_n"]["ci_95"][1] < 0
+    assert df_fwd["dp_ge20_SNV_MHC_chr6"]["paired_cluster_bootstrap_95"]["supported"] is False
+
     # Fresh miniature end-to-end test: stage targets -> run --stage 1 (auto prepare_derived_inputs + 553c3f3 mock check)
     # -> validate_suite_completeness (legitimate 0-record VCF vs missing/stale VCF) -> evaluate.
     _mini_end_to_end_self_test()
@@ -2022,6 +2184,40 @@ def _mini_end_to_end_self_test():
             c15_q999, json.loads((v_c1.parent / "metrics.json").read_text()), vc1_info, v_c1, ref, b_sha, ps999, pk999, default_threads=2
         )
         assert tampered_check["status"] == "MISMATCH" and tampered_check["verified_for_reuse"] is False, tampered_check
+
+        # Finding 3.A strict suite rejection tests: validate_suite_completeness(strict=True) MUST pass on clean Schema-3
+        # output and MUST raise RuntimeError on all four reviewer counterexamples (zeroed provenance_key, tampered command
+        # `--min-qval 999`, missing vcf_sha256, and flipped reheader_to_first_bam)!
+        aud_c15_ok = validate_suite_completeness(
+            root, ref, ns_bin, suite="release", default_threads=2, strict=True,
+            check_cross_suite=False, task_filter=r"^c1_core_n15_v200$",
+        )
+        assert aud_c15_ok["all_valid"] and aud_c15_ok["counts"]["verified_contemporaneous"] == 1, aud_c15_ok
+        orig_m_bytes = (v_c1.parent / "metrics.json").read_bytes()
+        orig_m_dict = json.loads(orig_m_bytes)
+        for label_3a, bad_meta in [
+            ("zero_provenance_key", {**orig_m_dict, "provenance_key": "0" * 64}),
+            ("tampered_command_q999", {**orig_m_dict, "command": [*orig_m_dict["command"], "--min-qval", "999"]}),
+            ("missing_vcf_sha256", {k: v for k, v in orig_m_dict.items() if k != "vcf_sha256"}),
+            ("flipped_reheader_flag", {
+                **orig_m_dict,
+                "reheader_to_first_bam": True,
+                "provenance_inputs": {
+                    **orig_m_dict["provenance_inputs"],
+                    "effective_options": {**orig_m_dict["provenance_inputs"]["effective_options"], "reheader_to_first_bam": True},
+                },
+            }),
+        ]:
+            (v_c1.parent / "metrics.json").write_text(json.dumps(bad_meta, indent=2))
+            try:
+                validate_suite_completeness(
+                    root, ref, ns_bin, suite="release", default_threads=2, strict=True,
+                    check_cross_suite=False, task_filter=r"^c1_core_n15_v200$",
+                )
+                raise AssertionError(f"Expected strict suite completeness check to reject {label_3a}")
+            except RuntimeError:
+                pass
+        (v_c1.parent / "metrics.json").write_bytes(orig_m_bytes)
 
         # Finding A3: mock a 553c3f3 binary that rejects --p-adjust, --legacy-gt, and --no-extra-robust,
         # and verify `run.py --suite baseline --stage 1` succeeds end-to-end!

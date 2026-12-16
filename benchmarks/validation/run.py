@@ -277,6 +277,366 @@ def compute_provenance_key(
     return key
 
 
+def _is_sha256_hex(val: object) -> bool:
+    return isinstance(val, str) and len(val) == 64 and all(c in "0123456789abcdef" for c in val)
+
+
+def _compute_legacy_schema1_keys(
+    spec: dict,
+    ref_fasta: Path,
+    bin_digest: str,
+    dcache: DigestCache | None = None,
+) -> set[str]:
+    """Recompute historical Schema-1 (11f1993 runs_v2_0_0/) provenance key(s), accepting symlinked FASTA basenames."""
+    dc = dcache or DigestCache(None)
+    bed_path = Path(spec["bed"]) if spec.get("bed") else None
+    bed_digest = dc.digest(bed_path) if (bed_path and bed_path.exists()) else str(spec.get("bed", ""))
+    bams_meta = []
+    for b in spec.get("bams", []):
+        bp = Path(b)
+        st = bp.stat() if bp.exists() else None
+        bams_meta.append([bp.name, st.st_size if st else -1])
+    src_vcf = Path(spec["count_source_vcf"]) if spec.get("count_source_vcf") else None
+    src_digest = dc.digest(src_vcf) if (src_vcf and src_vcf.exists()) else str(spec.get("count_source_vcf", ""))
+    ref_names = {ref_fasta.name}
+    if ref_fasta.exists():
+        ref_names.add(ref_fasta.resolve().name)
+    keys: set[str] = set()
+    for rname in ref_names:
+        payload = {
+            "suite": spec.get("suite", "release"),
+            "task_id": spec["task_id"],
+            "engine": spec["engine"],
+            "binary_sha256": bin_digest if spec["engine"].startswith("v2_") else "v1.1_nextflow",
+            "reference_name": rname,
+            "bed_sha256": bed_digest,
+            "count_source_sha256": src_digest,
+            "bams": bams_meta,
+            "pairs": [list(p) for p in (spec.get("pairs") or [])],
+            "solver": spec.get("solver"),
+            "min_qval": spec.get("min_qval"),
+            "extra_robust": spec.get("extra_robust"),
+            "max_depth": spec.get("max_depth"),
+            "sb_snv": spec.get("sb_snv"),
+            "sb_indel": spec.get("sb_indel"),
+            "reheader_to_first_bam": bool(spec.get("reheader_to_first_bam", False)),
+            "extra_args": list(spec.get("extra_args") or []),
+        }
+        keys.add(hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest())
+    return keys
+
+
+def _compute_legacy_schema2_key(
+    spec: dict,
+    ref_fasta: Path,
+    bin_digest: str,
+    recorded_target_seq_sha256: str,
+    dcache: DigestCache | None = None,
+    v1_dir: Path | None = None,
+    converter_bin: Path | None = None,
+) -> str:
+    """Recompute historical Schema-2 (9e73ec0 runs_issue201 Stage-1 BAM) provenance key against live spec & inputs."""
+    dc = dcache or DigestCache(None)
+    bed_path = Path(spec["bed"]) if spec.get("bed") else None
+    bed_digest = dc.digest(bed_path) if (bed_path and bed_path.exists()) else f"missing:{Path(spec['bed']).name}" if spec.get("bed") else None
+    fai_path = Path(f"{ref_fasta.resolve()}.fai") if ref_fasta.exists() else None
+    ref_fai_digest = sha256_file(fai_path) if (fai_path and fai_path.exists()) else None
+    bams_meta = []
+    for b in spec.get("bams", []):
+        bp = Path(b)
+        if bp.exists():
+            bai = Path(f"{bp}.bai")
+            if not bai.exists():
+                bai = bp.with_suffix(".bai")
+            bams_meta.append({
+                "name": bp.name,
+                "samples": dc.bam_samples(bp),
+                "bam_sha256": dc.digest(bp),
+                "bai_sha256": dc.digest(bai) if bai.exists() else "missing",
+            })
+        else:
+            bams_meta.append({"name": bp.name, "samples": [bp.stem], "bam_sha256": "missing", "bai_sha256": "missing"})
+    src_vcf = Path(spec["count_source_vcf"]) if spec.get("count_source_vcf") else None
+    src_digest = dc.digest(src_vcf) if (src_vcf and src_vcf.exists()) else (f"missing:{src_vcf.name}" if src_vcf else None)
+    extra_args = list(spec.get("extra_args") or [])
+    engine = spec["engine"]
+    exec_id = (
+        {"kind": engine, "binary_sha256": bin_digest}
+        if engine.startswith("v2_")
+        else {"kind": "v1.1_nextflow", **v1_pipeline_identity(v1_dir, converter_bin)}
+    )
+    effective_options = {
+        "threads": int(spec.get("threads", 8)),
+        "solver": "legacy" if "--legacy-model" in extra_args else spec.get("solver", "v1.1" if engine == "v1.1_nextflow" else "compat"),
+        "min_qval": spec.get("min_qval"),
+        "extra_robust": spec.get("extra_robust"),
+        "max_depth": spec.get("max_depth"),
+        "sb_snv": spec.get("sb_snv"),
+        "sb_indel": spec.get("sb_indel"),
+        "reheader_to_first_bam": bool(spec.get("reheader_to_first_bam", False)),
+        "canonical_stat_model": spec.get("canonical_stat_model"),
+        "extra_args": extra_args,
+    }
+    payload = {
+        "provenance_schema": 2,
+        "suite": spec.get("suite", "release"),
+        "task_id": spec["task_id"],
+        "executable": exec_id,
+        "effective_options": effective_options,
+        "reference_fai_sha256": ref_fai_digest,
+        "reference_target_seq_sha256": recorded_target_seq_sha256,
+        "bed_sha256": bed_digest,
+        "count_source_sha256": src_digest,
+        "pairs": [list(p) for p in (spec.get("pairs") or [])],
+        "bams": bams_meta,
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def verify_recorded_command(
+    cmd: object,
+    spec: dict,
+    ref_fasta: Path,
+    exp_settings: dict,
+    default_threads: int = 32,
+) -> list[str]:
+    """Parse recorded CLI argv and verify every normalized effective option against `spec` and `exp_settings`."""
+    if not isinstance(cmd, list) or len(cmd) < 2 or not all(isinstance(x, str) for x in cmd):
+        return ["CMD_INVALID_ARGV"]
+    errs: list[str] = []
+    engine = spec["engine"]
+    exp_threads = int(spec.get("threads", default_threads))
+
+    if engine == "v1.1_nextflow":
+        if cmd[:2] != ["nextflow", "run"] or len(cmd) < 3 or Path(cmd[2]).name != "needlestack.nf":
+            return [f"CMD_V1_HEAD_MISMATCH:{cmd[:3]!r}"]
+        v1_threads = None
+        v1_qval = 50.0
+        v1_extra = False
+        v1_pairs = False
+        v1_bed_name = None
+        v1_sb_snv = 100.0
+        v1_sb_indel = 100.0
+        i = 3
+        while i < len(cmd):
+            a = cmd[i]
+            if a in ("--input_bams", "--ref", "--output_folder", "--output_vcf", "--plots", "-w"):
+                if i + 1 >= len(cmd):
+                    return [f"CMD_TRUNCATED_OPT:{a}"]
+                i += 2
+            elif a == "--bed":
+                if i + 1 >= len(cmd):
+                    return ["CMD_TRUNCATED_OPT:--bed"]
+                v1_bed_name = Path(cmd[i + 1]).name
+                i += 2
+            elif a == "--nsplit":
+                if i + 1 >= len(cmd):
+                    return ["CMD_TRUNCATED_OPT:--nsplit"]
+                v1_threads = int(cmd[i + 1])
+                i += 2
+            elif a == "--min_qval":
+                if i + 1 >= len(cmd):
+                    return ["CMD_TRUNCATED_OPT:--min_qval"]
+                v1_qval = float(cmd[i + 1])
+                i += 2
+            elif a == "--extra_robust_gl":
+                v1_extra = True
+                i += 1
+            elif a == "--tn_pairs":
+                if i + 1 >= len(cmd):
+                    return ["CMD_TRUNCATED_OPT:--tn_pairs"]
+                v1_pairs = True
+                i += 2
+            elif a == "--sb_snv":
+                if i + 1 >= len(cmd):
+                    return ["CMD_TRUNCATED_OPT:--sb_snv"]
+                v1_sb_snv = float(cmd[i + 1])
+                i += 2
+            elif a == "--sb_indel":
+                if i + 1 >= len(cmd):
+                    return ["CMD_TRUNCATED_OPT:--sb_indel"]
+                v1_sb_indel = float(cmd[i + 1])
+                i += 2
+            else:
+                errs.append(f"CMD_UNEXPECTED_V1_ARG:{a}")
+                i += 1
+        if v1_threads != exp_threads:
+            errs.append(f"CMD_THREADS_MISMATCH:{v1_threads}!={exp_threads}")
+        if spec.get("bed") and v1_bed_name != Path(spec["bed"]).name:
+            errs.append(f"CMD_BED_NAME_MISMATCH:{v1_bed_name}!={Path(spec['bed']).name}")
+        if abs(v1_qval - exp_settings["min_qval"]) > 1e-9:
+            errs.append(f"CMD_MIN_QVAL_MISMATCH:{v1_qval}!={exp_settings['min_qval']}")
+        if v1_extra != exp_settings["extra_robust"]:
+            errs.append(f"CMD_EXTRA_ROBUST_MISMATCH:{v1_extra}!={exp_settings['extra_robust']}")
+        if v1_pairs != bool(spec.get("pairs")):
+            errs.append(f"CMD_PAIRS_MISMATCH:{v1_pairs}!={bool(spec.get('pairs'))}")
+        if abs(v1_sb_snv - exp_settings["sb_snv"]) > 1e-9:
+            errs.append(f"CMD_SB_SNV_MISMATCH:{v1_sb_snv}!={exp_settings['sb_snv']}")
+        if abs(v1_sb_indel - exp_settings["sb_indel"]) > 1e-9:
+            errs.append(f"CMD_SB_INDEL_MISMATCH:{v1_sb_indel}!={exp_settings['sb_indel']}")
+        return errs
+
+    exp_sub = "call" if engine == "v2_native" else "annotate"
+    if cmd[1] != exp_sub:
+        return [f"CMD_SUBCOMMAND_MISMATCH:{cmd[1]}!={exp_sub}"]
+
+    # Initialize from binary compiled-in defaults (553c3f3 baseline defaults iff canonical_stat_model specifies pre-calibration BH).
+    csm = spec.get("canonical_stat_model") or {}
+    is_legacy_bin_defaults = (spec.get("suite") == "baseline") and (csm.get("p_adjust") == "bh")
+    parsed = {
+        "solver": "compat",
+        "p_adjust": "bh" if is_legacy_bin_defaults else "none",
+        "min_qval": 50.0 if is_legacy_bin_defaults else 65.0,
+        "min_dp": 30,
+        "min_ao": 3,
+        "min_af": 0.0,
+        "extra_robust": False if is_legacy_bin_defaults else True,
+        "extra_af": 0.2,
+        "extra_min": 0.1 if is_legacy_bin_defaults else 0.0,
+        "extra_max": 0.5,
+        "min_bq": 13,
+        "min_mapq": 0,
+        "max_depth": 0,
+        "baq": True,
+        "redo_baq": False,
+        "all_snvs": False,
+        "indels": True,
+        "sb_type": "SOR",
+        "sb_snv": 100.0 if is_legacy_bin_defaults else 4.0,
+        "sb_indel": 100.0 if is_legacy_bin_defaults else 10.0,
+        "legacy_gt": True if is_legacy_bin_defaults else False,
+        "paired": False,
+    }
+    cmd_threads = None
+    cmd_ref_name = None
+    cmd_bed_name = None
+    has_bam_list = False
+    has_output = False
+    saw_solver = False
+    saw_legacy_model = False
+    pos_args: list[str] = []
+
+    i = 2
+    try:
+        while i < len(cmd):
+            a = cmd[i]
+            if a in ("--threads", "-t"):
+                cmd_threads = int(cmd[i + 1]); i += 2
+            elif a in ("--reference", "-f"):
+                cmd_ref_name = Path(cmd[i + 1]).name; i += 2
+            elif a in ("--bed", "-L"):
+                cmd_bed_name = Path(cmd[i + 1]).name; i += 2
+            elif a in ("--bam-list", "-b"):
+                has_bam_list = True; i += 2
+            elif a in ("--output", "-o"):
+                has_output = True; i += 2
+            elif a in ("--output-type", "-O", "--io-threads"):
+                i += 2
+            elif a == "--force":
+                i += 1
+            elif a == "--pairs":
+                parsed["paired"] = True; i += 2
+            elif a == "--legacy-model":
+                saw_legacy_model = True
+                parsed.update({
+                    "solver": "legacy", "p_adjust": "bh", "min_qval": 50.0,
+                    "extra_robust": False, "extra_min": 0.1, "legacy_gt": True,
+                    "sb_snv": 1000.0 if parsed["sb_type"] == "FS" else 100.0,
+                    "sb_indel": 1000.0 if parsed["sb_type"] == "FS" else 100.0,
+                })
+                i += 1
+            elif a == "--solver":
+                saw_solver = True
+                parsed["solver"] = cmd[i + 1]; i += 2
+            elif a == "--p-adjust":
+                parsed["p_adjust"] = cmd[i + 1]; i += 2
+            elif a == "--min-qval":
+                parsed["min_qval"] = float(cmd[i + 1]); i += 2
+            elif a == "--min-dp":
+                parsed["min_dp"] = int(cmd[i + 1]); i += 2
+            elif a == "--min-ao":
+                parsed["min_ao"] = int(cmd[i + 1]); i += 2
+            elif a == "--min-af":
+                parsed["min_af"] = float(cmd[i + 1]); i += 2
+            elif a == "--extra-robust":
+                parsed["extra_robust"] = True; i += 1
+            elif a == "--no-extra-robust":
+                parsed["extra_robust"] = False; i += 1
+            elif a == "--extra-af":
+                parsed["extra_af"] = float(cmd[i + 1]); i += 2
+            elif a == "--extra-min":
+                parsed["extra_min"] = float(cmd[i + 1]); i += 2
+            elif a == "--extra-max":
+                parsed["extra_max"] = float(cmd[i + 1]); i += 2
+            elif a in ("-Q", "--min-baseq"):
+                parsed["min_bq"] = int(cmd[i + 1]); i += 2
+            elif a in ("-q", "--min-mapq"):
+                parsed["min_mapq"] = int(cmd[i + 1]); i += 2
+            elif a in ("-d", "--max-depth"):
+                parsed["max_depth"] = int(cmd[i + 1]); i += 2
+            elif a in ("-B", "--no-baq"):
+                parsed["baq"] = False; parsed["redo_baq"] = False; i += 1
+            elif a in ("-E", "--redo-baq"):
+                parsed["baq"] = True; parsed["redo_baq"] = True; i += 1
+            elif a == "--all-snvs":
+                parsed["all_snvs"] = True; i += 1
+            elif a == "--no-indels":
+                parsed["indels"] = False; i += 1
+            elif a == "--sb-type":
+                parsed["sb_type"] = cmd[i + 1]; i += 2
+            elif a == "--sb-snv":
+                parsed["sb_snv"] = float(cmd[i + 1]); i += 2
+            elif a == "--sb-indel":
+                parsed["sb_indel"] = float(cmd[i + 1]); i += 2
+            elif a == "--legacy-gt":
+                parsed["legacy_gt"] = True; i += 1
+            elif a.startswith("-"):
+                errs.append(f"CMD_UNEXPECTED_OPTION:{a}")
+                i += 1
+            else:
+                pos_args.append(a)
+                i += 1
+    except (IndexError, ValueError) as exc:
+        return [f"CMD_PARSE_ERROR:{exc}"]
+
+    if saw_solver and saw_legacy_model:
+        errs.append("CMD_CONFLICTING_SOLVER_AND_LEGACY_MODEL")
+    if cmd_threads != exp_threads:
+        errs.append(f"CMD_THREADS_MISMATCH:{cmd_threads}!={exp_threads}")
+    if not has_output:
+        errs.append("CMD_MISSING_OUTPUT_FLAG")
+
+    if engine == "v2_native":
+        valid_ref_names = {ref_fasta.name}
+        if ref_fasta.exists():
+            valid_ref_names.add(ref_fasta.resolve().name)
+        if cmd_ref_name not in valid_ref_names:
+            errs.append(f"CMD_REF_NAME_MISMATCH:{cmd_ref_name}!={sorted(valid_ref_names)}")
+        if spec.get("bed") and cmd_bed_name != Path(spec["bed"]).name:
+            errs.append(f"CMD_BED_NAME_MISMATCH:{cmd_bed_name}!={Path(spec['bed']).name}")
+        if not has_bam_list and len(pos_args) != len(spec.get("bams", [])):
+            errs.append("CMD_MISSING_BAM_INPUTS")
+        if has_bam_list and pos_args:
+            errs.append(f"CMD_UNEXPECTED_POSITIONAL_ARGS:{pos_args}")
+        check_keys = tuple(parsed.keys())
+    else:
+        if cmd_ref_name is not None or cmd_bed_name is not None or has_bam_list:
+            errs.append("CMD_UNEXPECTED_CALL_INPUT_FLAGS_ON_ANNOTATE")
+        if len(pos_args) != 1:
+            errs.append(f"CMD_ANNOTATE_POSITIONAL_COUNT:{len(pos_args)}")
+        # Check every statistical & filtering option on annotate as well so unexpected flags (e.g. --min-qval 999) fail closed.
+        check_keys = tuple(parsed.keys())
+
+    for k in check_keys:
+        pv, ev = parsed[k], exp_settings[k]
+        if isinstance(ev, float):
+            if abs(float(pv) - ev) > 1e-9:
+                errs.append(f"CMD_EFFECTIVE_MISMATCH:{k}:{pv}!={ev}")
+        elif pv != ev:
+            errs.append(f"CMD_EFFECTIVE_MISMATCH:{k}:{pv}!={ev}")
+    return errs
+
+
 def parse_sq_header(hdr_text: str) -> list[tuple[str, int]]:
     out = []
     for ln in hdr_text.splitlines():
@@ -1332,16 +1692,30 @@ def run_single_task(
         except json.JSONDecodeError:
             existing = {}
         vcf_check = inspect_vcf_integrity(out_vcf)
+        ver = verify_task_against_spec(
+            spec,
+            existing,
+            vcf_check,
+            out_vcf,
+            ref_fasta,
+            bin_digest,
+            prov_summary,
+            prov_key,
+            default_threads=int(spec.get("threads", 8)),
+            dcache=dcache,
+            v1_dir=v1_dir,
+            converter_bin=converter_bin,
+        )
         if (
-            existing.get("status") == "OK"
-            and existing.get("provenance_key") == prov_key
-            and vcf_check["valid_header"]
-            and vcf_check["n_records"] == existing.get("n_emitted_records")
-            and (existing.get("vcf_sha256") in (None, vcf_check["vcf_sha256"]))
+            existing.get("provenance_schema") == PROVENANCE_SCHEMA
+            and _is_sha256_hex(existing.get("vcf_sha256"))
+            and existing.get("vcf_sha256") == vcf_check.get("vcf_sha256")
+            and ver["status"] == "VERIFIED_CONTEMPORANEOUS"
+            and ver["verified_for_reuse"] is True
         ):
             print(f"[SKIP] {task_id} matches provenance {prov_key[:12]}", flush=True)
             return
-        print(f"[RERUN] {task_id} cache invalidated (provenance or output changed)", flush=True)
+        print(f"[RERUN] {task_id} cache invalidated ({ver['status']}: {ver['reasons'][:3]})", flush=True)
 
     env = os.environ.copy()
     if converter_bin:
@@ -1487,6 +1861,7 @@ def run_single_task(
             "vcf_sha256": vcf_check["vcf_sha256"],
             "solver": expected_effective_settings(spec)["solver"],
             "threads": threads,
+            "reheader_to_first_bam": bool(spec.get("reheader_to_first_bam", False)),
             "n_bams": len(spec.get("bams", [])),
             "pairs": spec.get("pairs") or [],
             "extra_args": extra_args,
@@ -1511,12 +1886,21 @@ def verify_task_against_spec(
     prov_summary: dict,
     live_prov_key: str,
     default_threads: int = 32,
+    dcache: DigestCache | None = None,
+    v1_dir: Path | None = None,
+    converter_bin: Path | None = None,
 ) -> dict:
-    """Verify an existing task directory against `spec` using metrics, embedded VCF headers, sample order, and input digests/mtimes."""
+    """Fail-closed task verifier: Schema-3 tasks must satisfy every contemporary check; historical tiers apply only to genuine historical schemas."""
     reasons: list[str] = []
     missing_fields: list[str] = []
     engine = spec["engine"]
     exp = expected_effective_settings(spec)
+    exp_reheader = bool(spec.get("reheader_to_first_bam", False))
+    rec_schema = meta.get("provenance_schema")
+
+    # Reject unsupported future or malformed provenance_schema values immediately.
+    if rec_schema is not None and (isinstance(rec_schema, bool) or not isinstance(rec_schema, int) or rec_schema not in (1, 2, PROVENANCE_SCHEMA)):
+        reasons.append(f"UNSUPPORTED_PROVENANCE_SCHEMA:{rec_schema!r}")
 
     if meta.get("task_id") != spec["task_id"]:
         reasons.append(f"TASK_ID_MISMATCH:{meta.get('task_id')}!={spec['task_id']}")
@@ -1547,8 +1931,13 @@ def verify_task_against_spec(
     elif vcheck["n_records"] != meta.get("n_emitted_records"):
         reasons.append(f"RECORD_COUNT_MISMATCH:{vcheck['n_records']}!={meta.get('n_emitted_records')}")
 
-    if meta.get("vcf_sha256") is not None and vcheck.get("vcf_sha256") != meta.get("vcf_sha256"):
-        reasons.append("VCF_SHA256_MISMATCH")
+    if "vcf_sha256" in meta and meta.get("vcf_sha256") is not None:
+        if not _is_sha256_hex(meta.get("vcf_sha256")) or vcheck.get("vcf_sha256") != meta.get("vcf_sha256"):
+            reasons.append("VCF_SHA256_MISMATCH")
+    elif rec_schema in (2, PROVENANCE_SCHEMA):
+        reasons.append("MISSING_CONTEMPORARY_VCF_SHA256")
+    else:
+        missing_fields.append("vcf_sha256")
 
     expected_samples = prov_summary["ordered_samples"]
     if expected_samples and vcheck["samples"] != expected_samples:
@@ -1562,8 +1951,12 @@ def verify_task_against_spec(
     hm = vcheck.get("header_meta", {})
     if engine.startswith("v2_"):
         if recorded_bin_sha:
-            if expected_bin_digest not in ("missing", "") and recorded_bin_sha != expected_bin_digest:
+            if not _is_sha256_hex(recorded_bin_sha):
+                reasons.append("INVALID_BINARY_SHA256")
+            elif expected_bin_digest not in ("missing", "") and recorded_bin_sha != expected_bin_digest:
                 reasons.append("BINARY_SHA256_MISMATCH")
+        elif rec_schema in (1, 2, PROVENANCE_SCHEMA) or "provenance_key" in meta:
+            reasons.append("MISSING_BINARY_SHA256")
         else:
             missing_fields.append("binary_sha256")
             if not str(hm.get("source", "")).startswith("needlestack-2."):
@@ -1577,23 +1970,31 @@ def verify_task_against_spec(
         reasons.append(f"METRICS_MIN_QVAL_MISMATCH:{meta['min_qval']}!={exp['min_qval']}")
     if "extra_robust" in meta and meta["extra_robust"] is not None and bool(meta["extra_robust"]) != exp["extra_robust"]:
         reasons.append(f"METRICS_EXTRA_ROBUST_MISMATCH:{meta['extra_robust']}!={exp['extra_robust']}")
+    if "reheader_to_first_bam" in meta and meta["reheader_to_first_bam"] is not None:
+        if bool(meta["reheader_to_first_bam"]) != exp_reheader:
+            reasons.append(f"REHEADER_TO_FIRST_BAM_MISMATCH:{meta['reheader_to_first_bam']}!={exp_reheader}")
     if "extra_args" in meta:
         if list(meta["extra_args"]) != list(spec.get("extra_args") or []):
             reasons.append(f"EXTRA_ARGS_MISMATCH:{meta['extra_args']}!={spec.get('extra_args') or []}")
+    elif rec_schema in (1, 2, PROVENANCE_SCHEMA) or "provenance_key" in meta:
+        reasons.append("MISSING_EXTRA_ARGS")
     if "pairs" in meta:
         rec_pairs = [list(p) for p in (meta["pairs"] or [])]
         exp_pairs = [list(p) for p in (spec.get("pairs") or [])]
         if rec_pairs != exp_pairs:
             reasons.append("PAIRS_MISMATCH")
+    elif rec_schema in (1, 2, PROVENANCE_SCHEMA) or "provenance_key" in meta:
+        reasons.append("MISSING_PAIRS_FIELD")
     if "n_bams" in meta and engine == "v2_native":
         if int(meta["n_bams"]) != len(spec.get("bams", [])):
             reasons.append(f"N_BAMS_MISMATCH:{meta['n_bams']}!={len(spec.get('bams', []))}")
-    if "command" in meta and isinstance(meta["command"], list):
-        cmd = meta["command"]
-        if spec.get("bed") and "--bed" in cmd:
-            bi = cmd.index("--bed")
-            if bi + 1 < len(cmd) and Path(cmd[bi + 1]).name != Path(spec["bed"]).name:
-                reasons.append(f"BED_NAME_MISMATCH:{Path(cmd[bi + 1]).name}!={Path(spec['bed']).name}")
+
+    # Verify full normalized effective CLI arguments whenever command is present (and require command on schemas 1/2/3).
+    if "command" in meta:
+        cmd_errs = verify_recorded_command(meta["command"], spec, ref_fasta, exp, default_threads=default_threads)
+        reasons.extend(cmd_errs)
+    elif rec_schema in (1, 2, PROVENANCE_SCHEMA) or "provenance_key" in meta:
+        reasons.append("MISSING_RECORDED_COMMAND")
     else:
         missing_fields.append("command")
 
@@ -1647,7 +2048,7 @@ def verify_task_against_spec(
                         reasons.append(f"HDR_SB_TYPE:{cl.get('bias')}!={exp['sb_type']}")
                     if abs(float(cl.get("snvLimit", -1)) - exp["sb_snv"]) > 1e-9:
                         reasons.append(f"HDR_SB_SNV:{cl.get('snvLimit')}!={exp['sb_snv']}")
-                    if abs(float(cl.get("indelLimit", -1)) - exp["sb_indel"]) > 1e-9:
+                    if abs(float(cl.get("indelLimit", -1)) - exp["indel_limit" if "indel_limit" in exp else "sb_indel"]) > 1e-9:
                         reasons.append(f"HDR_SB_INDEL:{cl.get('indelLimit')}!={exp['sb_indel']}")
                     if "paired" in cl and (cl["paired"] == "1") != exp["paired"]:
                         reasons.append(f"HDR_PAIRED:{cl['paired']}!={exp['paired']}")
@@ -1671,23 +2072,93 @@ def verify_task_against_spec(
                 if abs(float(m_flt.group(4)) - exp["sb_indel"]) > 1e-9:
                     reasons.append(f"V1_HDR_SB_INDEL:{m_flt.group(4)}!={exp['sb_indel']}")
 
-    # Verify recorded input digests (schema 2/3) or input mtime precedence (historical schema 0/1).
+    # Strictly dispatch provenance-key and input-digest checks by recorded schema (never downgrade failed contemporary tasks).
     vcf_mtime_ns = vpath.stat().st_mtime_ns if vpath.exists() else 0
     rec_pi = meta.get("provenance_inputs")
-    if isinstance(rec_pi, dict):
-        for digest_field in ("bed_sha256", "bams_manifest_sha256", "count_source_sha256", "reference_fai_sha256"):
-            if rec_pi.get(digest_field) != prov_summary.get(digest_field):
-                reasons.append(f"INPUT_DIGEST_MISMATCH:{digest_field}")
-        if rec_pi.get("extra_count_source_sha256s", []) != prov_summary.get("extra_count_source_sha256s", []):
-            reasons.append("INPUT_DIGEST_MISMATCH:extra_count_source_sha256s")
-        if "reference_fasta_sha256" in rec_pi:
-            if rec_pi["reference_fasta_sha256"] != prov_summary["reference_fasta_sha256"]:
-                reasons.append("INPUT_DIGEST_MISMATCH:reference_fasta_sha256")
+    rec_pk = meta.get("provenance_key")
+
+    if rec_schema == PROVENANCE_SCHEMA:
+        if not _is_sha256_hex(rec_pk) or rec_pk != live_prov_key:
+            reasons.append("CONTEMPORARY_PROVENANCE_KEY_MISMATCH")
+        if not isinstance(rec_pi, dict):
+            reasons.append("MISSING_CONTEMPORARY_PROVENANCE_INPUTS")
         else:
+            if rec_pi.get("provenance_schema") != PROVENANCE_SCHEMA:
+                reasons.append(f"INPUTS_SCHEMA_MISMATCH:{rec_pi.get('provenance_schema')}")
+            rec_eo = rec_pi.get("effective_options")
+            if not isinstance(rec_eo, dict):
+                reasons.append("MISSING_EFFECTIVE_OPTIONS")
+            else:
+                if bool(rec_eo.get("reheader_to_first_bam", False)) != exp_reheader:
+                    reasons.append(f"REHEADER_TO_FIRST_BAM_MISMATCH:{rec_eo.get('reheader_to_first_bam')}!={exp_reheader}")
+                if rec_eo != prov_summary.get("effective_options"):
+                    reasons.append("EFFECTIVE_OPTIONS_MISMATCH")
+            if rec_pi.get("executable") != prov_summary.get("executable"):
+                reasons.append("EXECUTABLE_IDENTITY_MISMATCH")
+            for digest_field in (
+                "bed_sha256",
+                "bams_manifest_sha256",
+                "count_source_sha256",
+                "reference_fai_sha256",
+                "reference_fasta_sha256",
+            ):
+                if digest_field not in rec_pi or rec_pi.get(digest_field) != prov_summary.get(digest_field):
+                    reasons.append(f"INPUT_DIGEST_MISMATCH:{digest_field}")
+            if rec_pi.get("extra_count_source_sha256s", []) != prov_summary.get("extra_count_source_sha256s", []):
+                reasons.append("INPUT_DIGEST_MISMATCH:extra_count_source_sha256s")
+        if missing_fields:
+            reasons.append(f"CONTEMPORARY_MISSING_FIELDS:{','.join(missing_fields)}")
+    elif rec_schema == 2:
+        if not isinstance(rec_pi, dict):
+            reasons.append("MISSING_SCHEMA2_PROVENANCE_INPUTS")
+        else:
+            rec_eo = rec_pi.get("effective_options")
+            if not isinstance(rec_eo, dict) or bool(rec_eo.get("reheader_to_first_bam", False)) != exp_reheader:
+                reasons.append("REHEADER_TO_FIRST_BAM_MISMATCH")
+            for digest_field in ("bed_sha256", "bams_manifest_sha256", "count_source_sha256", "reference_fai_sha256"):
+                if rec_pi.get(digest_field) != prov_summary.get(digest_field):
+                    reasons.append(f"INPUT_DIGEST_MISMATCH:{digest_field}")
+            tseq_sha = rec_pi.get("reference_target_seq_sha256")
+            if not isinstance(tseq_sha, str) or not tseq_sha:
+                reasons.append("MISSING_SCHEMA2_TARGET_SEQ_SHA256")
+            else:
+                eff_bin = expected_bin_digest if expected_bin_digest not in ("missing", "") else (recorded_bin_sha or "missing")
+                exp_s2_key = _compute_legacy_schema2_key(spec, ref_fasta, eff_bin, tseq_sha, dcache, v1_dir, converter_bin)
+                if not _is_sha256_hex(rec_pk) or rec_pk != exp_s2_key:
+                    reasons.append("SCHEMA2_PROVENANCE_KEY_MISMATCH")
             missing_fields.append("full_reference_fasta_sha256")
             if ref_fasta.exists() and ref_fasta.resolve().stat().st_mtime_ns > vcf_mtime_ns:
                 reasons.append("INPUT_MODIFIED_AFTER_OUTPUT:reference_fasta")
-    else:
+    elif rec_schema == 1 or (rec_schema is None and "provenance_key" in meta):
+        if rec_pi is not None:
+            reasons.append("INCONSISTENT_SCHEMA1_PROVENANCE_INPUTS")
+        eff_bin = expected_bin_digest if expected_bin_digest not in ("missing", "") else (recorded_bin_sha or "missing")
+        s1_keys = _compute_legacy_schema1_keys(spec, ref_fasta, eff_bin, dcache)
+        if not _is_sha256_hex(rec_pk) or rec_pk not in s1_keys:
+            reasons.append("SCHEMA1_PROVENANCE_KEY_MISMATCH")
+        missing_fields.append("contemporaneous_input_sha256s")
+        input_paths_s1: list[tuple[str, Path]] = []
+        if engine != "v2_annotate":
+            input_paths_s1.append(("reference_fasta", ref_fasta))
+        if spec.get("bed"):
+            input_paths_s1.append(("bed", Path(spec["bed"])))
+        for b in spec.get("bams", []):
+            input_paths_s1.append((f"bam:{Path(b).name}", Path(b)))
+        if spec.get("count_source_vcf"):
+            input_paths_s1.append(("count_source_vcf", Path(spec["count_source_vcf"])))
+        for ev in (spec.get("extra_count_source_vcfs") or []):
+            input_paths_s1.append((f"extra_count_source:{Path(ev).name}", Path(ev)))
+        for lbl, ip in input_paths_s1:
+            if not ip.exists():
+                reasons.append(f"MISSING_INPUT:{lbl}")
+            elif ip.resolve().stat().st_mtime_ns > vcf_mtime_ns:
+                reasons.append(f"INPUT_MODIFIED_AFTER_OUTPUT:{lbl}")
+    elif rec_schema is None:
+        # Unversioned historical baseline record (runs/): reject hybrid tampered records that carry partial schema-2/3 fields.
+        if rec_pi is not None or "vcf_sha256" in meta:
+            reasons.append("INCONSISTENT_MISSING_PROVENANCE_SCHEMA")
+        if "reheader_to_first_bam" not in meta:
+            missing_fields.append("reheader_to_first_bam")
         missing_fields.append("contemporaneous_input_sha256s")
         input_paths: list[tuple[str, Path]] = []
         if engine != "v2_annotate":
@@ -1709,15 +2180,10 @@ def verify_task_against_spec(
     if reasons:
         tier = "MISMATCH"
         verified = False
-    elif (
-        meta.get("provenance_schema") == PROVENANCE_SCHEMA
-        and meta.get("provenance_key") == live_prov_key
-        and meta.get("vcf_sha256") == vcheck["vcf_sha256"]
-        and not missing_fields
-    ):
+    elif rec_schema == PROVENANCE_SCHEMA:
         tier = "VERIFIED_CONTEMPORANEOUS"
         verified = True
-    elif recorded_bin_sha and "command" not in missing_fields:
+    elif rec_schema in (1, 2) or (rec_schema is None and "provenance_key" in meta):
         tier = "HISTORICALLY_CORROBORATED_WITH_BINARY_HASH"
         verified = True
     else:
@@ -1823,7 +2289,18 @@ def reconcile_existing_runs(
 
             vcheck = inspect_vcf_integrity(vpath)
             entry = verify_task_against_spec(
-                sp, meta, vcheck, vpath, ref_fasta, bin_d, prov_summary, prov_key, default_threads=default_threads
+                sp,
+                meta,
+                vcheck,
+                vpath,
+                ref_fasta,
+                bin_d,
+                prov_summary,
+                prov_key,
+                default_threads=default_threads,
+                dcache=dcache,
+                v1_dir=v1_dir,
+                converter_bin=converter_bin,
             )
             entries[tid] = entry
             st_key = entry["status"].lower()
@@ -1966,6 +2443,59 @@ def self_test():
             pk_good, ps_good = compute_provenance_v2(sp_t1, ref_dummy, bin_sha)
             v_ok = verify_task_against_spec(sp_t1, m_good, vc_good, out_d / "calls.vcf", ref_dummy, bin_sha, ps_good, pk_good, default_threads=1)
             assert v_ok["status"] == "VERIFIED_CONTEMPORANEOUS" and v_ok["verified_for_reuse"] is True, v_ok
+
+            # 3.A Fail-closed contemporary Schema-3 adversarial counterexamples (all 4 reviewer counterexamples + future schema):
+            # A.1 Replacing only metrics.json provenance_key with 64 zeros MUST return MISMATCH (never downgrade to historical)
+            #     and MUST invalidate run_single_task cache!
+            m_zero_pk = {**m_good, "provenance_key": "0" * 64}
+            v_zero_pk = verify_task_against_spec(sp_t1, m_zero_pk, vc_good, out_d / "calls.vcf", ref_dummy, bin_sha, ps_good, pk_good, default_threads=1)
+            assert v_zero_pk["status"] == "MISMATCH" and v_zero_pk["verified_for_reuse"] is False, v_zero_pk
+            assert "CONTEMPORARY_PROVENANCE_KEY_MISMATCH" in v_zero_pk["reasons"], v_zero_pk
+
+            # A.2 Appending ["--min-qval", "999"] to recorded command while preserving extra_args MUST return MISMATCH!
+            m_bad_cmd = {**m_good, "command": [*m_good["command"], "--min-qval", "999"]}
+            v_bad_cmd = verify_task_against_spec(sp_t1, m_bad_cmd, vc_good, out_d / "calls.vcf", ref_dummy, bin_sha, ps_good, pk_good, default_threads=1)
+            assert v_bad_cmd["status"] == "MISMATCH" and v_bad_cmd["verified_for_reuse"] is False, v_bad_cmd
+            assert any("CMD_EFFECTIVE_MISMATCH:min_qval" in r for r in v_bad_cmd["reasons"]), v_bad_cmd
+
+            # A.3 Changing reheader_to_first_bam in expected spec MUST return MISMATCH (on Schema-3 AND Schema-1/2, never downgrade)!
+            sp_rehdr = {**sp_t1, "reheader_to_first_bam": True}
+            pk_rehdr, ps_rehdr = compute_provenance_v2(sp_rehdr, ref_dummy, bin_sha)
+            assert pk_rehdr != pk_good
+            v_rehdr_s3 = verify_task_against_spec(sp_rehdr, m_good, vc_good, out_d / "calls.vcf", ref_dummy, bin_sha, ps_rehdr, pk_rehdr, default_threads=1)
+            assert v_rehdr_s3["status"] == "MISMATCH" and v_rehdr_s3["verified_for_reuse"] is False, v_rehdr_s3
+            assert any("REHEADER_TO_FIRST_BAM_MISMATCH" in r for r in v_rehdr_s3["reasons"]), v_rehdr_s3
+            # Also verify Schema-1 historical record (provenance_schema=None, provenance_key present) rejects reheader_to_first_bam flip and zeroed key!
+            s1_pk = next(iter(_compute_legacy_schema1_keys(sp_t1, ref_dummy, bin_sha)))
+            m_schema1 = {
+                k: v for k, v in m_good.items()
+                if k not in ("provenance_schema", "provenance_inputs", "vcf_sha256", "reheader_to_first_bam")
+            }
+            m_schema1["provenance_key"] = s1_pk
+            v_s1_ok = verify_task_against_spec(sp_t1, m_schema1, vc_good, out_d / "calls.vcf", ref_dummy, bin_sha, ps_good, pk_good, default_threads=1)
+            assert v_s1_ok["status"] == "HISTORICALLY_CORROBORATED_WITH_BINARY_HASH" and v_s1_ok["verified_for_reuse"] is True, v_s1_ok
+            v_s1_rehdr = verify_task_against_spec(sp_rehdr, m_schema1, vc_good, out_d / "calls.vcf", ref_dummy, bin_sha, ps_rehdr, pk_rehdr, default_threads=1)
+            assert v_s1_rehdr["status"] == "MISMATCH" and v_s1_rehdr["verified_for_reuse"] is False, v_s1_rehdr
+
+            # A.4 Missing or None vcf_sha256 on Schema-3 MUST return MISMATCH AND invalidate run_single_task cache reuse!
+            for m_novcf in ({k: v for k, v in m_good.items() if k != "vcf_sha256"}, {**m_good, "vcf_sha256": None}):
+                v_novcf = verify_task_against_spec(sp_t1, m_novcf, vc_good, out_d / "calls.vcf", ref_dummy, bin_sha, ps_good, pk_good, default_threads=1)
+                assert v_novcf["status"] == "MISMATCH" and v_novcf["verified_for_reuse"] is False, v_novcf
+                assert "MISSING_CONTEMPORARY_VCF_SHA256" in v_novcf["reasons"], v_novcf
+
+            # A.5 Unsupported future provenance_schema MUST return MISMATCH!
+            v_future = verify_task_against_spec(sp_t1, {**m_good, "provenance_schema": 99}, vc_good, out_d / "calls.vcf", ref_dummy, bin_sha, ps_good, pk_good, default_threads=1)
+            assert v_future["status"] == "MISMATCH" and any("UNSUPPORTED_PROVENANCE_SCHEMA" in r for r in v_future["reasons"]), v_future
+
+            # Verify live run_single_task cache invalidation on A.1 (zeroed provenance_key), A.2 (tampered command), and A.4 (missing vcf_sha256)!
+            for tampered_meta in (m_zero_pk, m_bad_cmd, {**m_good, "vcf_sha256": None}):
+                (out_d / "metrics.json").write_text(json.dumps(tampered_meta, indent=2))
+                run_single_task(sp_t1, ref_dummy, ns_bin, None, None)
+                repaired = json.loads((out_d / "metrics.json").read_text())
+                assert repaired["provenance_key"] == pk_good
+                assert "--min-qval" not in repaired["command"]
+                assert verify_recorded_command(repaired["command"], sp_t1, ref_dummy, expected_effective_settings(sp_t1), default_threads=1) == []
+                assert _is_sha256_hex(repaired.get("vcf_sha256")) and repaired["vcf_sha256"] == vc_good["vcf_sha256"]
 
             # 3.B.1 Reviewer counterexample: add `--min-qval 999` to spec without rerunning -> reconciliation MUST reject!
             sp_q999 = {**sp_t1, "extra_args": ["-B", "--min-qval", "999"]}

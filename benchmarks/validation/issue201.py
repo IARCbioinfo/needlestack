@@ -684,51 +684,49 @@ def verify_reconstruction_parity(direct_recs: dict, recon_recs: dict, endpoint_f
 def site_covariates_from_raw(
     site: dict | None,
     min_dp: int = 30,
+    min_ao: int = 3,
+    min_af: float = 0.0,
     extra_af: float = 0.20,
     extra_min: float = 0.0,
     extra_max: float = 0.50,
     extra_enabled: bool = True,
 ) -> dict:
-    """Exact Python mirror of src/model.cpp:411-447 exclusion eligibility, INV_REF orientation, and fitted background support."""
+    """Exact Python mirror of src/model.cpp:410-447 pre-fit eligibility, exclusion rules, INV_REF orientation, and fitted background support."""
     if site is None:
         return {
             "emitted": False,
-            "sig_regime": "unemitted",
+            "candidate_state": "absent_from_q0_union",
+            "prefit_eligible": False,
+            "sig_regime": "absent_from_q0_union",
             "eligible_excl_count": None,
             "eligible_excl_frac": None,
             "actually_excluded": False,
-            "actual_excl_bin": "unemitted",
+            "actual_excl_bin": "absent_from_q0_union",
             "fitted_bg_support": None,
-            "fitted_bg_support_bin": "unemitted",
-            "exploratory_non_top_support_bin": "unemitted",
+            "fitted_bg_support_bin": "absent_from_q0_union",
+            "exploratory_non_top_support_bin": "absent_from_q0_union",
         }
-
-    sig = site["sig"]
-    if not site["has_fit"] or sig is None:
-        sig_reg = f"no_fit_{site['fit_status']}"
-    elif sig <= 0.00105:
-        sig_reg = "1_lower_bound_0.001"
-    elif sig >= 9.9:
-        sig_reg = "3_upper_bound_ge9.9"
-    else:
-        sig_reg = "2_interior"
 
     cells = site["cells"]
     n = len(cells)
     if n == 0:
         return {
             "emitted": True,
-            "sig_regime": sig_reg,
+            "candidate_state": "skipped_prefit_gate",
+            "prefit_eligible": False,
+            "sig_regime": "skipped_prefit_gate",
             "eligible_excl_count": 0,
             "eligible_excl_frac": 0.0,
             "actually_excluded": False,
             "actual_excl_bin": "0_none_eligible",
-            "fitted_bg_support": 0,
-            "fitted_bg_support_bin": "0_zero_background",
+            "fitted_bg_support": None,
+            "fitted_bg_support_bin": "skipped_prefit_gate",
             "exploratory_non_top_support_bin": "0_none_outside_top",
         }
 
-    # Match src/model.cpp:411: result.inverted = high > n / 2 (integer division n // 2).
+    # Match src/model.cpp:404-411: gate on original ALT before inversion or exclusion, then orient INV_REF.
+    peak_ao = max(c["ao"] for c in cells)
+    peak_af = max((c["ao"] / c["dp"] for c in cells if c["dp"] > 0), default=0.0)
     high = sum(1 for c in cells if c["ao"] > 0.8 * c["dp"])
     inv = site["inv_ref"] if (site["has_fit"] or "INV_REF" in site["warns"]) else (high > (n // 2))
 
@@ -763,23 +761,33 @@ def site_covariates_from_raw(
         else:
             excl_bin = "4d_not_excluded_retained_le10"
 
-    # Match src/model.cpp:423-440: positive-depth samples not excluded by extra-robust form the actual fitted background `data`,
-    # even when 1 <= dp <= min_dp!
-    fitted_cells = [
+    # Match src/model.cpp:423-439 pre-fitting coverage and count eligibility across retained samples (including dp == 0 for median DP).
+    retained_all = [
         c for c in cells
-        if c["dp"] > 0 and not (actually_excluded and (tested_count(c) / c["dp"]) > extra_af)
+        if not (actually_excluded and c["dp"] > 0 and (tested_count(c) / c["dp"]) > extra_af)
     ]
-    fitted_support = sum(1 for c in fitted_cells if tested_count(c) > 0)
-    if fitted_support == 0:
-        fitted_bg_bin = "0_zero_background"
-    elif fitted_support == 1:
-        fitted_bg_bin = "1_single_support"
-    elif fitted_support <= 3:
-        fitted_bg_bin = "2_low_support_2_3"
-    else:
-        fitted_bg_bin = "3_dense_support_ge4"
+    k_ret = len(retained_all)
+    enough = sum(1 for c in retained_all if c["dp"] > min_dp)
+    ret_max_ao = max((tested_count(c) for c in retained_all), default=0)
+    ret_max_af = max((tested_count(c) / c["dp"] for c in retained_all if c["dp"] > 0), default=0.0)
+    ret_dps = sorted(c["dp"] for c in retained_all)
+    median_dp = 0.5 * (ret_dps[(k_ret - 1) // 2] + ret_dps[k_ret // 2]) if k_ret > 0 else 0.0
+    prefit_eligible = bool(
+        peak_ao >= min_ao
+        and peak_af >= min_af
+        and k_ret > 0
+        and enough >= 10
+        and (actually_excluded or (ret_max_ao > 0 and ret_max_ao >= min_ao and ret_max_af >= min_af))
+        and median_dp >= min_dp
+    )
 
-    # Keep any exploratory count excluding the highest-AF carrier strictly separate from fitted_bg_support.
+    fs_raw = site.get("fit_status")
+    if fs_raw == "SKIPPED" or (not site.get("has_fit") and fs_raw not in ("NO_BACKGROUND", "UNRESOLVED") and not prefit_eligible):
+        is_skipped_prefit = True
+    else:
+        is_skipped_prefit = False
+
+    # Keep exploratory non-top-carrier support strictly separate from actual fitted-background support.
     pos_dp_cells = [c for c in cells if c["dp"] > 0]
     if len(pos_dp_cells) <= 1:
         non_top_nonzero = 0
@@ -795,8 +803,54 @@ def site_covariates_from_raw(
     else:
         non_top_bin = "3_ge4_outside_top"
 
+    if is_skipped_prefit:
+        return {
+            "emitted": True,
+            "candidate_state": "skipped_prefit_gate",
+            "prefit_eligible": False,
+            "sig_regime": "skipped_prefit_gate",
+            "eligible_excl_count": excluded,
+            "eligible_excl_frac": round(elig_frac, 4),
+            "actually_excluded": actually_excluded,
+            "actual_excl_bin": excl_bin,
+            "fitted_bg_support": None,
+            "fitted_bg_support_bin": "skipped_prefit_gate",
+            "exploratory_non_top_support_bin": non_top_bin,
+        }
+
+    # Match src/model.cpp:440-446: among pre-fit eligible candidates, positive-depth retained samples form the fitted background `data`.
+    fitted_cells = [c for c in retained_all if c["dp"] > 0]
+    fitted_support = sum(1 for c in fitted_cells if tested_count(c) > 0)
+    if fitted_support == 0:
+        fitted_bg_bin = "0_zero_background"
+        cand_state = "eligible_zero_background"
+    elif fitted_support == 1:
+        fitted_bg_bin = "1_single_support"
+        cand_state = "eligible_positive_background"
+    elif fitted_support <= 3:
+        fitted_bg_bin = "2_low_support_2_3"
+        cand_state = "eligible_positive_background"
+    else:
+        fitted_bg_bin = "3_dense_support_ge4"
+        cand_state = "eligible_positive_background"
+
+    sig = site["sig"]
+    if not site["has_fit"] or sig is None:
+        if fs_raw == "NO_BACKGROUND":
+            sig_reg = "no_fit_NO_BACKGROUND"
+        else:
+            sig_reg = f"other_fit_failure_{fs_raw or 'UNKNOWN'}"
+    elif sig <= 0.00105:
+        sig_reg = "1_lower_bound_0.001"
+    elif sig >= 9.9:
+        sig_reg = "3_upper_bound_ge9.9"
+    else:
+        sig_reg = "2_interior"
+
     return {
         "emitted": True,
+        "candidate_state": cand_state,
+        "prefit_eligible": prefit_eligible,
         "sig_regime": sig_reg,
         "eligible_excl_count": excluded,
         "eligible_excl_frac": round(elig_frac, 4),
@@ -1004,6 +1058,7 @@ def sweep_historical_v1_q0_vcf(
     germline_truth: dict | None = None,
     sb_snv: float = 100.0,
     sb_indel: float = 100.0,
+    q50_Out: dict | None = None,
 ) -> list[dict]:
     """Single-pass streaming QVAL sweep over genuine Needlestack v1.1 `--min_qval 0` VCFs (bin/needlestack.r rules)."""
     from evaluate import fmt_prop, in_bed, wilson_ci
@@ -1015,6 +1070,10 @@ def sweep_historical_v1_q0_vcf(
     fp_acc = [0] * n_thr
     bg_acc = [0] * n_thr
     gl_leak_acc = [0] * n_thr if germline_truth is not None else None
+    q50_idx = next((i for i, t in enumerate(thresholds) if abs(t - 50.0) < 1e-6), -1)
+    q50_emitted_keys: set[tuple[str, int, str, str]] = set()
+    q50_tp_keys: set[tuple[str, int, str, str]] = set()
+    q50_fp_keys: set[tuple[str, int, str, str]] = set()
 
     if mode == "cfdna":
         eff_truth = {k for k in truth_dict if not sampleb_germline or k not in sampleb_germline}
@@ -1082,12 +1141,14 @@ def sweep_historical_v1_q0_vcf(
             for th_i, T in enumerate(thresholds):
                 if max_q < T or max_q_sb < T:
                     continue
+                if th_i == q50_idx:
+                    q50_emitted_keys.add(key)
                 if mode == "giab":
                     if not in_callable or ti < 0:
                         continue
                     # Exact v1.1 genotype rule (bin/needlestack.r:403-410 & 555-562)
                     alt_dos = 2 if inv else 0
-                    if qvals[ti] >= T and sors[ti] <= sb_snv:
+                    if qvals[ti] >= T and sors[ti] <= sb_lim:
                         if dps[ti] > 0 and (ks[ti] / dps[ti]) < 0.75:
                             alt_dos = 1
                         else:
@@ -1099,13 +1160,17 @@ def sweep_historical_v1_q0_vcf(
                     if is_alt_call:
                         if is_true:
                             tp_acc[th_i] += 1
+                            if th_i == q50_idx:
+                                q50_tp_keys.add(key)
                         else:
                             fp_acc[th_i] += 1
+                            if th_i == q50_idx:
+                                q50_fp_keys.add(key)
                 elif mode == "somatic_paired":
                     if not in_callable or ti < 0 or inv:
                         continue
                     # Exact v1.1 paired status rule (bin/needlestack.r:356-373)
-                    t_gt_pos = qvals[ti] >= T and sors[ti] <= sb_snv
+                    t_gt_pos = qvals[ti] >= T and sors[ti] <= sb_lim
                     if not t_gt_pos:
                         continue
                     any_germ_or_unk = False
@@ -1120,15 +1185,21 @@ def sweep_historical_v1_q0_vcf(
                     if t_is_som and not any_germ_or_unk:
                         if is_true:
                             tp_acc[th_i] += 1
+                            if th_i == q50_idx:
+                                q50_tp_keys.add(key)
                         else:
                             fp_acc[th_i] += 1
+                            if th_i == q50_idx:
+                                q50_fp_keys.add(key)
                             if gl_leak_acc is not None and germline_truth and key in germline_truth:
                                 gl_leak_acc[th_i] += 1
                 elif mode == "cfdna":
                     if inv:
                         continue
-                    if is_true and ti >= 0 and qvals[ti] >= T and sors[ti] <= sb_snv:
+                    if is_true and ti >= 0 and qvals[ti] >= T and sors[ti] <= sb_lim:
                         tp_acc[th_i] += 1
+                        if th_i == q50_idx:
+                            q50_tp_keys.add(key)
                     if (
                         bi >= 0
                         and in_callable
@@ -1136,13 +1207,20 @@ def sweep_historical_v1_q0_vcf(
                         and (not sampleb_germline or key not in sampleb_germline)
                         and dps[bi] > 0
                         and qvals[bi] >= T
-                        and sors[bi] <= sb_snv
+                        and sors[bi] <= sb_lim
                         and (aos[bi] / dps[bi]) < 0.35
                     ):
                         fp_acc[th_i] += 1
+                        if th_i == q50_idx:
+                            q50_fp_keys.add(key)
                     for bg_i in bg_idxs:
-                        if dps[bg_i] > 0 and qvals[bg_i] >= T and sors[bg_i] <= sb_snv and (aos[bg_i] / dps[bg_i]) < 0.10:
+                        if dps[bg_i] > 0 and qvals[bg_i] >= T and sors[bg_i] <= sb_lim and (aos[bg_i] / dps[bg_i]) < 0.10:
                             bg_acc[th_i] += 1
+
+    if q50_Out is not None:
+        q50_Out["emitted_keys"] = q50_emitted_keys
+        q50_Out["tp_keys"] = q50_tp_keys
+        q50_Out["fp_keys"] = q50_fp_keys
 
     mb = callable_bp / 1e6
     pts = []
@@ -1167,13 +1245,80 @@ def sweep_historical_v1_q0_vcf(
     return pts
 
 
+def _compare_direct_v1_vs_q50_sweep(
+    direct_recs: dict,
+    q50_details: dict,
+    mode: str,
+    target_sample: str,
+    truth_dict: dict,
+    callable_bed_by_chr: dict,
+    neg_sample: str | None = None,
+    sampleb_germline: set | None = None,
+) -> dict:
+    """Compare direct historical v1.1 Q50 VCF against swept v1.1 `--min_qval 0` VCF at both aggregate and exact allele levels."""
+    from evaluate import in_bed
+
+    d_emitted = set(direct_recs.keys())
+    d_tp: set[tuple[str, int, str, str]] = set()
+    d_fp: set[tuple[str, int, str, str]] = set()
+    eff_truth = {k for k in truth_dict if not sampleb_germline or k not in sampleb_germline} if mode == "cfdna" else set(truth_dict.keys())
+
+    for key, rec in direct_recs.items():
+        if mode == "giab":
+            if not in_bed(key[0], key[1], len(key[2]), callable_bed_by_chr):
+                continue
+            c = rec["samples"].get(target_sample)
+            if c and ((not rec["inv_ref"] and c["tested_pos"] and c["alt_dosage"] in (1, 2)) or (rec["inv_ref"] and c["alt_dosage"] in (1, 2) and rec["filter"] in ("PASS", "."))):
+                (d_tp if key in eff_truth else d_fp).add(key)
+        elif mode == "somatic_paired":
+            if rec["inv_ref"] or not in_bed(key[0], key[1], len(key[2]), callable_bed_by_chr):
+                continue
+            c = rec["samples"].get(target_sample)
+            if c and c["tested_pos"] and c["status"] == "SOMATIC":
+                (d_tp if key in eff_truth else d_fp).add(key)
+        elif mode == "cfdna":
+            if rec["inv_ref"]:
+                continue
+            mc = rec["samples"].get(target_sample)
+            if key in eff_truth and mc and mc["tested_pos"] and mc["alt_dosage"] in (1, 2):
+                d_tp.add(key)
+            if (
+                neg_sample
+                and key not in truth_dict
+                and (not sampleb_germline or key not in sampleb_germline)
+                and in_bed(key[0], key[1], len(key[2]), callable_bed_by_chr)
+            ):
+                bfc = rec["samples"].get(neg_sample)
+                if bfc and bfc["tested_pos"] and bfc["alt_dosage"] in (1, 2) and bfc["af"] < 0.35:
+                    d_fp.add(key)
+
+    s_emitted = q50_details.get("emitted_keys", set())
+    s_tp = q50_details.get("tp_keys", set())
+    s_fp = q50_details.get("fp_keys", set())
+    em_sym = sorted(d_emitted ^ s_emitted)
+    tp_sym = sorted(d_tp ^ s_tp)
+    fp_sym = sorted(d_fp ^ s_fp)
+    return {
+        "direct_q50": [len(d_tp), len(d_fp)],
+        "sweep_q50": [len(s_tp), len(s_fp)],
+        "exact_match": [len(d_tp), len(d_fp)] == [len(s_tp), len(s_fp)],
+        "direct_emitted_records": len(d_emitted),
+        "sweep_q50_emitted_records": len(s_emitted),
+        "emitted_record_sym_diff_count": len(em_sym),
+        "tp_allele_sym_diff_count": len(tp_sym),
+        "fp_allele_sym_diff_count": len(fp_sym),
+        "exact_allele_level_match": len(tp_sym) == 0 and len(fp_sym) == 0 and len(em_sym) == 0,
+        "discordant_examples": [f"{c}:{p}:{r}>{a}" for c, p, r, a in (tp_sym + fp_sym + em_sym)[:10]],
+    }
+
+
 # ---------------------------------------------------------------------------
 # 6. SVG Figure Generator: Matched-FP Curves & Abstention Partition
 # ---------------------------------------------------------------------------
 
 def write_issue201_svg(summary_201: dict, out_svg: Path):
     """Render publication-quality vector SVG of exploratory QVAL sweeps (top) and 6-way abstention partitions (bottom)."""
-    w, h = 1140, 775
+    w, h = 1140, 795
     colors = {
         "compat_default": "#1b6ca8",
         "compat_noextra": "#5aa9e6",
@@ -1197,14 +1342,14 @@ def write_issue201_svg(summary_201: dict, out_svg: Path):
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" style="max-width:100%;height:auto;" font-family="Helvetica, Arial, sans-serif">',
         f'<rect width="{w}" height="{h}" fill="#ffffff"/>',
         '<text x="32" y="34" font-size="18" font-weight="bold" fill="#111111">Needlestack v2.0.0 (#201): Exploratory QVAL Sweeps vs Empirical False-Positive Burden and Abstentions</text>',
-        '<text x="32" y="54" font-size="11.5" fill="#444444">Top: QVAL sweeps (10 to 150; circles mark default Q65 / historical Q50; black curve/diamonds show genuine v1.1 Nextflow/R). Bottom: Mutually exclusive truth outcomes.</text>',
+        '<text x="32" y="54" font-size="11.5" fill="#444444">Top: QVAL sweeps (10 to 150; circles mark default Q65 / historical Q50; black dashed curve and diamonds show genuine v1.1 Nextflow/R). Bottom: Mutually exclusive truth outcomes.</text>',
     ]
 
     sweeps = summary_201.get("matched_fp_sweeps", {})
     s_mat = summary_201.get("solver_6way_matrix", {})
     panels = [
         ("c1_giab_hg001", "A. Cohort 1 GIAB HG001 Germline (4.06 Mb)", "fp_per_mb", "recall", 20.0, 0.0, 0.32),
-        ("c3a_Ep_q13", "B. Cohort 3A cfDNA SampleEp (-Q 13, 0.1-0.5% VAF)", "fp", "recall", 40.0, 0.0, 0.55),
+        ("c3a_Ep_q13", "B. Cohort 3A cfDNA SampleEp (-Q 13, 4% Sample A)", "fp", "recall", 40.0, 0.0, 0.55),
         ("c4_24h_ffpe", "C. Cohort 4 24h FFPE Matched WES (0.79 Mb)", "fp_per_mb", "recall", 24.0, 0.0, 0.50),
     ]
     x_titles = {
@@ -1244,7 +1389,10 @@ def write_issue201_svg(summary_201: dict, out_svg: Path):
             lines.append(f'<text x="{px-40}" y="{py+ph/2:.1f}" font-size="11" fill="#333333" text-anchor="middle" transform="rotate(-90 {px-40} {py+ph/2:.1f})">Sensitivity (Recall)</text>')
 
         lines.append(f'<g clip-path="url(#panelClip{idx})">')
-        for m_key in ("v1_1_historical_matched", "legacy_model", "solver_legacy_matched", "compat_noextra", "profile_noextra", "profile_default", "compat_default"):
+        # Draw historical v1.1 AFTER legacy_model so overlapping BH curves never obscure the genuine v1.1 reference line or Q50 diamond.
+        draw_order = ("legacy_model", "solver_legacy_matched", "compat_noextra", "profile_noextra", "profile_default", "compat_default", "v1_1_historical_matched")
+        markers_to_draw = []
+        for m_key in draw_order:
             pts = p_data.get(m_key)
             if not isinstance(pts, list) or not pts:
                 continue
@@ -1261,14 +1409,18 @@ def write_issue201_svg(summary_201: dict, out_svg: Path):
                 if abs(pt.get("qval", -1) - def_q) < 1e-6:
                     marker = (cx, cy)
             if len(coords) >= 2:
-                dash = ' stroke-dasharray="2,2"' if m_key == "v1_1_historical_matched" else (' stroke-dasharray="4,3"' if "noextra" in m_key else "")
-                lines.append(f'<polyline fill="none" stroke="{colors[m_key]}" stroke-width="2"{dash} points="{" ".join(coords)}"/>')
+                dash = ' stroke-dasharray="4,2"' if m_key == "v1_1_historical_matched" else (' stroke-dasharray="4,3"' if "noextra" in m_key else "")
+                sw_val = "2.2" if m_key in ("compat_default", "v1_1_historical_matched") else "2"
+                lines.append(f'<polyline fill="none" stroke="{colors[m_key]}" stroke-width="{sw_val}"{dash} points="{" ".join(coords)}"/>')
             if marker:
-                if m_key == "v1_1_historical_matched":
-                    mx, my = marker
-                    lines.append(f'<polygon points="{mx:.1f},{my-5:.1f} {mx+5:.1f},{my:.1f} {mx:.1f},{my+5:.1f} {mx-5:.1f},{my:.1f}" fill="#111111" stroke="#ffffff" stroke-width="1.1"/>')
-                else:
-                    lines.append(f'<circle cx="{marker[0]:.1f}" cy="{marker[1]:.1f}" r="4.2" fill="{colors[m_key]}" stroke="#ffffff" stroke-width="1.2"/>')
+                markers_to_draw.append((m_key, marker))
+
+        for m_key, marker in markers_to_draw:
+            if m_key == "v1_1_historical_matched":
+                mx, my = marker
+                lines.append(f'<polygon points="{mx:.1f},{my-5.3:.1f} {mx+5.3:.1f},{my:.1f} {mx:.1f},{my+5.3:.1f} {mx-5.3:.1f},{my:.1f}" fill="#111111" stroke="#ffffff" stroke-width="1.2"/>')
+            else:
+                lines.append(f'<circle cx="{marker[0]:.1f}" cy="{marker[1]:.1f}" r="4.2" fill="{colors[m_key]}" stroke="#ffffff" stroke-width="1.2"/>')
 
         # On Panel A (c1_full GIAB), plot the direct v1.1 Q50 operating point if no full-exome v1.1 q0 curve exists.
         if pkey == "c1_giab_hg001" and "v1_1_historical_matched" not in p_data:
@@ -1276,7 +1428,7 @@ def write_issue201_svg(summary_201: dict, out_svg: Path):
             if v1_c1.get("fp_per_mb") is not None and v1_c1.get("recall") is not None:
                 mx = px + (v1_c1["fp_per_mb"] / xmax) * pw
                 my = py + ph - ((v1_c1["recall"] - ymin) / max(1e-9, ymax - ymin)) * ph
-                lines.append(f'<polygon points="{mx:.1f},{my-5:.1f} {mx+5:.1f},{my:.1f} {mx:.1f},{my+5:.1f} {mx-5:.1f},{my:.1f}" fill="#111111" stroke="#ffffff" stroke-width="1.1"/>')
+                lines.append(f'<polygon points="{mx:.1f},{my-5.3:.1f} {mx+5.3:.1f},{my:.1f} {mx:.1f},{my+5.3:.1f} {mx-5.3:.1f},{my:.1f}" fill="#111111" stroke="#ffffff" stroke-width="1.2"/>')
         lines.append("</g>")
 
     # Legend for top row
@@ -1286,7 +1438,7 @@ def write_issue201_svg(summary_201: dict, out_svg: Path):
     for idx_m, m_key in enumerate(legend_keys):
         ox = lx + (idx_m % 3) * 365
         oy = ly + (idx_m // 3) * 16
-        dash = ' stroke-dasharray="2,2"' if m_key == "v1_1_historical_matched" else (' stroke-dasharray="4,3"' if "noextra" in m_key else "")
+        dash = ' stroke-dasharray="4,2"' if m_key == "v1_1_historical_matched" else (' stroke-dasharray="4,3"' if "noextra" in m_key else "")
         lines.append(f'<line x1="{ox}" y1="{oy-4}" x2="{ox+22}" y2="{oy-4}" stroke="{colors[m_key]}" stroke-width="2.3"{dash}/>')
         if m_key == "v1_1_historical_matched":
             lines.append(f'<polygon points="{ox+11},{oy-8.5} {ox+15.5},{oy-4} {ox+11},{oy+0.5} {ox+6.5},{oy-4}" fill="#111111"/>')
@@ -1307,11 +1459,12 @@ def write_issue201_svg(summary_201: dict, out_svg: Path):
         ("Contam_or_PairedMisclass", "#8ab17d", "Contam. / Germ."),
         ("StrandBias", "#f4a261", "StrandBias"),
         ("ModelConflict", "#e76f51", "ModelConflict"),
-        ("NoFit_or_SkippedFit", "#9b2226", "NoFit / Skipped"),
+        ("NoFit_only", "#9b2226", "NoFit (NO_BG/num)"),
+        ("SkippedPrefit", "#b56576", "Skipped pre-fit"),
         ("LowPower_or_Unknown", "#e9c46a", "LowPower / Unk"),
         ("NoDepth", "#6c757d", "NoDepth (DP=0)"),
         ("PoweredNegative_or_BelowQ", "#adb5bd", "Powered Neg"),
-        ("CandidateSkipped", "#dee2e6", "Unfitted (&lt;3 AO)"),
+        ("CandidateSkipped", "#dee2e6", "Not emitted at Q0"),
     ]
 
     for c_idx, (ckey, cbase, cunit) in enumerate(bar_cohorts):
@@ -1346,8 +1499,10 @@ def write_issue201_svg(summary_201: dict, out_svg: Path):
                     binned["StrandBias"] += cnt
                 elif "ModelConflict" in k_raw:
                     binned["ModelConflict"] += cnt
-                elif k_raw.startswith("NoFit") or k_raw.startswith("SkippedFit"):
-                    binned["NoFit_or_SkippedFit"] += cnt
+                elif k_raw.startswith("SkippedFit"):
+                    binned["SkippedPrefit"] += cnt
+                elif k_raw.startswith("NoFit"):
+                    binned["NoFit_only"] += cnt
                 elif "NoDepth" in k_raw:
                     binned["NoDepth"] += cnt
                 elif "LowPower" in k_raw or k_raw.startswith("PairedUnknown"):
@@ -1366,13 +1521,14 @@ def write_issue201_svg(summary_201: dict, out_svg: Path):
                 cur_x += seg_w
             lines.append(f'<rect x="{bx}" y="{ry}" width="{bw}" height="{bh_row}" fill="none" stroke="#888888" stroke-width="0.6"/>')
 
-    # Bottom category legend
-    clx = 42
-    cly = 752
+    # Bottom category legend (2 rows x 5 columns for generous spacing and zero clipping)
+    clx = 58
+    cly = 748
     for i_c, (_, col, lbl) in enumerate(cat_order):
-        ox = clx + i_c * 120
-        lines.append(f'<rect x="{ox}" y="{cly-10}" width="10" height="10" fill="{col}" stroke="#666666" stroke-width="0.5"/>')
-        lines.append(f'<text x="{ox+13}" y="{cly-1}" font-size="9.8" fill="#222222">{lbl}</text>')
+        ox = clx + (i_c % 5) * 212
+        oy = cly + (i_c // 5) * 20
+        lines.append(f'<rect x="{ox}" y="{oy-10}" width="10" height="10" fill="{col}" stroke="#666666" stroke-width="0.5"/>')
+        lines.append(f'<text x="{ox+14}" y="{oy-1}" font-size="10" fill="#222222">{lbl}</text>')
 
     lines.append("</svg>\n")
     out_svg.parent.mkdir(parents=True, exist_ok=True)
@@ -1595,6 +1751,7 @@ def _stratify_germline_nygc_6way(
                     f"own_sig__{own_cov['sig_regime']}",
                     f"extra_excl__{own_cov['actual_excl_bin']}",
                     f"fitted_bg_support__{base_cov['fitted_bg_support_bin']}",
+                    f"own_fitted_bg_support__{own_cov['fitted_bg_support_bin']}",
                     f"exploratory_non_top_bg__{base_cov['exploratory_non_top_support_bin']}",
                 )
                 if true_d > 0:
@@ -1615,14 +1772,24 @@ def _stratify_germline_nygc_6way(
                                 sc["dosage_err"] += 1
                         elif "ModelConflict" in out_cat:
                             sc["abstain_conflict"] += 1
-                        elif out_cat.startswith("NoFit") or out_cat.startswith("SkippedFit"):
+                        elif out_cat.startswith("SkippedFit"):
+                            sc["abstain_skipped_prefit"] += 1
+                        elif out_cat == "NoFit_NO_BACKGROUND":
+                            sc["abstain_no_background"] += 1
                             sc["abstain_nofit"] += 1
+                        elif out_cat.startswith("NoFit"):
+                            sc["abstain_other_fit_failure"] += 1
+                            sc["abstain_nofit"] += 1
+                        elif out_cat.startswith("CandidateSkipped"):
+                            sc["abstain_absent_q0"] += 1
                         elif "NoDepth" in out_cat:
                             sc["abstain_nodepth"] += 1
                         elif "LowPower" in out_cat:
                             sc["abstain_lowpower"] += 1
                         elif "StrandBias" in out_cat:
                             sc["abstain_sb"] += 1
+                        else:
+                            sc["abstain_powered_negative"] += 1
                 else:
                     outcomes_here[m_key] = "FP_Positive" if called_alt else "TrueNegative_or_Abstain"
                     for tg in common_tags:
@@ -1675,20 +1842,32 @@ def _stratify_germline_nygc_6way(
                         "profile_fit": [ps["fit_status"], ps["err"], ps["sig"], ps["alt_fits"], sorted(ps["warns"])] if ps else None,
                     })
 
+    common_ny_tags = {
+        tg
+        for by_t in strat_counts.values()
+        for tg in by_t
+        if tg == "ALL" or tg.split("__", 1)[0] in {"vtype", "depth", "recurrence", "common_sig", "fitted_bg_support", "exploratory_non_top_bg"}
+    }
     formatted_strata = {}
     for m_key, by_tag in strat_counts.items():
         formatted_strata[m_key] = {}
-        for tg, sc in sorted(by_tag.items()):
+        for tg in sorted(set(by_tag.keys()) | common_ny_tags):
+            sc = by_tag[tg]
             tc, dc = sc["truth_carriers"], sc["detected"]
             is_carrier_only = tg in carrier_only_tags
             formatted_strata[m_key][tg] = {
                 "recall": _fmt_ratio(dc, tc),
                 "dosage_concordance": _fmt_ratio(sc["dosage_exact"], dc),
+                "abstain_absent_q0": sc["abstain_absent_q0"],
+                "abstain_skipped_prefit": sc["abstain_skipped_prefit"],
+                "abstain_no_background": sc["abstain_no_background"],
+                "abstain_other_fit_failure": sc["abstain_other_fit_failure"],
+                "abstain_nofit": sc["abstain_nofit"],
                 "abstain_lowpower": sc["abstain_lowpower"],
                 "abstain_nodepth": sc["abstain_nodepth"],
                 "abstain_conflict": sc["abstain_conflict"],
-                "abstain_nofit": sc["abstain_nofit"],
                 "abstain_sb": sc["abstain_sb"],
+                "abstain_powered_negative": sc["abstain_powered_negative"],
                 "panel_noncarrier_total": None if is_carrier_only else sc["panel_noncarrier_total"],
                 "panel_noncarrier_fp": None if is_carrier_only else sc["panel_noncarrier_fp"],
             }
@@ -1822,6 +2001,7 @@ def _stratify_somatic_6way(
                 f"own_sig__{own_cov['sig_regime']}",
                 f"extra_excl__{own_cov['actual_excl_bin']}",
                 f"fitted_bg_support__{base_cov['fitted_bg_support_bin']}",
+                f"own_fitted_bg_support__{own_cov['fitted_bg_support_bin']}",
                 f"exploratory_non_top_bg__{base_cov['exploratory_non_top_support_bin']}",
                 f"normal_power__{norm_pow_bin}",
             ):
@@ -1831,8 +2011,19 @@ def _stratify_somatic_6way(
                     sc["tp"] += 1
                 elif "ModelConflict" in out_cat:
                     sc["abstain_conflict"] += 1
-                elif out_cat.startswith("NoFit") or out_cat.startswith("SkippedFit"):
+                elif out_cat.startswith("SkippedFit"):
+                    sc["abstain_skipped_prefit"] += 1
+                elif out_cat == "NoFit_NO_BACKGROUND":
+                    sc["abstain_no_background"] += 1
                     sc["abstain_nofit"] += 1
+                elif out_cat.startswith("NoFit"):
+                    sc["abstain_other_fit_failure"] += 1
+                    sc["abstain_nofit"] += 1
+                elif out_cat.startswith("CandidateSkipped"):
+                    if "NoDepth" in out_cat:
+                        sc["abstain_nodepth"] += 1
+                    else:
+                        sc["abstain_absent_q0"] += 1
                 elif "NoDepth" in out_cat:
                     sc["abstain_nodepth"] += 1
                 elif "LowPower" in out_cat or out_cat.startswith("PairedUnknown_Normal_LowPower"):
@@ -1841,6 +2032,8 @@ def _stratify_somatic_6way(
                     sc["abstain_sb"] += 1
                 elif out_cat == "FlaggedContamination":
                     sc["flagged_contam"] += 1
+                else:
+                    sc["abstain_other_or_powered_neg"] += 1
 
         c_out = outcomes_here.get("compat_default")
         p_out = outcomes_here.get("profile_default")
@@ -1871,7 +2064,7 @@ def _stratify_somatic_6way(
         all_kp = cfdna_all_known_pos if cfdna_all_known_pos is not None else somatic_truth
         sb_gl = cfdna_sampleb_germline or set()
         bg_sms = list(cfdna_bg_samples or [])
-        cfdna_fp_axes = {"ALL", "vtype", "vtype_sub", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "exploratory_non_top_bg", "normal_power"}
+        cfdna_fp_axes = {"ALL", "vtype", "vtype_sub", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "own_fitted_bg_support", "exploratory_non_top_bg", "normal_power"}
         cfdna_bg_axes = {"ALL", "vtype", "vtype_sub", "own_sig"}
 
         for m_key, m_cfg in SOLVER_MODES:
@@ -1908,13 +2101,14 @@ def _stratify_somatic_6way(
                         f"own_sig__{own_cov['sig_regime']}",
                         f"extra_excl__{own_cov['actual_excl_bin']}",
                         f"fitted_bg_support__{base_cov['fitted_bg_support_bin']}",
+                        f"own_fitted_bg_support__{own_cov['fitted_bg_support_bin']}",
                         f"exploratory_non_top_bg__{base_cov['exploratory_non_top_support_bin']}",
                         "normal_power__unpaired",
                     ):
                         strat_counts[m_key][f_tg]["sample_bf_fp"] += 1
             fp_keys_by_mode[m_key] = fps
     else:
-        somatic_fp_axes = {"ALL", "vtype", "vtype_sub", "depth", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "exploratory_non_top_bg", "normal_power"}
+        somatic_fp_axes = {"ALL", "vtype", "vtype_sub", "depth", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "own_fitted_bg_support", "exploratory_non_top_bg", "normal_power"}
         for m_key, m_cfg in SOLVER_MODES:
             fps = set()
             for key, rec in mode_recs.get(m_key, {}).items():
@@ -1940,6 +2134,7 @@ def _stratify_somatic_6way(
                     f"own_sig__{own_cov['sig_regime']}",
                     f"extra_excl__{own_cov['actual_excl_bin']}",
                     f"fitted_bg_support__{base_cov['fitted_bg_support_bin']}",
+                    f"own_fitted_bg_support__{own_cov['fitted_bg_support_bin']}",
                     f"exploratory_non_top_bg__{base_cov['exploratory_non_top_support_bin']}",
                     f"normal_power__{fp_npow}",
                 ):
@@ -1966,11 +2161,18 @@ def _stratify_somatic_6way(
             "profile_fit": [ps["fit_status"], ps["err"], ps["sig"], ps["alt_fits"], sorted(ps["warns"])] if ps else None,
         })
 
+    common_som_tags = {
+        tg
+        for by_t in strat_counts.values()
+        for tg in by_t
+        if tg == "ALL" or tg.split("__", 1)[0] in {"vtype", "vtype_sub", "expected_vaf", "depth", "common_sig", "fitted_bg_support", "exploratory_non_top_bg", "normal_power"}
+    }
     n_bg_donors = len(cfdna_bg_samples or [])
     formatted_strata = {}
     for m_key, by_tag in strat_counts.items():
         formatted_strata[m_key] = {}
-        for tg, sc in sorted(by_tag.items()):
+        for tg in sorted(set(by_tag.keys()) | common_som_tags):
+            sc = by_tag[tg]
             axis = tg.split("__", 1)[0]
             tot, tp = sc["truth_total"], sc["tp"]
             if is_cfdna_truth:
@@ -1982,11 +2184,16 @@ def _stratify_somatic_6way(
                     "sample_bf_fp": bf_fp,
                     "bg_lowvaf_calls_per_donor": bg_per,
                     "precision": None,
+                    "abstain_absent_q0": sc["abstain_absent_q0"],
+                    "abstain_skipped_prefit": sc["abstain_skipped_prefit"],
+                    "abstain_no_background": sc["abstain_no_background"],
+                    "abstain_other_fit_failure": sc["abstain_other_fit_failure"],
+                    "abstain_nofit": sc["abstain_nofit"],
                     "abstain_lowpower": sc["abstain_lowpower"],
                     "abstain_nodepth": sc["abstain_nodepth"],
                     "abstain_conflict": sc["abstain_conflict"],
-                    "abstain_nofit": sc["abstain_nofit"],
                     "abstain_sb": sc["abstain_sb"],
+                    "abstain_other_or_powered_neg": sc["abstain_other_or_powered_neg"],
                 }
             else:
                 fp_val = sc["fp"] if axis in somatic_fp_axes else None
@@ -1999,12 +2206,17 @@ def _stratify_somatic_6way(
                     "recall": _fmt_ratio(tp, tot),
                     "fp": fp_val,
                     "precision": prec_val,
+                    "abstain_absent_q0": sc["abstain_absent_q0"],
+                    "abstain_skipped_prefit": sc["abstain_skipped_prefit"],
+                    "abstain_no_background": sc["abstain_no_background"],
+                    "abstain_other_fit_failure": sc["abstain_other_fit_failure"],
+                    "abstain_nofit": sc["abstain_nofit"],
                     "abstain_lowpower": sc["abstain_lowpower"],
                     "abstain_nodepth": sc["abstain_nodepth"],
                     "abstain_conflict": sc["abstain_conflict"],
-                    "abstain_nofit": sc["abstain_nofit"],
                     "abstain_sb": sc["abstain_sb"],
                     "flagged_contam": sc["flagged_contam"],
+                    "abstain_other_or_powered_neg": sc["abstain_other_or_powered_neg"],
                 }
     return formatted_strata, {m: dict(c) for m, c in abstentions.items()}, {"transitions": dict(sorted(transitions_vs_profile.items())), "examples": examples}
 
@@ -2095,7 +2307,7 @@ def _paired_recall_boot_vs_compat(
     comparators: tuple[str, ...] = ("profile_default", "compat_noextra", "solver_legacy_matched", "legacy_model", "v1_1_historical_matched"),
 ) -> dict:
     """Compute B=2,000 100-kb locus-cluster bootstrap 95% CIs for (compat_default recall - comparator recall)."""
-    from evaluate import fmt_ci, fmt_prop, paired_cluster_bootstrap_diff
+    from evaluate import BOOTSTRAP_REPLICATES, BOOTSTRAP_SEED, fmt_ci, fmt_prop, ordered_cluster_values, paired_cluster_bootstrap_diff
 
     if "compat_default" not in mode_recs:
         return {}
@@ -2114,110 +2326,358 @@ def _paired_recall_boot_vs_compat(
             cl[1] += 1
             cl[2] += int(hit_fn(b_recs, item))
             cl[3] += 1
-        pt, lo, hi = paired_cluster_bootstrap_diff(list(clusters.values()))
-        out[f"compat_minus_{comp}"] = {"recall_diff": fmt_prop(pt), "cluster_boot_95": fmt_ci(lo, hi)}
+        ord_cl = ordered_cluster_values(clusters)
+        pt, lo, hi = paired_cluster_bootstrap_diff(ord_cl, n_boot=BOOTSTRAP_REPLICATES, seed=BOOTSTRAP_SEED)
+        out[f"compat_minus_{comp}"] = {
+            "n_locus_clusters_100kb": len(ord_cl),
+            "truth_denominator": len(truth_keys),
+            "recall_diff": fmt_prop(pt),
+            "cluster_boot_95": fmt_ci(lo, hi),
+            "recall_diff_pct_points": round(pt * 100.0, 3) if pt is not None else None,
+            "cluster_boot_95_pct_points": [round(lo * 100.0, 3), round(hi * 100.0, 3)] if (lo is not None and hi is not None) else None,
+        }
     return out
 
 
+NATIVE_6_MODES = (
+    "compat_default",
+    "compat_noextra",
+    "profile_default",
+    "profile_noextra",
+    "solver_legacy_matched",
+    "legacy_model",
+)
+
+EXPECTED_SWEEP_SPECS = (
+    ("c1_giab_hg001", "c1_full", "giab", NATIVE_6_MODES),
+    ("c1_core_giab_hg001", "c1_core", "giab", (*NATIVE_6_MODES, "v1_1_historical_matched")),
+    ("c2a_std_wes", "c2a_std", "somatic", (*NATIVE_6_MODES, "v1_1_historical_matched")),
+    ("c2b_20pct_dp20", "c2b_20pct_dp20", "somatic", NATIVE_6_MODES),
+    ("c3a_Ep_q13", "c3a_Ep_q13", "cfdna", (*NATIVE_6_MODES, "v1_1_historical_matched")),
+    ("c3a_Ep_q25", "c3a_Ep_q25", "cfdna", NATIVE_6_MODES),
+    ("c3c_n78_dedup_Ep_q25", "c3c_n78_dedup_Ep_q25", "cfdna", NATIVE_6_MODES),
+    ("c3a_Df_q13", "c3a_Df_q13", "cfdna", ("v1_1_historical_matched",)),
+    ("c4_24h_ffpe", "c4_24h_ffpe", "somatic", NATIVE_6_MODES),
+)
+
+EXPECTED_STRAT_COHORTS = (
+    "c1_nygc_50donors",
+    "c2a_std",
+    "c2a_shared_T1",
+    "c2a_shared_T2",
+    "c2a_lownorm",
+    "c2b_5pct_dp20",
+    "c2b_20pct_dp20",
+    "c2b_100pct_dp20",
+    "c2b_100pct_dp30",
+    "c3a_Ep_q13",
+    "c3a_Ep_q25",
+    "c3a_Df_q25",
+    "c3_n78_Ep_q25",
+    "c3c_n78_dedup_Ep_q25",
+    "c4_24h_ffpe",
+)
+
+EXPECTED_15_PARITY_SPECS = (
+    ("c1_full__compat_default", "c1_full", "compat_default", "giab"),
+    ("c1_full__profile_default", "c1_full", "profile_default", "giab"),
+    ("c1_full__compat_noextra", "c1_full", "compat_noextra", "giab"),
+    ("c2a_std__compat_default", "c2a_std", "compat_default", "somatic"),
+    ("c2a_std__profile_default", "c2a_std", "profile_default", "somatic"),
+    ("c2a_std__compat_noextra", "c2a_std", "compat_noextra", "somatic"),
+    ("c2a_std__legacy_model", "c2a_std", "legacy_model", "somatic"),
+    ("c2a_lownorm__profile_default", "c2a_lownorm", "profile_default", "somatic"),
+    ("c2b_20pct_dp20__compat_default", "c2b_20pct_dp20", "compat_default", "somatic"),
+    ("c2b_20pct_dp20__profile_default", "c2b_20pct_dp20", "profile_default", "somatic"),
+    ("c3a_Ep_q25__compat_default", "c3a_Ep_q25", "compat_default", "cfdna"),
+    ("c3a_Ep_q25__profile_default", "c3a_Ep_q25", "profile_default", "cfdna"),
+    ("c4_24h__compat_default", "c4_24h_ffpe", "compat_default", "somatic"),
+    ("c4_24h__profile_default", "c4_24h_ffpe", "profile_default", "somatic"),
+    ("c4_24h__legacy_model", "c4_24h_ffpe", "legacy_model", "somatic"),
+)
+
+EXPECTED_4_V1_SWEEP_SPECS = (
+    ("c1_core_giab_hg001", "c1_core", "giab"),
+    ("c2a_std_wes", "c2a_std", "somatic"),
+    ("c3a_Ep_q13", "c3a_Ep_q13", "cfdna"),
+    ("c3a_Df_q13", "c3a_Df_q13", "cfdna"),
+)
+
+
+def _extract_primary_endpoint_tuple(prim: dict, kind: str) -> tuple[int, int, int]:
+    if kind == "giab":
+        p_all = prim["giab_hg001"]["ALL"]
+        return (p_all["tp"], p_all["fp"], p_all["truth_total"])
+    if kind == "somatic":
+        p_all = prim["ALL"]
+        return (p_all["tp_somatic"], p_all["fp_somatic"], p_all["truth_total"])
+    return (prim["tp"], prim["sample_bf_fp_count"], prim["truth_somatic_non_bf"])
+
+
 def _assert_all_invariants(summary: dict):
-    """Enforce exact cross-table, default-threshold sweep, and abstention-partition consistency across all cohorts and modes."""
+    """Fail-closed validation of all 52 sweeps, 15 stratifications, abstention partitions, 15 parity checks, and 4 historical v1.1 sweeps."""
     s_mat = summary["solver_6way_matrix"]
     strats = summary["common_denominator_stratifications"]
     absts = summary["abstention_partitions"]
     sweeps = summary["matched_fp_sweeps"]
+    op_tables = summary["matched_fp_operating_points"]
+    parity = summary["direct_vs_reconstructed_parity"]
+    v1_q50 = summary["historical_v1_q0_sweep_q50_parity"]
 
-    # 1. Every QVAL sweep must reproduce the primary evaluation's TP, FP, and truth_total at its default threshold.
-    sweep_to_matrix = [
-        ("c1_giab_hg001", "c1_full", "giab"),
-        ("c1_core_giab_hg001", "c1_core", "giab"),
-        ("c2a_std_wes", "c2a_std", "somatic"),
-        ("c2b_20pct_dp20", "c2b_20pct_dp20", "somatic"),
-        ("c3a_Ep_q13", "c3a_Ep_q13", "cfdna"),
-        ("c3a_Ep_q25", "c3a_Ep_q25", "cfdna"),
-        ("c3a_Df_q13", "c3a_Df_q13", "cfdna"),
-        ("c3c_n78_dedup_Ep_q25", "c3c_n78_dedup_Ep_q25", "cfdna"),
-        ("c4_24h_ffpe", "c4_24h_ffpe", "somatic"),
-    ]
-    for sw_key, mat_key, kind in sweep_to_matrix:
-        if sw_key not in sweeps or mat_key not in s_mat:
-            continue
-        for m_key, pts in sweeps[sw_key].items():
-            if m_key not in s_mat[mat_key]:
-                continue
+    exp_grid = [float(q) for q in QVAL_SWEEP]
+
+    # 1. Enforce all 52 expected sweep/default comparisons, complete QVAL grids, valid count bounds, and operating-point tables.
+    checked_sweeps = 0
+    for sw_key, mat_key, kind, req_modes in EXPECTED_SWEEP_SPECS:
+        assert sw_key in sweeps, f"Missing required sweep cohort: {sw_key}"
+        assert mat_key in s_mat, f"Missing required primary matrix cohort: {mat_key}"
+        assert sw_key in op_tables, f"Missing matched-FP operating-point table: {sw_key}"
+        assert set(sweeps[sw_key].keys()) == set(req_modes), (
+            f"Unexpected mode set in sweeps[{sw_key}]: {sorted(sweeps[sw_key].keys())} != {sorted(req_modes)}"
+        )
+        for m_key in req_modes:
+            assert m_key in s_mat[mat_key], f"Missing required mode {m_key} in solver_6way_matrix[{mat_key}]"
+            pts = sweeps[sw_key][m_key]
+            assert isinstance(pts, list) and [float(p["qval"]) for p in pts] == exp_grid, (
+                f"Incomplete or out-of-order QVAL grid in {sw_key}/{m_key}"
+            )
+            exp_tuple = _extract_primary_endpoint_tuple(s_mat[mat_key][m_key], kind)
+            exp_tp, exp_fp, exp_tot = exp_tuple
+            assert isinstance(exp_tot, int) and exp_tot >= 0
+            assert isinstance(exp_tp, int) and 0 <= exp_tp <= exp_tot
+            assert isinstance(exp_fp, int) and exp_fp >= 0
+
+            for p in pts:
+                tp_v, fp_v, tot_v = p.get("tp"), p.get("fp"), p.get("truth_total")
+                assert isinstance(tot_v, int) and tot_v == exp_tot, (sw_key, m_key, p)
+                assert isinstance(tp_v, int) and 0 <= tp_v <= tot_v, f"Invalid TP in {sw_key}/{m_key}: {p}"
+                assert isinstance(fp_v, int) and fp_v >= 0, f"Invalid FP in {sw_key}/{m_key}: {p}"
+                if tot_v > 0:
+                    assert p.get("recall") is not None and abs(float(p["recall"]) - round(tp_v / tot_v, 5)) <= 1e-6, (sw_key, m_key, p)
+
             def_q = 50.0 if m_key in ("legacy_model", "v1_1_historical_matched") else 65.0
             pt = next((p for p in pts if abs(p["qval"] - def_q) < 1e-6), None)
             assert pt is not None, f"Missing default Q={def_q} point in {sw_key}/{m_key}"
-            prim = s_mat[mat_key][m_key]
-            if kind == "giab":
-                p_all = prim["giab_hg001"]["ALL"]
-                exp_tuple = (p_all["tp"], p_all["fp"], p_all["truth_total"])
-            elif kind == "somatic":
-                p_all = prim["ALL"]
-                exp_tuple = (p_all["tp_somatic"], p_all["fp_somatic"], p_all["truth_total"])
-            else:
-                exp_tuple = (prim["tp"], prim["sample_bf_fp_count"], prim["truth_somatic_non_bf"])
             got_tuple = (pt["tp"], pt["fp"], pt["truth_total"])
             assert got_tuple == exp_tuple, f"Sweep mismatch on {sw_key}/{m_key} at Q={def_q}: sweep={got_tuple} != primary={exp_tuple}"
+            checked_sweeps += 1
 
-    # 2. Primary evaluations, stratifications, and abstention partitions must agree across all axes.
-    if "c1_nygc_50donors" in strats and "c1_full" in s_mat:
-        for m_key, by_tag in strats["c1_nygc_50donors"].items():
-            prim_ny = s_mat["c1_full"][m_key]["nygc_50donors"]["ALL"]
-            s_all = by_tag["ALL"]
-            assert s_all["recall"]["numerator"] == prim_ny["detected_carriers"], (m_key, s_all, prim_ny)
-            assert s_all["recall"]["denominator"] == prim_ny["true_carriers"], (m_key, s_all, prim_ny)
-            assert s_all["panel_noncarrier_fp"] == prim_ny["fp_at_panel_sites"], (m_key, s_all, prim_ny)
-            ab_dist = absts["c1_nygc_carriers"][m_key]
-            assert sum(ab_dist.values()) == prim_ny["true_carriers"], (m_key, sum(ab_dist.values()), prim_ny["true_carriers"])
-            assert sum(v for k, v in ab_dist.items() if k.startswith("CorrectPositive")) == prim_ny["detected_carriers"]
-            for axis in ("vtype", "depth", "recurrence", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "exploratory_non_top_bg"):
-                bins = [v for k, v in by_tag.items() if k.startswith(f"{axis}__")]
-                assert sum(b["recall"]["denominator"] for b in bins) == s_all["recall"]["denominator"], (m_key, axis)
-                assert sum(b["recall"]["numerator"] for b in bins) == s_all["recall"]["numerator"], (m_key, axis)
-                assert sum(b["panel_noncarrier_fp"] for b in bins) == s_all["panel_noncarrier_fp"], (m_key, axis)
+        # Verify operating-point table entries against the sweep grid.
+        ceil_tbl = op_tables[sw_key]["common_fp_ceilings"]
+        eq_tbl = op_tables[sw_key]["exact_equal_fp"]
+        for k_le, row_le in ceil_tbl.items():
+            target_fp = int(k_le.split("_")[-1])
+            assert set(row_le.keys()) == set(req_modes), (sw_key, k_le)
+            for m_key, cell_le in row_le.items():
+                el_pts = [p for p in sweeps[sw_key][m_key] if p["fp"] <= target_fp]
+                if not el_pts:
+                    assert cell_le["achievable_on_grid"] is False
+                else:
+                    best_p = max(el_pts, key=lambda p: (p["tp"], -p["qval"]))
+                    assert cell_le["achievable_on_grid"] is True
+                    assert (cell_le["tp"], cell_le["actual_fp"], cell_le["qval_threshold"]) == (best_p["tp"], best_p["fp"], best_p["qval"])
+        for k_eq, row_eq in eq_tbl.items():
+            target_fp = int(k_eq.split("_")[-1])
+            assert set(row_eq.keys()) == set(req_modes), (sw_key, k_eq)
+            for m_key, cell_eq in row_eq.items():
+                eq_pts = [p for p in sweeps[sw_key][m_key] if p["fp"] == target_fp]
+                if not eq_pts:
+                    assert cell_eq["exact_fp_observed_on_grid"] is False
+                else:
+                    best_eq = max(eq_pts, key=lambda p: (p["tp"], -p["qval"]))
+                    assert cell_eq["exact_fp_observed_on_grid"] is True
+                    assert (cell_eq["tp"], cell_eq["actual_fp"], cell_eq["qval_threshold"]) == (best_eq["tp"], best_eq["fp"], best_eq["qval"])
 
-    for coh_k, by_mode in strats.items():
+    assert checked_sweeps == 52, f"Expected exactly 52 sweep/default comparisons, checked {checked_sweeps}"
+
+    # 2. Enforce all 15 stratified cohorts, common truth denominators across solvers, mutually exclusive abstentions, and FP parity.
+    assert set(strats.keys()) == set(EXPECTED_STRAT_COHORTS), (
+        f"Stratified cohort set mismatch: {sorted(strats.keys())} != {sorted(EXPECTED_STRAT_COHORTS)}"
+    )
+
+    # 2a. Cohort 1 NYGC germline 50-donor stratification & abstentions
+    assert "c1_full" in s_mat and "c1_nygc_carriers" in absts
+    c1_by_mode = strats["c1_nygc_50donors"]
+    assert set(c1_by_mode.keys()) == set(NATIVE_6_MODES)
+    assert set(absts["c1_nygc_carriers"].keys()) == set(NATIVE_6_MODES)
+    for m_key in NATIVE_6_MODES:
+        by_tag = c1_by_mode[m_key]
+        prim_ny = s_mat["c1_full"][m_key]["nygc_50donors"]["ALL"]
+        s_all = by_tag["ALL"]
+        num_all, den_all = s_all["recall"]["numerator"], s_all["recall"]["denominator"]
+        assert 0 <= num_all <= den_all and s_all["panel_noncarrier_fp"] >= 0
+        assert num_all == prim_ny["detected_carriers"], (m_key, s_all, prim_ny)
+        assert den_all == prim_ny["true_carriers"], (m_key, s_all, prim_ny)
+        assert s_all["panel_noncarrier_fp"] == prim_ny["fp_at_panel_sites"], (m_key, s_all, prim_ny)
+        ab_dist = absts["c1_nygc_carriers"][m_key]
+        assert all(isinstance(v, int) and v >= 0 for v in ab_dist.values()), (m_key, ab_dist)
+        assert sum(ab_dist.values()) == prim_ny["true_carriers"], (m_key, sum(ab_dist.values()), prim_ny["true_carriers"])
+        assert sum(v for k, v in ab_dist.items() if k.startswith("CorrectPositive")) == prim_ny["detected_carriers"]
+        assert s_all["abstain_nofit"] == s_all["abstain_no_background"] + s_all["abstain_other_fit_failure"]
+        ab_sum_s_all = (
+            num_all + s_all["abstain_absent_q0"] + s_all["abstain_skipped_prefit"]
+            + s_all["abstain_nofit"] + s_all["abstain_nodepth"] + s_all["abstain_lowpower"]
+            + s_all["abstain_conflict"] + s_all["abstain_sb"] + s_all["abstain_powered_negative"]
+        )
+        assert ab_sum_s_all == den_all, (m_key, ab_sum_s_all, den_all)
+        # Ensure skipped_prefit_gate and eligible fitted-background bins are strictly disjoint:
+        # - On own_fitted_bg_support (each mode's own extra_robust/extra_min gate), across ALL 6 modes.
+        # - On fitted_bg_support (common denominator defined under default extra_robust/extra_min=0), across all modes sharing that gate.
+        for fb_sfx in ("0_zero_background", "1_single_support", "2_low_support_2_3", "3_dense_support_ge4"):
+            own_tg = f"own_fitted_bg_support__{fb_sfx}"
+            if own_tg in by_tag:
+                assert by_tag[own_tg]["abstain_skipped_prefit"] == 0, (m_key, own_tg, by_tag[own_tg])
+            com_tg = f"fitted_bg_support__{fb_sfx}"
+            if m_key in ("compat_default", "profile_default", "solver_legacy_matched") and com_tg in by_tag:
+                assert by_tag[com_tg]["abstain_skipped_prefit"] == 0, (m_key, com_tg, by_tag[com_tg])
+        if "own_fitted_bg_support__skipped_prefit_gate" in by_tag:
+            sk_b = by_tag["own_fitted_bg_support__skipped_prefit_gate"]
+            assert sk_b["recall"]["numerator"] == 0 and sk_b["abstain_skipped_prefit"] == sk_b["recall"]["denominator"], (m_key, sk_b)
+        if m_key in ("compat_default", "profile_default", "solver_legacy_matched") and "fitted_bg_support__skipped_prefit_gate" in by_tag:
+            sk_c = by_tag["fitted_bg_support__skipped_prefit_gate"]
+            assert sk_c["recall"]["numerator"] == 0 and sk_c["abstain_skipped_prefit"] == sk_c["recall"]["denominator"], (m_key, sk_c)
+        if m_key == "profile_default" and "fitted_bg_support__0_zero_background" in by_tag:
+            zb_p = by_tag["fitted_bg_support__0_zero_background"]
+            assert zb_p["recall"]["numerator"] == 0 and zb_p["abstain_no_background"] == zb_p["recall"]["denominator"], zb_p
+        for axis in ("vtype", "depth", "recurrence", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "own_fitted_bg_support", "exploratory_non_top_bg"):
+            bins = [v for k, v in by_tag.items() if k.startswith(f"{axis}__")]
+            assert bins, f"Empty axis {axis} in c1_nygc_50donors/{m_key}"
+            assert all(0 <= b["recall"]["numerator"] <= b["recall"]["denominator"] and b["panel_noncarrier_fp"] >= 0 for b in bins)
+            assert sum(b["recall"]["denominator"] for b in bins) == den_all, (m_key, axis)
+            assert sum(b["recall"]["numerator"] for b in bins) == num_all, (m_key, axis)
+            assert sum(b["panel_noncarrier_fp"] for b in bins) == s_all["panel_noncarrier_fp"], (m_key, axis)
+
+    # Common-denominator invariance across all 6 solver modes on NYGC common axes:
+    for common_axis in ("vtype", "depth", "recurrence", "common_sig", "fitted_bg_support", "exploratory_non_top_bg"):
+        ref_tags = sorted(k for k in c1_by_mode["compat_default"] if k.startswith(f"{common_axis}__"))
+        for m_key in NATIVE_6_MODES[1:]:
+            got_tags = sorted(k for k in c1_by_mode[m_key] if k.startswith(f"{common_axis}__"))
+            assert got_tags == ref_tags, (common_axis, m_key, got_tags, ref_tags)
+            for tg in ref_tags:
+                assert c1_by_mode[m_key][tg]["recall"]["denominator"] == c1_by_mode["compat_default"][tg]["recall"]["denominator"], (common_axis, m_key, tg)
+
+    # 2b. Somatic and cfDNA stratifications & abstentions
+    for coh_k in EXPECTED_STRAT_COHORTS:
         if coh_k == "c1_nygc_50donors":
             continue
+        by_mode = strats[coh_k]
+        assert coh_k in s_mat, f"Missing {coh_k} in solver_6way_matrix"
+        assert set(by_mode.keys()) == set(NATIVE_6_MODES), (coh_k, sorted(by_mode.keys()))
         ab_key = f"{coh_k}_somatic" if f"{coh_k}_somatic" in absts else coh_k
+        assert ab_key in absts and set(absts[ab_key].keys()) == set(NATIVE_6_MODES), (coh_k, ab_key)
         is_cfdna = coh_k.startswith("c3")
-        for m_key, by_tag in by_mode.items():
+        for m_key in NATIVE_6_MODES:
+            by_tag = by_mode[m_key]
+            assert m_key in s_mat[coh_k], (coh_k, m_key)
             prim = s_mat[coh_k][m_key]
             s_all = by_tag["ALL"]
+            num_all, den_all = s_all["recall"]["numerator"], s_all["recall"]["denominator"]
+            assert 0 <= num_all <= den_all
             if is_cfdna:
-                assert s_all["recall"]["numerator"] == prim["tp"], (coh_k, m_key, s_all, prim)
-                assert s_all["recall"]["denominator"] == prim["truth_somatic_non_bf"], (coh_k, m_key)
+                assert num_all == prim["tp"], (coh_k, m_key, s_all, prim)
+                assert den_all == prim["truth_somatic_non_bf"], (coh_k, m_key)
+                assert isinstance(s_all["sample_bf_fp"], int) and s_all["sample_bf_fp"] >= 0
                 assert s_all["sample_bf_fp"] == prim["sample_bf_fp_count"], (coh_k, m_key, s_all["sample_bf_fp"], prim["sample_bf_fp_count"])
                 assert s_all["fp"] is None and s_all["precision"] is None, (coh_k, m_key, s_all)
-                fp_axes = ("vtype", "vtype_sub", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "exploratory_non_top_bg", "normal_power")
+                fp_axes = ("vtype", "vtype_sub", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "own_fitted_bg_support", "exploratory_non_top_bg", "normal_power")
                 fp_field = "sample_bf_fp"
                 null_fp_axes = ("expected_vaf", "depth")
+                contam_cnt = 0
             else:
                 p_all = prim["ALL"]
-                assert s_all["recall"]["numerator"] == p_all["tp_somatic"], (coh_k, m_key)
-                assert s_all["recall"]["denominator"] == p_all["truth_total"], (coh_k, m_key)
+                assert num_all == p_all["tp_somatic"], (coh_k, m_key)
+                assert den_all == p_all["truth_total"], (coh_k, m_key)
+                assert isinstance(s_all["fp"], int) and s_all["fp"] >= 0
                 assert s_all["fp"] == p_all["fp_somatic"], (coh_k, m_key, s_all["fp"], p_all["fp_somatic"])
                 for sub_k in ("SNV", "INDEL", "homopolymer_INDEL", "non_homopolymer_INDEL"):
                     tag_k = f"vtype__{sub_k}" if sub_k in ("SNV", "INDEL") else f"vtype_sub__{sub_k}"
                     if tag_k in by_tag:
                         assert by_tag[tag_k]["recall"]["numerator"] == prim[sub_k]["tp_somatic"], (coh_k, m_key, tag_k)
                         assert by_tag[tag_k]["fp"] == prim[sub_k]["fp_somatic"], (coh_k, m_key, tag_k, by_tag[tag_k]["fp"], prim[sub_k]["fp_somatic"])
-                fp_axes = ("vtype", "vtype_sub", "depth", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "exploratory_non_top_bg", "normal_power")
+                fp_axes = ("vtype", "vtype_sub", "depth", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "own_fitted_bg_support", "exploratory_non_top_bg", "normal_power")
                 fp_field = "fp"
                 null_fp_axes = ("expected_vaf",)
+                contam_cnt = s_all["flagged_contam"]
 
             ab_dist = absts[ab_key][m_key]
-            assert sum(ab_dist.values()) == s_all["recall"]["denominator"], (coh_k, m_key)
-            assert ab_dist.get("CorrectPositive", 0) == s_all["recall"]["numerator"], (coh_k, m_key)
+            assert all(isinstance(v, int) and v >= 0 for v in ab_dist.values()), (coh_k, m_key, ab_dist)
+            assert sum(ab_dist.values()) == den_all, (coh_k, m_key)
+            assert ab_dist.get("CorrectPositive", 0) == num_all, (coh_k, m_key)
+            assert s_all["abstain_nofit"] == s_all["abstain_no_background"] + s_all["abstain_other_fit_failure"]
+            ab_sum_som = (
+                num_all + contam_cnt + s_all["abstain_absent_q0"] + s_all["abstain_skipped_prefit"]
+                + s_all["abstain_nofit"] + s_all["abstain_nodepth"] + s_all["abstain_lowpower"]
+                + s_all["abstain_conflict"] + s_all["abstain_sb"] + s_all["abstain_other_or_powered_neg"]
+            )
+            assert ab_sum_som == den_all, (coh_k, m_key, ab_sum_som, den_all)
+            for fb_sfx in ("0_zero_background", "1_single_support", "2_low_support_2_3", "3_dense_support_ge4"):
+                own_tg = f"own_fitted_bg_support__{fb_sfx}"
+                if own_tg in by_tag:
+                    assert by_tag[own_tg]["abstain_skipped_prefit"] == 0, (coh_k, m_key, own_tg, by_tag[own_tg])
+                com_tg = f"fitted_bg_support__{fb_sfx}"
+                if m_key in ("compat_default", "profile_default", "solver_legacy_matched") and com_tg in by_tag:
+                    assert by_tag[com_tg]["abstain_skipped_prefit"] == 0, (coh_k, m_key, com_tg, by_tag[com_tg])
+            if "own_fitted_bg_support__skipped_prefit_gate" in by_tag:
+                sk_b = by_tag["own_fitted_bg_support__skipped_prefit_gate"]
+                assert sk_b["recall"]["numerator"] == 0 and sk_b["abstain_skipped_prefit"] == sk_b["recall"]["denominator"], (coh_k, m_key, sk_b)
+            if m_key in ("compat_default", "profile_default", "solver_legacy_matched") and "fitted_bg_support__skipped_prefit_gate" in by_tag:
+                sk_c = by_tag["fitted_bg_support__skipped_prefit_gate"]
+                assert sk_c["recall"]["numerator"] == 0 and sk_c["abstain_skipped_prefit"] == sk_c["recall"]["denominator"], (coh_k, m_key, sk_c)
+            if m_key == "profile_default" and "fitted_bg_support__0_zero_background" in by_tag:
+                zb_p = by_tag["fitted_bg_support__0_zero_background"]
+                assert zb_p["recall"]["numerator"] == 0 and zb_p["abstain_no_background"] == zb_p["recall"]["denominator"], (coh_k, zb_p)
 
-            for axis in ("vtype", "vtype_sub", "expected_vaf", "depth", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "exploratory_non_top_bg", "normal_power"):
+            for axis in ("vtype", "vtype_sub", "expected_vaf", "depth", "common_sig", "own_sig", "extra_excl", "fitted_bg_support", "own_fitted_bg_support", "exploratory_non_top_bg", "normal_power"):
                 bins = [v for k, v in by_tag.items() if k.startswith(f"{axis}__")]
-                assert sum(b["recall"]["denominator"] for b in bins) == s_all["recall"]["denominator"], (coh_k, m_key, axis)
-                assert sum(b["recall"]["numerator"] for b in bins) == s_all["recall"]["numerator"], (coh_k, m_key, axis)
+                assert bins, f"Empty axis {axis} in {coh_k}/{m_key}"
+                assert all(0 <= b["recall"]["numerator"] <= b["recall"]["denominator"] for b in bins), (coh_k, m_key, axis)
+                assert sum(b["recall"]["denominator"] for b in bins) == den_all, (coh_k, m_key, axis)
+                assert sum(b["recall"]["numerator"] for b in bins) == num_all, (coh_k, m_key, axis)
                 if axis in fp_axes:
+                    assert all(isinstance(b[fp_field], int) and b[fp_field] >= 0 for b in bins), (coh_k, m_key, axis)
                     assert sum(b[fp_field] for b in bins) == s_all[fp_field], (coh_k, m_key, axis)
                 elif axis in null_fp_axes:
                     assert all(b.get(fp_field) is None for b in bins), (coh_k, m_key, axis)
+
+        for common_axis in ("vtype", "vtype_sub", "expected_vaf", "depth", "common_sig", "fitted_bg_support", "exploratory_non_top_bg", "normal_power"):
+            ref_tags = sorted(k for k in by_mode["compat_default"] if k.startswith(f"{common_axis}__"))
+            for m_key in NATIVE_6_MODES[1:]:
+                got_tags = sorted(k for k in by_mode[m_key] if k.startswith(f"{common_axis}__"))
+                assert got_tags == ref_tags, (coh_k, common_axis, m_key)
+                for tg in ref_tags:
+                    assert by_mode[m_key][tg]["recall"]["denominator"] == by_mode["compat_default"][tg]["recall"]["denominator"], (coh_k, common_axis, m_key, tg)
+
+    # 3. Enforce all 15 direct-vs-reconstructed comparisons (candidate presence, positive decisions, paired STATUS, endpoint totals).
+    assert set(parity.keys()) == {p[0] for p in EXPECTED_15_PARITY_SPECS}, (
+        f"Direct-vs-reconstructed parity keys mismatch: {sorted(parity.keys())}"
+    )
+    for p_key, mat_k, m_k, kind in EXPECTED_15_PARITY_SPECS:
+        pv = parity[p_key]
+        assert pv["record_presence_diff"] == 0 and pv["direct_only_records"] == 0 and pv["recon_only_records"] == 0, (p_key, pv)
+        assert pv["shared_records"] == pv["union_records"] > 0, (p_key, pv)
+        assert pv["total_sample_cells"] == pv["union_sample_cells"] > 0, (p_key, pv)
+        assert pv["counts"].get("pos_decision_diff", 0) == 0 and pv["pos_decision_concordance"] == 1.0 and pv["union_pos_decision_concordance"] == 1.0, (p_key, pv)
+        assert pv["counts"].get("status_diff", 0) == 0 and pv["status_concordance"] == 1.0 and pv["union_status_concordance"] == 1.0, (p_key, pv)
+        ep = pv["endpoint_comparison"]
+        assert isinstance(ep, dict), (p_key, ep)
+        assert ep["tp_diff_recon_minus_direct"] == 0 and ep["fp_diff_recon_minus_direct"] == 0, (p_key, ep)
+        assert ep["direct"] == ep["reconstructed"], (p_key, ep)
+        exp_tp, exp_fp, _ = _extract_primary_endpoint_tuple(s_mat[mat_k][m_k], kind)
+        assert (ep["direct"]["tp"], ep["direct"]["fp"]) == (exp_tp, exp_fp), (p_key, ep["direct"], (exp_tp, exp_fp))
+
+    # 4. Enforce all 4 historical v1.1 Q50 sweep comparisons (both aggregate TP/FP and exact allele-level agreement).
+    assert set(v1_q50.keys()) == {x[0] for x in EXPECTED_4_V1_SWEEP_SPECS}, (
+        f"Historical v1.1 Q50 parity keys mismatch: {sorted(v1_q50.keys())}"
+    )
+    for sw_k, mat_k, kind in EXPECTED_4_V1_SWEEP_SPECS:
+        vp = v1_q50[sw_k]
+        assert vp["exact_match"] is True and vp["direct_q50"] == vp["sweep_q50"], (sw_k, vp)
+        assert vp["exact_allele_level_match"] is True, (sw_k, vp)
+        assert vp["tp_allele_sym_diff_count"] == 0 and vp["fp_allele_sym_diff_count"] == 0 and vp["emitted_record_sym_diff_count"] == 0, (sw_k, vp)
+        exp_tp, exp_fp, _ = _extract_primary_endpoint_tuple(s_mat[mat_k]["v1_1_historical_matched"], kind)
+        assert vp["direct_q50"] == [exp_tp, exp_fp], (sw_k, vp["direct_q50"], [exp_tp, exp_fp])
+        sw_pt50 = next(p for p in sweeps[sw_k]["v1_1_historical_matched"] if abs(p["qval"] - 50.0) < 1e-6)
+        assert vp["sweep_q50"] == [sw_pt50["tp"], sw_pt50["fp"]], (sw_k, vp["sweep_q50"], sw_pt50)
 
 
 def evaluate_issue201_suite(work_dir: Path, seqs: dict, out_dir: Path, issue201_subdir: str = "runs_issue201") -> dict:
@@ -2385,10 +2845,14 @@ def evaluate_issue201_suite(work_dir: Path, seqs: dict, out_dir: Path, issue201_
     if c1_recs:
         _, c1_q0_for_dp = parse_needlestack_vcf(c1_q0_path, seqs)
         solver_matrix["c1_full"] = {}
+        solver_matrix["c1_core"] = {}
         for m_key, r_m in c1_recs.items():
             solver_matrix["c1_full"][m_key] = {
                 "giab_hg001": evaluate_giab_hg001(r_m, giab_full, c1_hc_bed, c1_hc_bp, seqs, "NA12878"),
                 "nygc_50donors": evaluate_nygc_multisample(r_m, c1_sm, nygc_full, c1_q0_for_dp),
+            }
+            solver_matrix["c1_core"][m_key] = {
+                "giab_hg001": evaluate_giab_hg001(r_m, giab_core, c1_core_bed, c1_core_bp, seqs, "NA12878"),
             }
         v1_c1_sm, v1_c1_recs = parse_needlestack_vcf(runs_base / "c1_full_v1_matched/calls.vcf", seqs)
         if v1_c1_recs:
@@ -2474,9 +2938,10 @@ def evaluate_issue201_suite(work_dir: Path, seqs: dict, out_dir: Path, issue201_
                         "precision": ev_c["precision"],
                     })
                 c1_core_sw[m_key] = pts_core
+            v1_core_q50_det: dict = {}
             v1_core_pts = sweep_historical_v1_q0_vcf(
                 v1_c1_core_q0, QVAL_SWEEP, seqs, normalize_allele, "giab",
-                "NA12878", giab_core, c1_core_bed, c1_core_bp,
+                "NA12878", giab_core, c1_core_bed, c1_core_bp, q50_Out=v1_core_q50_det,
             )
             c1_core_sw["v1_1_historical_matched"] = v1_core_pts
             matched_fp_sweeps["c1_core_giab_hg001"] = c1_core_sw
@@ -2484,13 +2949,10 @@ def evaluate_issue201_suite(work_dir: Path, seqs: dict, out_dir: Path, issue201_
             _, d_v1_core = parse_needlestack_vcf(runs_base / "c1_core_v1_matched/calls.vcf", seqs)
             if d_v1_core:
                 ev_d_v1_core = evaluate_giab_hg001(d_v1_core, giab_core, c1_core_bed, c1_core_bp, seqs, "NA12878")
-                solver_matrix["c1_core"] = {"v1_1_historical_matched": {"giab_hg001": ev_d_v1_core}}
-                pt50 = next(p for p in v1_core_pts if p["qval"] == 50.0)
-                v1_sweep_q50_parity["c1_core_giab_hg001"] = {
-                    "direct_q50": [ev_d_v1_core["ALL"]["tp"], ev_d_v1_core["ALL"]["fp"]],
-                    "sweep_q50": [pt50["tp"], pt50["fp"]],
-                    "exact_match": [ev_d_v1_core["ALL"]["tp"], ev_d_v1_core["ALL"]["fp"]] == [pt50["tp"], pt50["fp"]],
-                }
+                solver_matrix.setdefault("c1_core", {})["v1_1_historical_matched"] = {"giab_hg001": ev_d_v1_core}
+                v1_sweep_q50_parity["c1_core_giab_hg001"] = _compare_direct_v1_vs_q50_sweep(
+                    d_v1_core, v1_core_q50_det, "giab", "NA12878", giab_core, c1_core_bed
+                )
     del c1_raw
     gc.collect()
 
@@ -2555,20 +3017,18 @@ def evaluate_issue201_suite(work_dir: Path, seqs: dict, out_dir: Path, issue201_
             art_meta = runs_v2 / "c2a_std_v200_artpairs/metrics.json"
             if v1_2a_q0.exists() and art_meta.exists():
                 v1_pairs_2a = [tuple(x) for x in json.loads(art_meta.read_text())["pairs"]]
+                v1_2a_q50_det: dict = {}
                 v1_2a_pts = sweep_historical_v1_q0_vcf(
                     v1_2a_q0, QVAL_SWEEP, seqs, normalize_allele, "somatic_paired",
                     "HCC1395_WES_T1", c2a_som, c2a_hc_bed, c2a_hc_bp,
-                    pairs=v1_pairs_2a, germline_truth=c2a_gl,
+                    pairs=v1_pairs_2a, germline_truth=c2a_gl, q50_Out=v1_2a_q50_det,
                 )
                 c2a_sweep["v1_1_historical_matched"] = v1_2a_pts
-                if "v1_1_historical_matched" in solver_matrix["c2a_std"]:
-                    ev_d = solver_matrix["c2a_std"]["v1_1_historical_matched"]["ALL"]
-                    pt50 = next(p for p in v1_2a_pts if p["qval"] == 50.0)
-                    v1_sweep_q50_parity["c2a_std_wes"] = {
-                        "direct_q50": [ev_d["tp_somatic"], ev_d["fp_somatic"]],
-                        "sweep_q50": [pt50["tp"], pt50["fp"]],
-                        "exact_match": [ev_d["tp_somatic"], ev_d["fp_somatic"]] == [pt50["tp"], pt50["fp"]],
-                    }
+                _, d_v1_2a = parse_needlestack_vcf(runs_base / "c2a_std_v1_matched/calls.vcf", seqs)
+                if d_v1_2a and "v1_1_historical_matched" in solver_matrix["c2a_std"]:
+                    v1_sweep_q50_parity["c2a_std_wes"] = _compare_direct_v1_vs_q50_sweep(
+                        d_v1_2a, v1_2a_q50_det, "somatic_paired", "HCC1395_WES_T1", c2a_som, c2a_hc_bed
+                    )
             matched_fp_sweeps["c2a_std_wes"] = c2a_sweep
             matched_fp_tables["c2a_std_wes"] = _matched_fp_operating_points(c2a_sweep, [0, 1, 2, 3, 5])
         del raw_2, recs_2
@@ -2725,20 +3185,20 @@ def evaluate_issue201_suite(work_dir: Path, seqs: dict, out_dir: Path, issue201_
                 ]
                 c3_sweep[m_key] = pts
             if c3_tag == "c3a_Ep_q13" and (runs_base / "c3a_Ep_v1_matched_q0/calls.vcf").exists():
+                v1_ep_q50_det: dict = {}
                 v1_ep_pts = sweep_historical_v1_q0_vcf(
                     runs_base / "c3a_Ep_v1_matched_q0/calls.vcf", QVAL_SWEEP, seqs, normalize_allele, "cfdna",
                     mix_sm, c3_kp, c3_neg_bed, c3_neg_bp,
                     neg_sample="SEQC2_SampleBf_0pct", bg_samples=bg_sms, sampleb_germline=sampleb_gl,
+                    q50_Out=v1_ep_q50_det,
                 )
                 c3_sweep["v1_1_historical_matched"] = v1_ep_pts
-                if "v1_1_historical_matched" in solver_matrix[c3_tag]:
-                    ev_d = solver_matrix[c3_tag]["v1_1_historical_matched"]
-                    pt50 = next(p for p in v1_ep_pts if p["qval"] == 50.0)
-                    v1_sweep_q50_parity["c3a_Ep_q13"] = {
-                        "direct_q50": [ev_d["tp"], ev_d["sample_bf_fp_count"]],
-                        "sweep_q50": [pt50["tp"], pt50["fp"]],
-                        "exact_match": [ev_d["tp"], ev_d["sample_bf_fp_count"]] == [pt50["tp"], pt50["fp"]],
-                    }
+                _, d_v1_ep = parse_needlestack_vcf(runs_base / "c3a_Ep_v1_matched/calls.vcf", seqs)
+                if d_v1_ep and "v1_1_historical_matched" in solver_matrix[c3_tag]:
+                    v1_sweep_q50_parity["c3a_Ep_q13"] = _compare_direct_v1_vs_q50_sweep(
+                        d_v1_ep, v1_ep_q50_det, "cfdna", mix_sm, c3_kp, c3_neg_bed,
+                        neg_sample="SEQC2_SampleBf_0pct", sampleb_germline=sampleb_gl,
+                    )
             matched_fp_sweeps[c3_tag] = c3_sweep
             matched_fp_tables[c3_tag] = _matched_fp_operating_points(c3_sweep, [0, 1, 2, 5, 9, 10, 18, 19, 20])
         del raw_3, recs_3, recs_3_boot
@@ -2750,10 +3210,12 @@ def evaluate_issue201_suite(work_dir: Path, seqs: dict, out_dir: Path, issue201_
         df_dinfo = lbx_dil["SEQC2_SampleDf_ultralowVAF"]
         v1_df_sm, v1_df_recs = parse_needlestack_vcf(runs_base / "c3a_Df_v1_matched/calls.vcf", seqs)
         df_bg_sms = [s for s in v1_df_sm if s.startswith("LIBIO_")]
+        v1_df_q50_det: dict = {}
         v1_df_pts = sweep_historical_v1_q0_vcf(
             v1_df_q0, QVAL_SWEEP, seqs, normalize_allele, "cfdna",
             "SEQC2_SampleDf_ultralowVAF", c3_kp, c3_neg_bed, c3_neg_bp,
             neg_sample="SEQC2_SampleBf_0pct", bg_samples=df_bg_sms, sampleb_germline=sampleb_gl,
+            q50_Out=v1_df_q50_det,
         )
         matched_fp_sweeps["c3a_Df_q13"] = {"v1_1_historical_matched": v1_df_pts}
         matched_fp_tables["c3a_Df_q13"] = _matched_fp_operating_points(matched_fp_sweeps["c3a_Df_q13"], [5, 10, 12, 19, 20])
@@ -2763,12 +3225,10 @@ def evaluate_issue201_suite(work_dir: Path, seqs: dict, out_dir: Path, issue201_
                 c3_kp, sampleb_gl, c3_neg_bed, c3_neg_bp, df_dinfo["nominal_dilution"], df_dinfo["empirical_dilution"],
             )
             solver_matrix["c3a_Df_q13"] = {"v1_1_historical_matched": ev_df_v1}
-            pt50_df = next(p for p in v1_df_pts if p["qval"] == 50.0)
-            v1_sweep_q50_parity["c3a_Df_q13"] = {
-                "direct_q50": [ev_df_v1["tp"], ev_df_v1["sample_bf_fp_count"]],
-                "sweep_q50": [pt50_df["tp"], pt50_df["fp"]],
-                "exact_match": [ev_df_v1["tp"], ev_df_v1["sample_bf_fp_count"]] == [pt50_df["tp"], pt50_df["fp"]],
-            }
+            v1_sweep_q50_parity["c3a_Df_q13"] = _compare_direct_v1_vs_q50_sweep(
+                v1_df_recs, v1_df_q50_det, "cfdna", "SEQC2_SampleDf_ultralowVAF", c3_kp, c3_neg_bed,
+                neg_sample="SEQC2_SampleBf_0pct", sampleb_germline=sampleb_gl,
+            )
 
     # 5. Cohort 4 24h FFPE WES (including exact Q10 -> Q65 -> Q150 per-variant status transitions)
     c4_q0_p = runs_201 / "i201_c4_24h_v200_default_q0/calls.vcf"
@@ -2861,8 +3321,18 @@ def evaluate_issue201_suite(work_dir: Path, seqs: dict, out_dir: Path, issue201_
             "n_emitted_records": m.get("n_emitted_records"),
         }
 
+    from evaluate import BOOTSTRAP_REPLICATES, BOOTSTRAP_SEED
+
     summary = {
         "issue": "#201",
+        "bootstrap_specification": {
+            "unit": "100kb_genomic_locus_cluster (chrom, pos_1based // 100000)",
+            "cluster_ordering": "canonical_chromosome_then_100kb_bin",
+            "n_replicates": BOOTSTRAP_REPLICATES,
+            "seed": BOOTSTRAP_SEED,
+            "quantiles_95": f"empirical_sorted_indices_[{int(0.025 * BOOTSTRAP_REPLICATES)}, {int(0.975 * BOOTSTRAP_REPLICATES)}]_of_{BOOTSTRAP_REPLICATES} (2.5%, 97.5%)",
+            "paired_recall_estimand": "(compat_default_recall - comparator_recall) across identical truth alleles/carriers",
+        },
         "targeted_truth_count_t1_parity": dict(t1_count_check),
         "historical_v1_q0_sweep_q50_parity": v1_sweep_q50_parity,
         "direct_vs_reconstructed_parity": parity_checks,
@@ -2905,8 +3375,8 @@ def self_test():
     assert abs(ibeta(3.0, 8.0, 0.2) - exact_bin) < 1e-14
     assert abs(ibetac(8.0, 3.0, 0.8) - exact_bin) < 1e-14
 
-    # 2. Reviewer 2.B unit check on the 12-sample counterexample:
-    # 10 samples DP=100 AO=0, 1 sample DP=10 AO=5, 1 sample DP=10 AO=1.
+    # 2. Reviewer 2.B & 3.B unit checks on both 12-sample counterexamples:
+    # (a) 10 samples DP=100 AO=0, 1 sample DP=10 AO=5, 1 sample DP=10 AO=1 -> eligible, EXTRA_ROBUST_GL + SINGLE_SUPPORT.
     cells_12 = (
         [{"dp": 100, "ro": 100, "ao": 0}] * 10
         + [{"dp": 10, "ro": 5, "ao": 5}, {"dp": 10, "ro": 9, "ao": 1}]
@@ -2916,10 +3386,230 @@ def self_test():
         "warns": {"EXTRA_ROBUST_GL", "SINGLE_SUPPORT"}, "cells": cells_12,
     }
     cov_12 = site_covariates_from_raw(fake_site_12, min_dp=30, extra_min=0.0, extra_enabled=True)
-    assert cov_12["actually_excluded"] is True
+    assert cov_12["prefit_eligible"] is True and cov_12["actually_excluded"] is True
     assert cov_12["eligible_excl_count"] == 1 and cov_12["eligible_excl_frac"] == round(1 / 12, 4)
     assert cov_12["actual_excl_bin"] == "1_excluded_le10pct"
     assert cov_12["fitted_bg_support"] == 1 and cov_12["fitted_bg_support_bin"] == "1_single_support", cov_12
+
+    # (b) Reviewer 3.B counterexample: 12 samples (1 x AO=48, DP=100; 9 x AO=0, DP=100; 2 x AO=0, DP=10).
+    #     After excluding the AO=48 carrier, only 9 < 10 retained samples have DP > 30 -> FIT=SKIPPED (NEVER 0_zero_background!).
+    cells_12_skip = (
+        [{"dp": 100, "ro": 52, "ao": 48}]
+        + [{"dp": 100, "ro": 100, "ao": 0}] * 9
+        + [{"dp": 10, "ro": 10, "ao": 0}] * 2
+    )
+    fake_site_12_skip = {
+        "has_fit": False, "fit_status": "SKIPPED", "sig": None, "inv_ref": False,
+        "warns": set(), "cells": cells_12_skip,
+    }
+    cov_12_skip = site_covariates_from_raw(fake_site_12_skip, min_dp=30, extra_min=0.0, extra_enabled=True)
+    assert cov_12_skip["prefit_eligible"] is False and cov_12_skip["candidate_state"] == "skipped_prefit_gate", cov_12_skip
+    assert cov_12_skip["fitted_bg_support"] is None and cov_12_skip["fitted_bg_support_bin"] == "skipped_prefit_gate", cov_12_skip
+    assert cov_12_skip["exploratory_non_top_support_bin"] == "0_none_outside_top"
+    cov_unemitted = site_covariates_from_raw(None, min_dp=30, extra_min=0.0, extra_enabled=True)
+    assert cov_unemitted["fitted_bg_support_bin"] == "absent_from_q0_union" and cov_unemitted["fitted_bg_support"] is None
+
+    # 2c. Reviewer 3.D mutation tests on _assert_all_invariants():
+    #     Build a valid complete summary covering all 52 sweeps, 15 stratifications, 15 parity pairs, and 4 historical v1.1 sweeps,
+    #     then prove every single adversarial mutation fails closed!
+    import copy
+
+    def _build_valid_invariant_fixture() -> dict:
+        s_mat_f: dict = {}
+        strats_f: dict = {}
+        absts_f: dict = {}
+        sweeps_f: dict = {}
+        op_f: dict = {}
+        parity_f: dict = {}
+        v1_f: dict = {}
+
+        def _giab_prim(tp=8, fp=2, tot=10):
+            return {"giab_hg001": {"ALL": {"tp": tp, "fp": fp, "truth_total": tot}}, "nygc_50donors": {"ALL": {"detected_carriers": 8, "true_carriers": 10, "fp_at_panel_sites": 1}}}
+
+        def _som_prim(tp=6, fp=1, tot=10):
+            sub = {"tp_somatic": tp, "fp_somatic": fp, "truth_total": tot}
+            z = {"tp_somatic": 0, "fp_somatic": 0, "truth_total": 0}
+            return {"ALL": sub, "SNV": sub, "INDEL": z, "homopolymer_INDEL": z, "non_homopolymer_INDEL": z}
+
+        def _cfdna_prim(tp=5, fp=2, tot=10):
+            return {"tp": tp, "sample_bf_fp_count": fp, "truth_somatic_non_bf": tot}
+
+        s_mat_f["c1_full"] = {m: _giab_prim() for m in (*NATIVE_6_MODES, "v1_1_historical_matched")}
+        s_mat_f["c1_core"] = {m: _giab_prim(7, 1, 10) for m in (*NATIVE_6_MODES, "v1_1_historical_matched")}
+        for ck in ("c2a_std", "c2a_shared_T1", "c2a_shared_T2", "c2a_lownorm", "c2b_5pct_dp20", "c2b_20pct_dp20", "c2b_100pct_dp20", "c2b_100pct_dp30", "c4_24h_ffpe"):
+            s_mat_f[ck] = {m: _som_prim() for m in NATIVE_6_MODES}
+        s_mat_f["c2a_std"]["v1_1_historical_matched"] = _som_prim()
+        for ck in ("c3a_Ep_q13", "c3a_Ep_q25", "c3a_Df_q25", "c3_n78_Ep_q25", "c3c_n78_dedup_Ep_q25"):
+            s_mat_f[ck] = {m: _cfdna_prim() for m in NATIVE_6_MODES}
+        s_mat_f["c3a_Ep_q13"]["v1_1_historical_matched"] = _cfdna_prim()
+        s_mat_f["c3a_Df_q13"] = {"v1_1_historical_matched": _cfdna_prim(4, 3, 10)}
+
+        for sw_k, mat_k, kind, req_m in EXPECTED_SWEEP_SPECS:
+            sweeps_f[sw_k] = {}
+            for m in req_m:
+                tp_0, fp_0, tot_0 = _extract_primary_endpoint_tuple(s_mat_f[mat_k][m], kind)
+                sweeps_f[sw_k][m] = [
+                    {"qval": float(q), "tp": tp_0, "fp": fp_0, "truth_total": tot_0, "recall": round(tp_0 / tot_0, 5)}
+                    for q in QVAL_SWEEP
+                ]
+            op_f[sw_k] = _matched_fp_operating_points(sweeps_f[sw_k], [0, 2, 5])
+
+        # NYGC stratification & abstentions
+        ny_axes = ("vtype__SNV", "depth__5_dp_50_99", "recurrence__1_singleton_1", "common_sig__2_interior", "own_sig__2_interior", "extra_excl__1_excluded_le10pct", "fitted_bg_support__1_single_support", "own_fitted_bg_support__1_single_support", "exploratory_non_top_bg__0_none_outside_top")
+        ny_row = {
+            "recall": {"numerator": 8, "denominator": 10, "rate": 0.8, "wilson_95": [0.49, 0.94]},
+            "dosage_concordance": {"numerator": 8, "denominator": 8, "rate": 1.0, "wilson_95": [0.68, 1.0]},
+            "abstain_absent_q0": 0, "abstain_skipped_prefit": 0, "abstain_no_background": 0, "abstain_other_fit_failure": 0,
+            "abstain_nofit": 0, "abstain_lowpower": 2, "abstain_nodepth": 0, "abstain_conflict": 0, "abstain_sb": 0,
+            "abstain_powered_negative": 0, "panel_noncarrier_total": 40, "panel_noncarrier_fp": 1,
+        }
+        ny_zero_empty = {
+            "recall": {"numerator": 0, "denominator": 0, "rate": None, "wilson_95": None},
+            "dosage_concordance": {"numerator": 0, "denominator": 0, "rate": None, "wilson_95": None},
+            "abstain_absent_q0": 0, "abstain_skipped_prefit": 0, "abstain_no_background": 0, "abstain_other_fit_failure": 0,
+            "abstain_nofit": 0, "abstain_lowpower": 0, "abstain_nodepth": 0, "abstain_conflict": 0, "abstain_sb": 0,
+            "abstain_powered_negative": 0, "panel_noncarrier_total": 0, "panel_noncarrier_fp": 0,
+        }
+        strats_f["c1_nygc_50donors"] = {
+            m: {
+                "ALL": copy.deepcopy(ny_row),
+                "fitted_bg_support__0_zero_background": copy.deepcopy(ny_zero_empty),
+                "own_fitted_bg_support__0_zero_background": copy.deepcopy(ny_zero_empty),
+                **{ax: copy.deepcopy(ny_row) for ax in ny_axes},
+            }
+            for m in NATIVE_6_MODES
+        }
+        absts_f["c1_nygc_carriers"] = {m: {"CorrectPositive_ExactDosage": 8, "LowPower": 2} for m in NATIVE_6_MODES}
+
+        for ck in EXPECTED_STRAT_COHORTS:
+            if ck == "c1_nygc_50donors":
+                continue
+            is_cf = ck.startswith("c3")
+            num_v = 5 if is_cf else 6
+            fp_v = 2 if is_cf else 1
+            base_row = {
+                "recall": {"numerator": num_v, "denominator": 10, "rate": num_v / 10.0, "wilson_95": [0.2, 0.8]},
+                "fp": None if is_cf else fp_v,
+                "sample_bf_fp": fp_v if is_cf else None,
+                "precision": None if is_cf else {"numerator": num_v, "denominator": num_v + fp_v, "rate": round(num_v / (num_v + fp_v), 5), "wilson_95": [0.4, 0.99]},
+                "abstain_absent_q0": 0, "abstain_skipped_prefit": 0, "abstain_no_background": 0, "abstain_other_fit_failure": 0,
+                "abstain_nofit": 0, "abstain_lowpower": 10 - num_v, "abstain_nodepth": 0, "abstain_conflict": 0, "abstain_sb": 0,
+                "flagged_contam": 0, "abstain_other_or_powered_neg": 0,
+            }
+            som_axes = ("vtype__SNV", "vtype_sub__SNV", "expected_vaf__3_3_6pct", "depth__4_dp_100_499", "common_sig__2_interior", "own_sig__2_interior", "extra_excl__0_none_eligible", "fitted_bg_support__1_single_support", "own_fitted_bg_support__1_single_support", "exploratory_non_top_bg__1_one_outside_top", "normal_power__normal_powered_qmin_ge65")
+            by_t = {"ALL": copy.deepcopy(base_row)}
+            for ax in som_axes:
+                r_ax = copy.deepcopy(base_row)
+                axis_n = ax.split("__", 1)[0]
+                if is_cf and axis_n in ("expected_vaf", "depth"):
+                    r_ax["sample_bf_fp"] = None
+                elif not is_cf and axis_n == "expected_vaf":
+                    r_ax["fp"] = None
+                by_t[ax] = r_ax
+            strats_f[ck] = {m: copy.deepcopy(by_t) for m in NATIVE_6_MODES}
+            ab_k = f"{ck}_somatic" if ck.startswith("c2a") else ck
+            absts_f[ab_k] = {m: {"CorrectPositive": num_v, "LowPower": 10 - num_v} for m in NATIVE_6_MODES}
+
+        for p_k, mat_k, m_k, kind in EXPECTED_15_PARITY_SPECS:
+            tp_p, fp_p, _ = _extract_primary_endpoint_tuple(s_mat_f[mat_k][m_k], kind)
+            parity_f[p_k] = {
+                "union_records": 10, "shared_records": 10, "record_presence_diff": 0, "direct_only_records": 0, "recon_only_records": 0,
+                "total_sample_cells": 100, "union_sample_cells": 100,
+                "pos_decision_concordance": 1.0, "union_pos_decision_concordance": 1.0,
+                "status_concordance": 1.0, "union_status_concordance": 1.0,
+                "counts": {"pos_decision_diff": 0, "status_diff": 0},
+                "endpoint_comparison": {"direct": {"tp": tp_p, "fp": fp_p}, "reconstructed": {"tp": tp_p, "fp": fp_p}, "tp_diff_recon_minus_direct": 0, "fp_diff_recon_minus_direct": 0},
+            }
+
+        for sw_k, mat_k, kind in EXPECTED_4_V1_SWEEP_SPECS:
+            tp_v, fp_v, _ = _extract_primary_endpoint_tuple(s_mat_f[mat_k]["v1_1_historical_matched"], kind)
+            v1_f[sw_k] = {
+                "direct_q50": [tp_v, fp_v], "sweep_q50": [tp_v, fp_v], "exact_match": True,
+                "direct_emitted_records": 20, "sweep_q50_emitted_records": 20,
+                "emitted_record_sym_diff_count": 0, "tp_allele_sym_diff_count": 0, "fp_allele_sym_diff_count": 0,
+                "exact_allele_level_match": True,
+            }
+
+        return {
+            "solver_6way_matrix": s_mat_f,
+            "common_denominator_stratifications": strats_f,
+            "abstention_partitions": absts_f,
+            "matched_fp_sweeps": sweeps_f,
+            "matched_fp_operating_points": op_f,
+            "direct_vs_reconstructed_parity": parity_f,
+            "historical_v1_q0_sweep_q50_parity": v1_f,
+        }
+
+    base_fix = _build_valid_invariant_fixture()
+    _assert_all_invariants(base_fix)
+
+    def _expect_invariant_failure(mutator_fn, label: str):
+        bad = copy.deepcopy(base_fix)
+        mutator_fn(bad)
+        try:
+            _assert_all_invariants(bad)
+            raise AssertionError(f"Expected _assert_all_invariants to fail on mutation: {label}")
+        except AssertionError as exc:
+            if "Expected _assert_all_invariants to fail" in str(exc):
+                raise
+
+    # Exact reviewer 3.D counterexample: set tp=-1 at QVAL=65 on c1_core_giab_hg001/compat_default!
+    _expect_invariant_failure(
+        lambda b: next(p for p in b["matched_fp_sweeps"]["c1_core_giab_hg001"]["compat_default"] if p["qval"] == 65.0).__setitem__("tp", -1),
+        "c1_core_giab_hg001 compat_default Q65 tp=-1",
+    )
+    _expect_invariant_failure(
+        lambda b: next(p for p in b["matched_fp_sweeps"]["c1_giab_hg001"]["profile_default"] if p["qval"] == 120.0).__setitem__("tp", 99),
+        "non-default Q120 tp > truth_total",
+    )
+    _expect_invariant_failure(
+        lambda b: next(p for p in b["matched_fp_sweeps"]["c3a_Ep_q25"]["compat_default"] if p["qval"] == 100.0).__setitem__("fp", -1),
+        "non-default Q100 fp < 0",
+    )
+    _expect_invariant_failure(
+        lambda b: b["solver_6way_matrix"]["c1_core"].pop("compat_default"),
+        "missing native mode in solver_6way_matrix[c1_core]",
+    )
+    _expect_invariant_failure(
+        lambda b: b["matched_fp_sweeps"]["c1_core_giab_hg001"].pop("compat_noextra"),
+        "missing mode in matched_fp_sweeps[c1_core_giab_hg001]",
+    )
+    _expect_invariant_failure(
+        lambda b: b["matched_fp_sweeps"]["c2a_std_wes"]["compat_default"].pop(),
+        "incomplete QVAL_SWEEP grid",
+    )
+    _expect_invariant_failure(
+        lambda b: b["abstention_partitions"]["c1_nygc_carriers"]["compat_default"].__setitem__("LowPower", 999),
+        "broken abstention partition sum",
+    )
+    _expect_invariant_failure(
+        lambda b: b["common_denominator_stratifications"]["c3c_n78_dedup_Ep_q25"]["compat_default"]["ALL"].__setitem__("sample_bf_fp", 99),
+        "secondary cfDNA SampleBf FP mismatch against primary endpoint",
+    )
+    _expect_invariant_failure(
+        lambda b: b["common_denominator_stratifications"]["c1_nygc_50donors"]["profile_default"]["fitted_bg_support__1_single_support"]["recall"].__setitem__("denominator", 9),
+        "solver-conditioned common denominator drift",
+    )
+    _expect_invariant_failure(
+        lambda b: b["common_denominator_stratifications"]["c1_nygc_50donors"]["compat_default"]["fitted_bg_support__0_zero_background"].__setitem__("abstain_skipped_prefit", 1),
+        "skipped_prefit mixed into 0_zero_background under compat_default",
+    )
+    _expect_invariant_failure(
+        lambda b: b["common_denominator_stratifications"]["c1_nygc_50donors"]["compat_noextra"]["own_fitted_bg_support__0_zero_background"].__setitem__("abstain_skipped_prefit", 1),
+        "skipped_prefit mixed into own_fitted_bg_support 0_zero_background under compat_noextra",
+    )
+    _expect_invariant_failure(
+        lambda b: b["direct_vs_reconstructed_parity"]["c4_24h__legacy_model"].__setitem__("record_presence_diff", 1),
+        "nonzero record_presence_diff in parity check",
+    )
+    _expect_invariant_failure(
+        lambda b: b["direct_vs_reconstructed_parity"].pop("c1_full__compat_noextra"),
+        "missing 1 of 15 direct-vs-reconstructed comparisons",
+    )
+    _expect_invariant_failure(
+        lambda b: b["historical_v1_q0_sweep_q50_parity"]["c1_core_giab_hg001"].__setitem__("tp_allele_sym_diff_count", 2),
+        "historical v1.1 Q50 allele-level discordance",
+    )
 
     # 3. Reviewer 2.B.3 unit check: FT=NoDepth (DP=0) MUST be classified as NoDepth, NEVER LowPower!
     rec_nodepth = {
@@ -2993,10 +3683,11 @@ def self_test():
         with tempfile.TemporaryDirectory(prefix="ns i201 test ") as folder:
             root = Path(folder)
 
-            # 5a. Verify 12-sample 2.B counterexample directly through native `needlestack annotate`!
+            # 5a. Verify BOTH 12-sample counterexamples (2.B SINGLE_SUPPORT and 3.B FIT=SKIPPED) directly through native `needlestack annotate`!
             v12_in = root / "c12_in.vcf"
             s12_names = [f"D{i:02d}" for i in range(12)]
             c12_cells = ["0/0:100:100,0"] * 10 + ["0/1:10:5,5", "0/0:10:9,1"]
+            c12_skip_cells = ["0/1:100:52,48"] + ["0/0:100:100,0"] * 9 + ["0/0:10:10,0"] * 2
             v12_in.write_text(
                 "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=200>\n"
                 '##FORMAT=<ID=GT,Number=1,Type=String,Description="GT">\n'
@@ -3004,14 +3695,22 @@ def self_test():
                 '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="AD">\n'
                 f"#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t" + "\t".join(s12_names) + "\n"
                 "chr1\t10\t.\tA\tG\t.\t.\t.\tGT:DP:AD\t" + "\t".join(c12_cells) + "\n"
+                "chr1\t20\t.\tC\tT\t.\t.\t.\tGT:DP:AD\t" + "\t".join(c12_skip_cells) + "\n"
             )
             v12_out = root / "c12_ann.vcf"
             subprocess.run([str(ns_bin), "annotate", "-o", str(v12_out), str(v12_in)], check=True)
-            _, r12_raw = parse_raw_annotated_vcf(v12_out, None, {"chr1": "A" * 200}, normalize_allele)
+            _, r12_raw = parse_raw_annotated_vcf(v12_out, None, {"chr1": "A" * 19 + "C" + "A" * 180}, normalize_allele)
             site12 = r12_raw[("chr1", 10, "A", "G")]
             assert "EXTRA_ROBUST_GL" in site12["warns"] and "SINGLE_SUPPORT" in site12["warns"], site12["warns"]
             cov12_live = site_covariates_from_raw(site12, min_dp=30, extra_min=0.0, extra_enabled=True)
-            assert cov12_live["actually_excluded"] is True and cov12_live["fitted_bg_support_bin"] == "1_single_support", cov12_live
+            assert cov12_live["prefit_eligible"] is True and cov12_live["actually_excluded"] is True
+            assert cov12_live["fitted_bg_support_bin"] == "1_single_support", cov12_live
+
+            site12_skip = r12_raw[("chr1", 20, "C", "T")]
+            assert site12_skip["has_fit"] is False and site12_skip["fit_status"] == "SKIPPED", site12_skip
+            cov12_skip_live = site_covariates_from_raw(site12_skip, min_dp=30, extra_min=0.0, extra_enabled=True)
+            assert cov12_skip_live["prefit_eligible"] is False and cov12_skip_live["fitted_bg_support"] is None
+            assert cov12_skip_live["fitted_bg_support_bin"] == "skipped_prefit_gate", cov12_skip_live
 
             # 5b. Synthetic 15-sample BAM fixture testing:
             # - Pos 11: somatic-like variant in S00 + unrelated carrier S05 (POSSIBLE_CONTAMINATION)
