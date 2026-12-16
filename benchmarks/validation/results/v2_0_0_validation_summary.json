@@ -3861,6 +3861,7 @@
           "hom_called_het": 99,
           "abstain_lowpower": 9660,
           "abstain_nodepth": 857,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 920,
@@ -3883,6 +3884,7 @@
           "hom_called_het": 3,
           "abstain_lowpower": 110,
           "abstain_nodepth": 71,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 89,
@@ -3901,6 +3903,7 @@
           "hom_called_het": 28,
           "abstain_lowpower": 8171,
           "abstain_nodepth": 421,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 146,
@@ -3919,6 +3922,7 @@
           "hom_called_het": 67,
           "abstain_lowpower": 1377,
           "abstain_nodepth": 365,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 685,
@@ -3937,6 +3941,7 @@
           "hom_called_het": 1,
           "abstain_lowpower": 2,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -3955,6 +3960,7 @@
           "hom_called_het": 8,
           "abstain_lowpower": 1443,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 216,
@@ -3973,6 +3979,7 @@
           "hom_called_het": 13,
           "abstain_lowpower": 2463,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 283,
@@ -3991,6 +3998,7 @@
           "hom_called_het": 40,
           "abstain_lowpower": 2584,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 191,
@@ -4009,6 +4017,7 @@
           "hom_called_het": 26,
           "abstain_lowpower": 1163,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 46,
@@ -4027,6 +4036,7 @@
           "hom_called_het": 12,
           "abstain_lowpower": 2007,
           "abstain_nodepth": 857,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 184,
@@ -4045,6 +4055,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 0,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -4063,6 +4074,7 @@
           "hom_called_het": 59,
           "abstain_lowpower": 550,
           "abstain_nodepth": 30,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 60,
@@ -4081,6 +4093,7 @@
           "hom_called_het": 40,
           "abstain_lowpower": 9110,
           "abstain_nodepth": 827,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 860,
@@ -4777,6 +4790,7 @@
           "hom_called_het": 62,
           "abstain_lowpower": 9660,
           "abstain_nodepth": 857,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 920,
@@ -4799,6 +4813,7 @@
           "hom_called_het": 2,
           "abstain_lowpower": 110,
           "abstain_nodepth": 71,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 89,
@@ -4817,6 +4832,7 @@
           "hom_called_het": 25,
           "abstain_lowpower": 8171,
           "abstain_nodepth": 421,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 146,
@@ -4835,6 +4851,7 @@
           "hom_called_het": 34,
           "abstain_lowpower": 1377,
           "abstain_nodepth": 365,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 685,
@@ -4853,6 +4870,7 @@
           "hom_called_het": 1,
           "abstain_lowpower": 2,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -4871,6 +4889,7 @@
           "hom_called_het": 5,
           "abstain_lowpower": 1443,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 216,
@@ -4889,6 +4908,7 @@
           "hom_called_het": 9,
           "abstain_lowpower": 2463,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 283,
@@ -4907,6 +4927,7 @@
           "hom_called_het": 23,
           "abstain_lowpower": 2584,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 191,
@@ -4925,6 +4946,7 @@
           "hom_called_het": 18,
           "abstain_lowpower": 1163,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 46,
@@ -4943,6 +4965,7 @@
           "hom_called_het": 7,
           "abstain_lowpower": 2007,
           "abstain_nodepth": 857,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 184,
@@ -4961,6 +4984,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 0,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -4979,6 +5003,7 @@
           "hom_called_het": 36,
           "abstain_lowpower": 550,
           "abstain_nodepth": 30,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 60,
@@ -4997,6 +5022,7 @@
           "hom_called_het": 26,
           "abstain_lowpower": 9110,
           "abstain_nodepth": 827,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 860,
@@ -5013,8 +5039,19 @@
       }
     },
     "dosage_llr_vs_legacy_gt_same_carriers": {
+      "bootstrap_specification": {
+        "unit": "100kb_genomic_locus_cluster (chrom, pos_1based // 100000)",
+        "cluster_ordering": "canonical_chromosome_then_100kb_bin",
+        "n_replicates": 2000,
+        "seed": 20261213,
+        "quantiles_95": "empirical_sorted_indices_[50, 1950]_of_2000 (2.5%, 97.5%)",
+        "min_clusters_for_ci": 50,
+        "rate_estimand": "(sum_c e_{c,binomial_llr} / sum_c n_c) - (sum_c e_{c,legacy_75pct} / sum_c n_c) on identical detected true carriers",
+        "count_estimand": "N_subgroup * error_rate_diff_proportion (ratio-standardized paired error-count difference at observed shared-carrier denominator N_subgroup)"
+      },
       "ALL": {
         "shared_detected_carriers": 39182,
+        "n_locus_clusters_100kb": 518,
         "true_het": 28655,
         "true_hom": 10527,
         "binomial_llr": {
@@ -5031,6 +5068,41 @@
           "het_called_hom": 97,
           "hom_called_het": 62
         },
+        "paired_cluster_bootstrap_95": {
+          "supported": true,
+          "n_locus_clusters_100kb": 518,
+          "shared_carrier_denominator": 39182,
+          "n_replicates": 2000,
+          "seed": 20261213,
+          "error_rate_diff_proportion": {
+            "point": -0.001021,
+            "ci_95": [
+              -0.001709,
+              -0.000375
+            ],
+            "units": "error_proportion (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_rate_diff_pct_points": {
+            "point": -0.1021,
+            "ci_95": [
+              -0.1709,
+              -0.0375
+            ],
+            "units": "percentage_points (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_count_diff_at_observed_n": {
+            "point": -40,
+            "ci_95": [
+              -66.9,
+              -14.7
+            ],
+            "ci_95_rounded_int": [
+              -67,
+              -15
+            ],
+            "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)"
+          }
+        },
         "error_rate_diff_llr_minus_legacy_cluster_boot_95": {
           "point": -0.001021,
           "ci_95": [
@@ -5041,6 +5113,7 @@
       },
       "dp_lt20": {
         "shared_detected_carriers": 1372,
+        "n_locus_clusters_100kb": 324,
         "true_het": 1156,
         "true_hom": 216,
         "binomial_llr": {
@@ -5056,10 +5129,46 @@
           "concordance": 0.94461,
           "het_called_hom": 69,
           "hom_called_het": 7
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": true,
+          "n_locus_clusters_100kb": 324,
+          "shared_carrier_denominator": 1372,
+          "n_replicates": 2000,
+          "seed": 20261213,
+          "error_rate_diff_proportion": {
+            "point": -0.035714,
+            "ci_95": [
+              -0.046919,
+              -0.024493
+            ],
+            "units": "error_proportion (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_rate_diff_pct_points": {
+            "point": -3.5714,
+            "ci_95": [
+              -4.6919,
+              -2.4493
+            ],
+            "units": "percentage_points (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_count_diff_at_observed_n": {
+            "point": -49,
+            "ci_95": [
+              -64.4,
+              -33.6
+            ],
+            "ci_95_rounded_int": [
+              -64,
+              -34
+            ],
+            "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)"
+          }
         }
       },
       "dp_ge20": {
         "shared_detected_carriers": 37810,
+        "n_locus_clusters_100kb": 517,
         "true_het": 27499,
         "true_hom": 10311,
         "binomial_llr": {
@@ -5075,10 +5184,46 @@
           "concordance": 0.9978,
           "het_called_hom": 28,
           "hom_called_het": 55
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": true,
+          "n_locus_clusters_100kb": 517,
+          "shared_carrier_denominator": 37810,
+          "n_replicates": 2000,
+          "seed": 20261213,
+          "error_rate_diff_proportion": {
+            "point": 0.000238,
+            "ci_95": [
+              -0.000279,
+              0.000748
+            ],
+            "units": "error_proportion (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_rate_diff_pct_points": {
+            "point": 0.0238,
+            "ci_95": [
+              -0.0279,
+              0.0748
+            ],
+            "units": "percentage_points (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_count_diff_at_observed_n": {
+            "point": 9,
+            "ci_95": [
+              -10.6,
+              28.3
+            ],
+            "ci_95_rounded_int": [
+              -11,
+              28
+            ],
+            "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)"
+          }
         }
       },
       "SNV": {
         "shared_detected_carriers": 38031,
+        "n_locus_clusters_100kb": 514,
         "true_het": 27669,
         "true_hom": 10362,
         "binomial_llr": {
@@ -5094,10 +5239,46 @@
           "concordance": 0.99682,
           "het_called_hom": 95,
           "hom_called_het": 26
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": true,
+          "n_locus_clusters_100kb": 514,
+          "shared_carrier_denominator": 38031,
+          "n_replicates": 2000,
+          "seed": 20261213,
+          "error_rate_diff_proportion": {
+            "point": -0.001604,
+            "ci_95": [
+              -0.00222,
+              -0.001012
+            ],
+            "units": "error_proportion (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_rate_diff_pct_points": {
+            "point": -0.1604,
+            "ci_95": [
+              -0.222,
+              -0.1012
+            ],
+            "units": "percentage_points (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_count_diff_at_observed_n": {
+            "point": -61,
+            "ci_95": [
+              -84.4,
+              -38.5
+            ],
+            "ci_95_rounded_int": [
+              -84,
+              -38
+            ],
+            "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)"
+          }
         }
       },
       "INDEL": {
         "shared_detected_carriers": 1151,
+        "n_locus_clusters_100kb": 147,
         "true_het": 986,
         "true_hom": 165,
         "binomial_llr": {
@@ -5113,10 +5294,46 @@
           "concordance": 0.96699,
           "het_called_hom": 2,
           "hom_called_het": 36
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": true,
+          "n_locus_clusters_100kb": 147,
+          "shared_carrier_denominator": 1151,
+          "n_replicates": 2000,
+          "seed": 20261213,
+          "error_rate_diff_proportion": {
+            "point": 0.018245,
+            "ci_95": [
+              0.010288,
+              0.025761
+            ],
+            "units": "error_proportion (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_rate_diff_pct_points": {
+            "point": 1.8245,
+            "ci_95": [
+              1.0288,
+              2.5761
+            ],
+            "units": "percentage_points (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_count_diff_at_observed_n": {
+            "point": 21,
+            "ci_95": [
+              11.8,
+              29.7
+            ],
+            "ci_95_rounded_int": [
+              12,
+              30
+            ],
+            "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)"
+          }
         }
       },
       "dp_lt20_SNV": {
         "shared_detected_carriers": 1312,
+        "n_locus_clusters_100kb": 319,
         "true_het": 1113,
         "true_hom": 199,
         "binomial_llr": {
@@ -5132,10 +5349,46 @@
           "concordance": 0.94741,
           "het_called_hom": 67,
           "hom_called_het": 2
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": true,
+          "n_locus_clusters_100kb": 319,
+          "shared_carrier_denominator": 1312,
+          "n_replicates": 2000,
+          "seed": 20261213,
+          "error_rate_diff_proportion": {
+            "point": -0.037348,
+            "ci_95": [
+              -0.048762,
+              -0.025365
+            ],
+            "units": "error_proportion (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_rate_diff_pct_points": {
+            "point": -3.7348,
+            "ci_95": [
+              -4.8762,
+              -2.5365
+            ],
+            "units": "percentage_points (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_count_diff_at_observed_n": {
+            "point": -49,
+            "ci_95": [
+              -64.0,
+              -33.3
+            ],
+            "ci_95_rounded_int": [
+              -64,
+              -33
+            ],
+            "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)"
+          }
         }
       },
       "dp_lt20_INDEL": {
         "shared_detected_carriers": 60,
+        "n_locus_clusters_100kb": 33,
         "true_het": 43,
         "true_hom": 17,
         "binomial_llr": {
@@ -5151,10 +5404,20 @@
           "concordance": 0.88333,
           "het_called_hom": 2,
           "hom_called_het": 5
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": false,
+          "n_locus_clusters_100kb": 33,
+          "shared_carrier_denominator": 60,
+          "error_count_diff_point": 0,
+          "error_rate_diff_proportion_point": 0.0,
+          "error_rate_diff_pct_points_point": 0.0,
+          "reason": "Only 33 populated 100-kb locus clusters (< 50 minimum required for cluster-bootstrap quantiles)."
         }
       },
       "dp_ge20_SNV": {
         "shared_detected_carriers": 36719,
+        "n_locus_clusters_100kb": 513,
         "true_het": 26556,
         "true_hom": 10163,
         "binomial_llr": {
@@ -5170,10 +5433,46 @@
           "concordance": 0.99858,
           "het_called_hom": 28,
           "hom_called_het": 24
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": true,
+          "n_locus_clusters_100kb": 513,
+          "shared_carrier_denominator": 36719,
+          "n_replicates": 2000,
+          "seed": 20261213,
+          "error_rate_diff_proportion": {
+            "point": -0.000327,
+            "ci_95": [
+              -0.000788,
+              0.000156
+            ],
+            "units": "error_proportion (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_rate_diff_pct_points": {
+            "point": -0.0327,
+            "ci_95": [
+              -0.0788,
+              0.0156
+            ],
+            "units": "percentage_points (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_count_diff_at_observed_n": {
+            "point": -12,
+            "ci_95": [
+              -28.9,
+              5.7
+            ],
+            "ci_95_rounded_int": [
+              -29,
+              6
+            ],
+            "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)"
+          }
         }
       },
       "dp_ge20_INDEL": {
         "shared_detected_carriers": 1091,
+        "n_locus_clusters_100kb": 145,
         "true_het": 943,
         "true_hom": 148,
         "binomial_llr": {
@@ -5189,10 +5488,46 @@
           "concordance": 0.97159,
           "het_called_hom": 0,
           "hom_called_het": 31
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": true,
+          "n_locus_clusters_100kb": 145,
+          "shared_carrier_denominator": 1091,
+          "n_replicates": 2000,
+          "seed": 20261213,
+          "error_rate_diff_proportion": {
+            "point": 0.019248,
+            "ci_95": [
+              0.01171,
+              0.02648
+            ],
+            "units": "error_proportion (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_rate_diff_pct_points": {
+            "point": 1.9248,
+            "ci_95": [
+              1.171,
+              2.648
+            ],
+            "units": "percentage_points (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_count_diff_at_observed_n": {
+            "point": 21,
+            "ci_95": [
+              12.8,
+              28.9
+            ],
+            "ci_95_rounded_int": [
+              13,
+              29
+            ],
+            "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)"
+          }
         }
       },
       "dp_ge20_SNV_MHC_chr6": {
         "shared_detected_carriers": 6445,
+        "n_locus_clusters_100kb": 27,
         "true_het": 4870,
         "true_hom": 1575,
         "binomial_llr": {
@@ -5208,10 +5543,20 @@
           "concordance": 0.99659,
           "het_called_hom": 14,
           "hom_called_het": 8
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": false,
+          "n_locus_clusters_100kb": 27,
+          "shared_carrier_denominator": 6445,
+          "error_count_diff_point": -4,
+          "error_rate_diff_proportion_point": -0.000621,
+          "error_rate_diff_pct_points_point": -0.0621,
+          "reason": "Single 5-Mb MHC region on chr6 (28.5-33.5 Mb) exhibits multi-megabase HLA linkage disequilibrium across <=50 contiguous 100-kb bins; independent 100-kb cluster resampling is not justified."
         }
       },
       "dp_ge20_SNV_nonMHC": {
         "shared_detected_carriers": 30274,
+        "n_locus_clusters_100kb": 486,
         "true_het": 21686,
         "true_hom": 8588,
         "binomial_llr": {
@@ -5227,6 +5572,41 @@
           "concordance": 0.99901,
           "het_called_hom": 14,
           "hom_called_het": 16
+        },
+        "paired_cluster_bootstrap_95": {
+          "supported": true,
+          "n_locus_clusters_100kb": 486,
+          "shared_carrier_denominator": 30274,
+          "n_replicates": 2000,
+          "seed": 20261213,
+          "error_rate_diff_proportion": {
+            "point": -0.000264,
+            "ci_95": [
+              -0.000673,
+              0.000226
+            ],
+            "units": "error_proportion (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_rate_diff_pct_points": {
+            "point": -0.0264,
+            "ci_95": [
+              -0.0673,
+              0.0226
+            ],
+            "units": "percentage_points (binomial_llr - legacy_75pct_gt)"
+          },
+          "error_count_diff_at_observed_n": {
+            "point": -8,
+            "ci_95": [
+              -20.4,
+              6.8
+            ],
+            "ci_95_rounded_int": [
+              -20,
+              7
+            ],
+            "units": "carrier_dosage_errors_at_observed_N (N * error_rate_diff_proportion)"
+          }
         }
       },
       "dp_ge20_llr_hom_called_het_af_breakdown": {
@@ -6062,6 +6442,7 @@
           "hom_called_het": 72,
           "abstain_lowpower": 6166,
           "abstain_nodepth": 515,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 391,
@@ -6084,6 +6465,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 43,
           "abstain_nodepth": 27,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 17,
@@ -6102,6 +6484,7 @@
           "hom_called_het": 24,
           "abstain_lowpower": 5515,
           "abstain_nodepth": 302,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 119,
@@ -6120,6 +6503,7 @@
           "hom_called_het": 47,
           "abstain_lowpower": 606,
           "abstain_nodepth": 186,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 255,
@@ -6138,6 +6522,7 @@
           "hom_called_het": 1,
           "abstain_lowpower": 2,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6156,6 +6541,7 @@
           "hom_called_het": 6,
           "abstain_lowpower": 972,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 92,
@@ -6174,6 +6560,7 @@
           "hom_called_het": 8,
           "abstain_lowpower": 1563,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 128,
@@ -6192,6 +6579,7 @@
           "hom_called_het": 27,
           "abstain_lowpower": 1621,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 76,
@@ -6210,6 +6598,7 @@
           "hom_called_het": 23,
           "abstain_lowpower": 765,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 19,
@@ -6228,6 +6617,7 @@
           "hom_called_het": 8,
           "abstain_lowpower": 1245,
           "abstain_nodepth": 515,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 76,
@@ -6246,6 +6636,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 0,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6264,6 +6655,7 @@
           "hom_called_het": 35,
           "abstain_lowpower": 441,
           "abstain_nodepth": 20,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 23,
@@ -6282,6 +6674,7 @@
           "hom_called_het": 37,
           "abstain_lowpower": 5725,
           "abstain_nodepth": 495,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 368,
@@ -6746,6 +7139,7 @@
           "hom_called_het": 13,
           "abstain_lowpower": 4395,
           "abstain_nodepth": 421,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6768,6 +7162,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 36,
           "abstain_nodepth": 27,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6786,6 +7181,7 @@
           "hom_called_het": 1,
           "abstain_lowpower": 4128,
           "abstain_nodepth": 256,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6804,6 +7200,7 @@
           "hom_called_het": 11,
           "abstain_lowpower": 229,
           "abstain_nodepth": 138,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6822,6 +7219,7 @@
           "hom_called_het": 1,
           "abstain_lowpower": 2,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6840,6 +7238,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 727,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6858,6 +7257,7 @@
           "hom_called_het": 3,
           "abstain_lowpower": 923,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6876,6 +7276,7 @@
           "hom_called_het": 5,
           "abstain_lowpower": 1247,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6894,6 +7295,7 @@
           "hom_called_het": 3,
           "abstain_lowpower": 643,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6912,6 +7314,7 @@
           "hom_called_het": 2,
           "abstain_lowpower": 855,
           "abstain_nodepth": 421,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6930,6 +7333,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 0,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6948,6 +7352,7 @@
           "hom_called_het": 2,
           "abstain_lowpower": 211,
           "abstain_nodepth": 9,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -6966,6 +7371,7 @@
           "hom_called_het": 11,
           "abstain_lowpower": 4184,
           "abstain_nodepth": 412,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -7386,6 +7792,7 @@
           "hom_called_het": 2,
           "abstain_lowpower": 858,
           "abstain_nodepth": 24,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 18,
@@ -7408,6 +7815,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 3,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
@@ -7426,6 +7834,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 841,
           "abstain_nodepth": 24,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
@@ -7444,6 +7853,7 @@
           "hom_called_het": 2,
           "abstain_lowpower": 12,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 13,
@@ -7462,6 +7872,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 2,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -7480,6 +7891,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 59,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
@@ -7498,6 +7910,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 179,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 7,
@@ -7516,6 +7929,7 @@
           "hom_called_het": 2,
           "abstain_lowpower": 376,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 5,
@@ -7534,6 +7948,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 213,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
@@ -7552,6 +7967,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 31,
           "abstain_nodepth": 24,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
@@ -7570,6 +7986,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 0,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -7588,6 +8005,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 30,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 2,
@@ -7606,6 +8024,7 @@
           "hom_called_het": 2,
           "abstain_lowpower": 828,
           "abstain_nodepth": 24,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 16,
@@ -8024,6 +8443,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 909,
           "abstain_nodepth": 74,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 14,
@@ -8046,6 +8466,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 4,
           "abstain_nodepth": 2,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
@@ -8064,6 +8485,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 877,
           "abstain_nodepth": 55,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
@@ -8082,6 +8504,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 26,
           "abstain_nodepth": 17,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 9,
@@ -8100,6 +8523,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 2,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -8118,6 +8542,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 85,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
@@ -8136,6 +8561,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 171,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 5,
@@ -8154,6 +8580,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 354,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
@@ -8172,6 +8599,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 215,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
@@ -8190,6 +8618,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 84,
           "abstain_nodepth": 74,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -8208,6 +8637,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 0,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -8226,6 +8656,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 21,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
@@ -8244,6 +8675,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 888,
           "abstain_nodepth": 74,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 13,
@@ -8687,6 +9119,7 @@
           "hom_called_het": 41,
           "abstain_lowpower": 3072,
           "abstain_nodepth": 369,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 186,
@@ -8709,6 +9142,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 15,
           "abstain_nodepth": 10,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
@@ -8727,6 +9161,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 2704,
           "abstain_nodepth": 210,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 56,
@@ -8745,6 +9180,7 @@
           "hom_called_het": 41,
           "abstain_lowpower": 352,
           "abstain_nodepth": 149,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 126,
@@ -8763,6 +9199,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 1,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -8781,6 +9218,7 @@
           "hom_called_het": 2,
           "abstain_lowpower": 424,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 32,
@@ -8799,6 +9237,7 @@
           "hom_called_het": 3,
           "abstain_lowpower": 696,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 67,
@@ -8817,6 +9256,7 @@
           "hom_called_het": 11,
           "abstain_lowpower": 863,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 39,
@@ -8835,6 +9275,7 @@
           "hom_called_het": 23,
           "abstain_lowpower": 438,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 16,
@@ -8853,6 +9294,7 @@
           "hom_called_het": 2,
           "abstain_lowpower": 651,
           "abstain_nodepth": 369,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 32,
@@ -8871,6 +9313,7 @@
           "hom_called_het": 0,
           "abstain_lowpower": 0,
           "abstain_nodepth": 0,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
@@ -8889,6 +9332,7 @@
           "hom_called_het": 17,
           "abstain_lowpower": 191,
           "abstain_nodepth": 7,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 11,
@@ -8907,6 +9351,7 @@
           "hom_called_het": 24,
           "abstain_lowpower": 2881,
           "abstain_nodepth": 362,
+          "abstain_skipped_prefit": 0,
           "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 175,
