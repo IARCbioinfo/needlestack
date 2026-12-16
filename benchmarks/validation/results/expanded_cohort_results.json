@@ -12,6 +12,10 @@
         0.28466,
         0.50438
       ],
+      "recall_cluster_boot_95": [
+        0.2549,
+        0.50909
+      ],
       "sample_bf_fp_count": 13,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 631.007,
@@ -225,6 +229,10 @@
       "recall_95": [
         0.28466,
         0.50438
+      ],
+      "recall_cluster_boot_95": [
+        0.25,
+        0.51724
       ],
       "sample_bf_fp_count": 12,
       "sample_bf_known_neg_bp": 20602,
@@ -440,6 +448,10 @@
       "recall_95": [
         0.48181,
         0.70279
+      ],
+      "recall_cluster_boot_95": [
+        0.4902,
+        0.68932
       ],
       "sample_bf_fp_count": 281,
       "sample_bf_known_neg_bp": 20602,
@@ -694,6 +706,10 @@
       "recall_95": [
         0.4274,
         0.65171
+      ],
+      "recall_cluster_boot_95": [
+        0.40984,
+        0.64835
       ],
       "sample_bf_fp_count": 65,
       "sample_bf_known_neg_bp": 20602,
@@ -956,6 +972,10 @@
         0.88451,
         0.98573
       ],
+      "recall_cluster_boot_95": [
+        0.89231,
+        1.0
+      ],
       "sample_bf_fp_count": 14,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 679.546,
@@ -1176,6 +1196,10 @@
         0.86568,
         0.97819
       ],
+      "recall_cluster_boot_95": [
+        0.875,
+        1.0
+      ],
       "sample_bf_fp_count": 12,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 582.468,
@@ -1389,6 +1413,10 @@
       "recall_95": [
         0.81265,
         0.9521
+      ],
+      "recall_cluster_boot_95": [
+        0.83582,
+        0.95946
       ],
       "sample_bf_fp_count": 269,
       "sample_bf_known_neg_bp": 20602,
@@ -1642,6 +1670,10 @@
       "recall_95": [
         0.79577,
         0.94261
+      ],
+      "recall_cluster_boot_95": [
+        0.7931,
+        0.9589
       ],
       "sample_bf_fp_count": 59,
       "sample_bf_known_neg_bp": 20602,
@@ -1901,6 +1933,10 @@
         0.38747,
         0.61253
       ],
+      "recall_cluster_boot_95": [
+        0.36364,
+        0.62
+      ],
       "sample_bf_fp_count": 296,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 14367.537,
@@ -2154,6 +2190,10 @@
         0.34829,
         0.5726
       ],
+      "recall_cluster_boot_95": [
+        0.32,
+        0.56627
+      ],
       "sample_bf_fp_count": 61,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 2960.878,
@@ -2405,6 +2445,10 @@
       "recall_95": [
         0.73089,
         0.90201
+      ],
+      "recall_cluster_boot_95": [
+        0.75676,
+        0.92308
       ],
       "sample_bf_fp_count": 285,
       "sample_bf_known_neg_bp": 20602,
@@ -2660,6 +2704,10 @@
       "recall_95": [
         0.73089,
         0.90201
+      ],
+      "recall_cluster_boot_95": [
+        0.75676,
+        0.92308
       ],
       "sample_bf_fp_count": 60,
       "sample_bf_known_neg_bp": 20602,
@@ -3033,6 +3081,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.52874,
+          0.68047
+        ],
         "ct_ga_fp_count": 2,
         "snv_fp_count": 2,
         "ct_ga_fraction_of_all_fp": 1.0,
@@ -3318,6 +3370,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.49704,
+          0.65341
+        ],
         "ct_ga_fp_count": 1,
         "snv_fp_count": 1,
         "ct_ga_fraction_of_all_fp": 1.0,
@@ -3590,6 +3646,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.52542,
+          0.67429
+        ],
         "ct_ga_fp_count": 1,
         "snv_fp_count": 2,
         "ct_ga_fraction_of_all_fp": 0.5,
@@ -3876,6 +3936,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.55932,
+          0.70909
+        ],
         "ct_ga_fp_count": 5,
         "snv_fp_count": 6,
         "ct_ga_fraction_of_all_fp": 0.8333,
@@ -4220,6 +4284,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.34302,
+          0.49708
+        ],
         "ct_ga_fp_count": 1,
         "snv_fp_count": 2,
         "ct_ga_fraction_of_all_fp": 0.5,
@@ -4510,6 +4578,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.34426,
+          0.49711
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
         "ct_ga_fraction_of_all_fp": null,
@@ -4774,6 +4846,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.3352,
+          0.48571
+        ],
         "ct_ga_fp_count": 1,
         "snv_fp_count": 2,
         "ct_ga_fraction_of_all_fp": 0.5,
@@ -5068,6 +5144,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.36158,
+          0.51149
+        ],
         "ct_ga_fp_count": 3,
         "snv_fp_count": 5,
         "ct_ga_fraction_of_all_fp": 0.6,
@@ -5409,6 +5489,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.49714,
+          0.65455
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
         "ct_ga_fraction_of_all_fp": null,
@@ -5661,6 +5745,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.47191,
+          0.63218
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
         "ct_ga_fraction_of_all_fp": null,
@@ -5918,6 +6006,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.49711,
+          0.65556
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 1,
         "ct_ga_fraction_of_all_fp": 0.0,
@@ -6192,6 +6284,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.53977,
+          0.68966
+        ],
         "ct_ga_fp_count": 2,
         "snv_fp_count": 4,
         "ct_ga_fraction_of_all_fp": 0.5,
@@ -6509,6 +6605,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.25581,
+          0.3908
+        ],
         "ct_ga_fp_count": 3,
         "snv_fp_count": 5,
         "ct_ga_fraction_of_all_fp": 0.6,
@@ -6850,6 +6950,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.25275,
+          0.39306
+        ],
         "ct_ga_fp_count": 2,
         "snv_fp_count": 3,
         "ct_ga_fraction_of_all_fp": 0.6667,
@@ -7164,6 +7268,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.26163,
+          0.39535
+        ],
         "ct_ga_fp_count": 4,
         "snv_fp_count": 9,
         "ct_ga_fraction_of_all_fp": 0.4444,
@@ -7577,6 +7685,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.25424,
+          0.39181
+        ],
         "ct_ga_fp_count": 9,
         "snv_fp_count": 13,
         "ct_ga_fraction_of_all_fp": 0.6923,
@@ -8037,6 +8149,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.49711,
+          0.65269
+        ],
         "ct_ga_fp_count": 3,
         "snv_fp_count": 5,
         "ct_ga_fraction_of_all_fp": 0.6,
@@ -8377,6 +8493,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.52299,
+          0.67241
+        ],
         "ct_ga_fp_count": 8,
         "snv_fp_count": 13,
         "ct_ga_fraction_of_all_fp": 0.6154,
@@ -8837,6 +8957,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.52353,
+          0.67442
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
         "ct_ga_fraction_of_all_fp": null,
@@ -9038,6 +9162,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.56725,
+          0.71264
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 1,
         "ct_ga_fraction_of_all_fp": 0.0,

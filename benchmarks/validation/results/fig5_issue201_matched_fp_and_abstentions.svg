@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 760" width="1140" height="760" style="max-width:100%;height:auto;" font-family="Helvetica, Arial, sans-serif">
-<rect width="1140" height="760" fill="#ffffff"/>
-<text x="32" y="34" font-size="18" font-weight="bold" fill="#111111">Needlestack v2.0.0 (#201): Sensitivity vs Empirical False-Positive Burden and Abstention Causes</text>
-<text x="32" y="54" font-size="11.5" fill="#444444">Top: QVAL sweeps (10 to 150; circles mark Q65 / historical Q50; Panel C recomputes paired T-N power and cohort contamination at each threshold). Bottom: Truth-allele outcomes.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 775" width="1140" height="775" style="max-width:100%;height:auto;" font-family="Helvetica, Arial, sans-serif">
+<rect width="1140" height="775" fill="#ffffff"/>
+<text x="32" y="34" font-size="18" font-weight="bold" fill="#111111">Needlestack v2.0.0 (#201): Exploratory QVAL Sweeps vs Empirical False-Positive Burden and Abstentions</text>
+<text x="32" y="54" font-size="11.5" fill="#444444">Top: QVAL sweeps (10 to 150; circles mark default Q65 / historical Q50; black curve/diamonds show genuine v1.1 Nextflow/R). Bottom: Mutually exclusive truth outcomes.</text>
 <defs>
 <clipPath id="panelClip0"><rect x="58" y="88" width="300" height="225"/></clipPath>
 <clipPath id="panelClip1"><rect x="423" y="88" width="300" height="225"/></clipPath>
@@ -32,18 +32,19 @@
 <text x="208.0" y="343" font-size="10.5" fill="#333333" text-anchor="middle">Empirical false positives / callable Mb</text>
 <text x="18" y="200.5" font-size="11" fill="#333333" text-anchor="middle" transform="rotate(-90 18 200.5)">Sensitivity (Recall)</text>
 <g clip-path="url(#panelClip0)">
-<polyline fill="none" stroke="#555555" stroke-width="2" points="2114.9,207.9 1564.7,207.9 1298.8,208.1 1021.8,208.2 582.4,208.6 305.4,208.8 250.0,208.8 216.8,209.0 205.7,209.2 198.3,209.5 198.3,209.9 194.6,210.1 190.9,210.5 183.6,211.4 179.9,213.2 179.9,214.0 179.9,215.6 172.5,219.0"/>
-<circle cx="205.7" cy="209.2" r="4.2" fill="#555555" stroke="#ffffff" stroke-width="1.2"/>
-<polyline fill="none" stroke="#6a4c93" stroke-width="2" points="2332.8,121.3 1428.0,122.2 1206.5,122.4 984.9,122.9 774.4,123.8 674.7,124.0 571.3,124.8 401.4,125.3 272.2,125.5 216.8,125.5 205.7,125.5 198.3,125.9 194.6,126.1 190.9,126.8 183.6,127.9 183.6,130.5 179.9,133.5 179.9,137.0"/>
-<circle cx="198.3" cy="125.9" r="4.2" fill="#6a4c93" stroke="#ffffff" stroke-width="1.2"/>
-<polyline fill="none" stroke="#5aa9e6" stroke-width="2" stroke-dasharray="4,3" points="2270.0,230.5 1140.0,234.2 914.7,234.7 689.5,234.7 497.4,234.9 394.0,234.9 331.3,235.1 275.9,235.3 179.9,235.5 135.6,235.6 135.6,236.0 124.5,236.2 124.5,237.1 120.8,237.5 102.3,239.2 102.3,241.9 102.3,244.3 102.3,249.5"/>
-<circle cx="124.5" cy="236.2" r="4.2" fill="#5aa9e6" stroke="#ffffff" stroke-width="1.2"/>
-<polyline fill="none" stroke="#edae49" stroke-width="2" stroke-dasharray="4,3" points="2262.6,220.8 1040.3,237.3 826.1,237.9 600.8,237.9 482.7,238.0 408.8,238.0 346.0,238.2 250.0,238.2 154.0,238.4 142.9,238.6 139.2,239.0 128.2,239.0 124.5,240.3 106.0,240.6 102.3,242.3 102.3,244.0 102.3,246.6 102.3,252.3"/>
-<circle cx="128.2" cy="239.0" r="4.2" fill="#edae49" stroke="#ffffff" stroke-width="1.2"/>
-<polyline fill="none" stroke="#d1495b" stroke-width="2" points="2314.3,150.5 1099.4,151.2 877.8,151.8 652.5,152.5 530.7,153.5 456.8,154.0 394.0,154.6 294.3,154.9 202.0,155.5 187.3,155.9 183.6,156.0 172.5,156.8 168.8,157.9 157.7,160.3 154.0,162.5 146.6,164.8 142.9,170.7 142.9,178.1"/>
-<circle cx="172.5" cy="156.8" r="4.2" fill="#d1495b" stroke="#ffffff" stroke-width="1.2"/>
-<polyline fill="none" stroke="#1b6ca8" stroke-width="2" points="2325.4,121.4 1206.5,122.6 970.1,122.9 744.9,123.8 549.1,124.6 445.8,125.1 386.7,125.7 327.6,126.2 231.6,127.0 190.9,127.4 190.9,127.6 179.9,128.3 176.2,129.4 172.5,131.6 165.1,133.7 157.7,136.4 154.0,141.6 150.3,149.2"/>
-<circle cx="179.9" cy="128.3" r="4.2" fill="#1b6ca8" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#666666" stroke-width="2" points="2114.9,205.7 1564.7,206.0 1298.8,206.8 1021.8,207.3 582.4,208.4 305.4,209.5 250.0,209.7 216.8,210.3 205.7,210.8 198.3,211.9 198.3,212.9 194.6,213.1 190.9,213.6 183.6,215.8 179.9,218.1 179.9,219.9 179.9,223.2 172.5,227.3"/>
+<circle cx="205.7" cy="210.8" r="4.2" fill="#666666" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#6a4c93" stroke-width="2" points="2332.8,121.3 1428.0,122.6 1206.5,123.1 984.9,123.7 774.4,124.6 674.7,125.1 571.3,126.4 401.4,127.7 272.2,128.3 216.8,128.5 205.7,129.6 198.3,130.3 194.6,131.2 190.9,134.0 183.6,137.0 183.6,140.1 179.9,145.3 179.9,152.3"/>
+<circle cx="198.3" cy="130.3" r="4.2" fill="#6a4c93" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#5aa9e6" stroke-width="2" stroke-dasharray="4,3" points="2270.0,231.4 1140.0,232.5 914.7,232.7 689.5,233.0 497.4,234.0 394.0,234.5 331.3,235.6 275.9,236.6 179.9,238.2 135.6,238.6 135.6,239.2 124.5,240.3 124.5,241.4 120.8,242.1 102.3,243.8 102.3,246.9 102.3,250.3 102.3,254.5"/>
+<circle cx="124.5" cy="240.3" r="4.2" fill="#5aa9e6" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#edae49" stroke-width="2" stroke-dasharray="4,3" points="2262.6,231.9 1040.3,235.3 826.1,235.5 600.8,235.8 482.7,237.1 408.8,237.7 346.0,239.0 250.0,239.7 154.0,241.6 142.9,242.3 139.2,242.9 128.2,243.8 124.5,244.9 106.0,245.6 102.3,247.5 102.3,249.7 102.3,253.2 102.3,257.5"/>
+<circle cx="128.2" cy="243.8" r="4.2" fill="#edae49" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#d1495b" stroke-width="2" points="2314.3,150.5 1099.4,151.6 877.8,152.5 652.5,153.3 530.7,154.8 456.8,156.2 394.0,157.9 294.3,159.4 202.0,160.9 187.3,162.3 183.6,163.6 172.5,164.8 168.8,166.8 157.7,171.4 154.0,175.9 146.6,179.4 142.9,187.9 142.9,199.0"/>
+<circle cx="172.5" cy="164.8" r="4.2" fill="#d1495b" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#1b6ca8" stroke-width="2" points="2325.4,121.4 1206.5,122.9 970.1,123.7 744.9,124.6 549.1,125.7 445.8,127.4 386.7,128.8 327.6,130.5 231.6,132.2 190.9,133.8 190.9,135.1 179.9,136.2 176.2,138.3 172.5,143.1 165.1,147.9 157.7,151.8 154.0,159.9 150.3,172.2"/>
+<circle cx="179.9" cy="136.2" r="4.2" fill="#1b6ca8" stroke="#ffffff" stroke-width="1.2"/>
+<polygon points="205.7,206.2 210.7,211.2 205.7,216.2 200.7,211.2" fill="#111111" stroke="#ffffff" stroke-width="1.1"/>
 </g>
 <text x="423" y="78" font-size="12.5" font-weight="bold" fill="#111111">B. Cohort 3A cfDNA SampleEp (-Q 13, 0.1-0.5% VAF)</text>
 <rect x="423" y="88" width="300" height="225" fill="#fafafa" stroke="#cccccc" stroke-width="1"/>
@@ -69,8 +70,10 @@
 <text x="723.0" y="327" font-size="10" fill="#555555" text-anchor="middle">40</text>
 <text x="573.0" y="343" font-size="10.5" fill="#333333" text-anchor="middle">SampleBf false positives (20.6 kb KnownNegatives)</text>
 <g clip-path="url(#panelClip1)">
-<polyline fill="none" stroke="#555555" stroke-width="2" points="1368.0,119.8 1083.0,148.2 865.5,159.6 768.0,188.0 715.5,205.0 670.5,222.1 610.5,227.8 595.5,233.5 565.5,239.1 535.5,250.5 490.5,256.2 490.5,256.2 490.5,261.9 483.0,284.6 483.0,284.6 475.5,284.6 453.0,296.0 438.0,313.0"/>
-<circle cx="565.5" cy="239.1" r="4.2" fill="#555555" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#111111" stroke-width="2" stroke-dasharray="2,2" points="1368.0,119.8 1083.0,148.2 865.5,159.6 768.0,188.0 715.5,205.0 670.5,222.1 610.5,227.8 595.5,233.5 565.5,239.1 535.5,250.5 490.5,256.2 490.5,256.2 490.5,261.9 483.0,284.6 483.0,284.6 475.5,284.6 453.0,296.0 438.0,313.0"/>
+<polygon points="565.5,234.1 570.5,239.1 565.5,244.1 560.5,239.1" fill="#111111" stroke="#ffffff" stroke-width="1.1"/>
+<polyline fill="none" stroke="#666666" stroke-width="2" points="1368.0,119.8 1083.0,148.2 865.5,159.6 768.0,188.0 715.5,205.0 670.5,222.1 610.5,227.8 595.5,233.5 565.5,239.1 535.5,250.5 490.5,256.2 490.5,256.2 490.5,261.9 483.0,284.6 483.0,284.6 475.5,284.6 453.0,296.0 438.0,313.0"/>
+<circle cx="565.5" cy="239.1" r="4.2" fill="#666666" stroke="#ffffff" stroke-width="1.2"/>
 <polyline fill="none" stroke="#6a4c93" stroke-width="2" points="7233.0,11.9 2628.0,40.3 1330.5,63.0 918.0,85.7 708.0,108.5 618.0,125.5 565.5,136.9 535.5,148.2 528.0,165.3 528.0,182.3 520.5,199.4 513.0,199.4 505.5,210.7 475.5,216.4 475.5,233.5 475.5,250.5 460.5,261.9 445.5,278.9"/>
 <circle cx="513.0" cy="199.4" r="4.2" fill="#6a4c93" stroke="#ffffff" stroke-width="1.2"/>
 <polyline fill="none" stroke="#5aa9e6" stroke-width="2" stroke-dasharray="4,3" points="7233.0,63.0 2620.5,85.7 1323.0,108.5 910.5,131.2 700.5,153.9 610.5,171.0 558.0,182.3 535.5,199.4 528.0,216.4 528.0,233.5 520.5,239.1 513.0,239.1 505.5,250.5 475.5,256.2 475.5,267.5 475.5,284.6 460.5,296.0 445.5,307.3"/>
@@ -106,217 +109,246 @@
 <text x="1088.0" y="327" font-size="10" fill="#555555" text-anchor="middle">24</text>
 <text x="938.0" y="343" font-size="10.5" fill="#333333" text-anchor="middle">Empirical false positives / callable Mb</text>
 <g clip-path="url(#panelClip2)">
-<polyline fill="none" stroke="#555555" stroke-width="2" points="1262.2,238.0 1262.2,235.4 1199.0,227.7 1088.3,214.7 1040.9,214.7 1009.3,201.8 1025.1,194.0 1009.3,186.3 993.5,170.8 993.5,168.2 993.5,157.8 993.5,147.5 993.5,142.3 977.7,132.0 993.5,121.6 961.9,119.0 930.3,113.9 898.6,113.9"/>
-<circle cx="993.5" cy="170.8" r="4.2" fill="#555555" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#666666" stroke-width="2" points="1262.2,235.4 1262.2,232.8 1199.0,225.1 1088.3,212.1 1040.9,212.1 1009.3,199.2 1025.1,191.5 1009.3,183.7 993.5,168.2 993.5,165.6 993.5,155.2 993.5,144.9 993.5,139.7 977.7,129.4 993.5,119.0 961.9,116.4 930.3,111.3 898.6,111.3"/>
+<circle cx="993.5" cy="168.2" r="4.2" fill="#666666" stroke="#ffffff" stroke-width="1.2"/>
 <polyline fill="none" stroke="#6a4c93" stroke-width="2" points="1009.3,279.4 898.6,261.3 946.1,240.6 977.7,238.0 961.9,230.2 961.9,214.7 914.5,214.7 914.5,209.5 914.5,201.8 898.6,196.6 898.6,188.9 898.6,181.1 898.6,178.5 882.9,152.7 882.9,144.9 882.9,137.1 867.0,121.6 851.2,113.9"/>
 <circle cx="898.6" cy="181.1" r="4.2" fill="#6a4c93" stroke="#ffffff" stroke-width="1.2"/>
-<polyline fill="none" stroke="#5aa9e6" stroke-width="2" stroke-dasharray="4,3" points="1009.3,279.4 867.0,235.4 898.6,232.8 930.3,225.1 882.9,214.7 882.9,204.4 867.0,204.4 867.0,196.6 867.0,191.5 867.0,178.5 867.0,168.2 867.0,160.4 867.0,165.6 851.2,155.2 851.2,147.5 851.2,147.5 835.4,134.6 819.6,144.9"/>
-<circle cx="867.0" cy="160.4" r="4.2" fill="#5aa9e6" stroke="#ffffff" stroke-width="1.2"/>
-<polyline fill="none" stroke="#edae49" stroke-width="2" stroke-dasharray="4,3" points="993.5,279.4 851.2,256.1 882.9,245.8 898.6,240.6 882.9,230.2 898.6,214.7 882.9,209.5 882.9,199.2 867.0,191.5 867.0,191.5 867.0,178.5 867.0,175.9 867.0,181.1 851.2,170.8 851.2,157.8 851.2,152.7 835.4,142.3 819.6,144.9"/>
-<circle cx="867.0" cy="175.9" r="4.2" fill="#edae49" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#5aa9e6" stroke-width="2" stroke-dasharray="4,3" points="1009.3,276.8 867.0,232.8 898.6,230.2 930.3,222.5 882.9,212.1 882.9,201.8 867.0,201.8 867.0,194.0 867.0,188.9 867.0,175.9 867.0,165.6 867.0,157.8 867.0,163.0 851.2,152.7 851.2,144.9 851.2,144.9 835.4,132.0 819.6,142.3"/>
+<circle cx="867.0" cy="157.8" r="4.2" fill="#5aa9e6" stroke="#ffffff" stroke-width="1.2"/>
+<polyline fill="none" stroke="#edae49" stroke-width="2" stroke-dasharray="4,3" points="993.5,276.8 851.2,253.5 882.9,243.2 898.6,238.0 882.9,227.7 898.6,212.1 882.9,207.0 882.9,196.6 867.0,188.9 867.0,188.9 867.0,175.9 867.0,173.3 867.0,178.5 851.2,168.2 851.2,155.2 851.2,150.1 835.4,139.7 819.6,142.3"/>
+<circle cx="867.0" cy="173.3" r="4.2" fill="#edae49" stroke="#ffffff" stroke-width="1.2"/>
 <polyline fill="none" stroke="#d1495b" stroke-width="2" points="993.5,282.0 851.2,269.0 882.9,256.1 898.6,248.3 882.9,235.4 898.6,219.9 882.9,217.3 882.9,204.4 867.0,204.4 867.0,196.6 867.0,188.9 867.0,194.0 867.0,196.6 851.2,175.9 851.2,168.2 851.2,157.8 835.4,144.9 819.6,142.3"/>
 <circle cx="867.0" cy="194.0" r="4.2" fill="#d1495b" stroke="#ffffff" stroke-width="1.2"/>
 <polyline fill="none" stroke="#1b6ca8" stroke-width="2" points="1009.3,279.4 867.0,238.0 898.6,235.4 930.3,225.1 882.9,214.7 882.9,207.0 867.0,204.4 867.0,199.2 867.0,188.9 867.0,183.7 867.0,170.8 867.0,168.2 867.0,175.9 851.2,157.8 851.2,155.2 851.2,150.1 835.4,142.3 819.6,139.7"/>
 <circle cx="867.0" cy="168.2" r="4.2" fill="#1b6ca8" stroke="#ffffff" stroke-width="1.2"/>
 </g>
-<line x1="58" y1="354" x2="80" y2="354" stroke="#1b6ca8" stroke-width="2.5"/>
-<circle cx="69" cy="354" r="3.5" fill="#1b6ca8"/>
-<text x="86" y="358" font-size="11" fill="#222222">v2 default (compat, extra-robust)</text>
-<line x1="423" y1="354" x2="445" y2="354" stroke="#5aa9e6" stroke-width="2.5" stroke-dasharray="4,3"/>
-<circle cx="434" cy="354" r="3.5" fill="#5aa9e6"/>
-<text x="451" y="358" font-size="11" fill="#222222">compat (--no-extra-robust)</text>
-<line x1="788" y1="354" x2="810" y2="354" stroke="#d1495b" stroke-width="2.5"/>
-<circle cx="799" cy="354" r="3.5" fill="#d1495b"/>
-<text x="816" y="358" font-size="11" fill="#222222">profile (extra-robust)</text>
-<line x1="58" y1="372" x2="80" y2="372" stroke="#edae49" stroke-width="2.5" stroke-dasharray="4,3"/>
-<circle cx="69" cy="372" r="3.5" fill="#edae49"/>
-<text x="86" y="376" font-size="11" fill="#222222">profile (--no-extra-robust)</text>
-<line x1="423" y1="372" x2="445" y2="372" stroke="#6a4c93" stroke-width="2.5"/>
-<circle cx="434" cy="372" r="3.5" fill="#6a4c93"/>
-<text x="451" y="376" font-size="11" fill="#222222">legacy solver (v2 settings)</text>
-<line x1="788" y1="372" x2="810" y2="372" stroke="#555555" stroke-width="2.5"/>
-<circle cx="799" cy="372" r="3.5" fill="#555555"/>
-<text x="816" y="376" font-size="11" fill="#222222">historical model (BH, Q50, SOR 100)</text>
-<text x="58" y="417" font-size="12" font-weight="bold" fill="#111111">D. Cohort 1 NYGC Carriers (166,586 true)</text>
-<text x="129" y="436" font-size="10" fill="#333333" text-anchor="end">compat</text>
-<rect x="135.0" y="425" width="93.0" height="14" fill="#2a9d8f"/>
-<rect x="228.0" y="425" width="2.2" height="14" fill="#f4a261"/>
-<rect x="230.1" y="425" width="117.8" height="14" fill="#e9c46a"/>
-<rect x="347.9" y="425" width="0.1" height="14" fill="#adb5bd"/>
-<rect x="348.0" y="425" width="182.0" height="14" fill="#dee2e6"/>
-<rect x="135" y="425" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="454" font-size="10" fill="#333333" text-anchor="end">compat-noEx</text>
-<rect x="135.0" y="443" width="39.6" height="14" fill="#2a9d8f"/>
-<rect x="174.6" y="443" width="0.9" height="14" fill="#f4a261"/>
-<rect x="175.4" y="443" width="2.7" height="14" fill="#9b2226"/>
-<rect x="178.1" y="443" width="169.8" height="14" fill="#e9c46a"/>
-<rect x="347.9" y="443" width="0.1" height="14" fill="#adb5bd"/>
-<rect x="348.0" y="443" width="182.0" height="14" fill="#dee2e6"/>
-<rect x="135" y="443" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="472" font-size="10" fill="#333333" text-anchor="end">profile</text>
-<rect x="135.0" y="461" width="76.6" height="14" fill="#2a9d8f"/>
-<rect x="211.6" y="461" width="1.6" height="14" fill="#f4a261"/>
-<rect x="213.2" y="461" width="8.1" height="14" fill="#e76f51"/>
-<rect x="221.3" y="461" width="17.2" height="14" fill="#9b2226"/>
-<rect x="238.5" y="461" width="109.4" height="14" fill="#e9c46a"/>
-<rect x="347.9" y="461" width="0.1" height="14" fill="#adb5bd"/>
-<rect x="348.0" y="461" width="182.0" height="14" fill="#dee2e6"/>
-<rect x="135" y="461" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="490" font-size="10" fill="#333333" text-anchor="end">profile-noEx</text>
-<rect x="135.0" y="479" width="38.1" height="14" fill="#2a9d8f"/>
-<rect x="173.1" y="479" width="0.9" height="14" fill="#f4a261"/>
-<rect x="173.9" y="479" width="35.5" height="14" fill="#e76f51"/>
-<rect x="209.4" y="479" width="2.7" height="14" fill="#9b2226"/>
-<rect x="212.1" y="479" width="135.8" height="14" fill="#e9c46a"/>
-<rect x="347.9" y="479" width="0.1" height="14" fill="#adb5bd"/>
-<rect x="348.0" y="479" width="182.0" height="14" fill="#dee2e6"/>
-<rect x="135" y="479" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="508" font-size="10" fill="#333333" text-anchor="end">leg-solver</text>
-<rect x="135.0" y="497" width="98.1" height="14" fill="#2a9d8f"/>
-<rect x="233.1" y="497" width="2.4" height="14" fill="#f4a261"/>
-<rect x="235.5" y="497" width="112.4" height="14" fill="#e9c46a"/>
-<rect x="347.9" y="497" width="0.1" height="14" fill="#adb5bd"/>
-<rect x="348.0" y="497" width="182.0" height="14" fill="#dee2e6"/>
-<rect x="135" y="497" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="526" font-size="10" fill="#333333" text-anchor="end">legacy-BH</text>
-<rect x="135.0" y="515" width="53.0" height="14" fill="#2a9d8f"/>
-<rect x="188.0" y="515" width="2.7" height="14" fill="#9b2226"/>
-<rect x="190.7" y="515" width="157.2" height="14" fill="#e9c46a"/>
-<rect x="347.9" y="515" width="0.1" height="14" fill="#adb5bd"/>
-<rect x="348.0" y="515" width="182.0" height="14" fill="#dee2e6"/>
-<rect x="135" y="515" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="593" y="417" font-size="12" font-weight="bold" fill="#111111">E. Cohort 2A Matched WES (174 somatic)</text>
-<text x="664" y="436" font-size="10" fill="#333333" text-anchor="end">compat</text>
-<rect x="670.0" y="425" width="236.1" height="14" fill="#2a9d8f"/>
-<rect x="906.1" y="425" width="15.9" height="14" fill="#e9c46a"/>
-<rect x="922.0" y="425" width="20.4" height="14" fill="#adb5bd"/>
-<rect x="942.4" y="425" width="122.6" height="14" fill="#dee2e6"/>
-<rect x="670" y="425" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="454" font-size="10" fill="#333333" text-anchor="end">compat-noEx</text>
-<rect x="670.0" y="443" width="224.7" height="14" fill="#2a9d8f"/>
-<rect x="894.7" y="443" width="2.3" height="14" fill="#9b2226"/>
-<rect x="897.0" y="443" width="22.7" height="14" fill="#e9c46a"/>
-<rect x="919.7" y="443" width="22.7" height="14" fill="#adb5bd"/>
-<rect x="942.4" y="443" width="122.6" height="14" fill="#dee2e6"/>
-<rect x="670" y="443" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="472" font-size="10" fill="#333333" text-anchor="end">profile</text>
-<rect x="670.0" y="461" width="145.3" height="14" fill="#2a9d8f"/>
-<rect x="815.3" y="461" width="2.3" height="14" fill="#e76f51"/>
-<rect x="817.6" y="461" width="99.9" height="14" fill="#9b2226"/>
-<rect x="917.4" y="461" width="11.4" height="14" fill="#e9c46a"/>
-<rect x="928.8" y="461" width="13.6" height="14" fill="#adb5bd"/>
-<rect x="942.4" y="461" width="122.6" height="14" fill="#dee2e6"/>
-<rect x="670" y="461" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="490" font-size="10" fill="#333333" text-anchor="end">profile-noEx</text>
-<rect x="670.0" y="479" width="224.7" height="14" fill="#2a9d8f"/>
-<rect x="894.7" y="479" width="6.8" height="14" fill="#e76f51"/>
-<rect x="901.6" y="479" width="2.3" height="14" fill="#9b2226"/>
-<rect x="903.8" y="479" width="20.4" height="14" fill="#e9c46a"/>
-<rect x="924.3" y="479" width="18.2" height="14" fill="#adb5bd"/>
-<rect x="942.4" y="479" width="122.6" height="14" fill="#dee2e6"/>
-<rect x="670" y="479" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="508" font-size="10" fill="#333333" text-anchor="end">leg-solver</text>
-<rect x="670.0" y="497" width="242.9" height="14" fill="#2a9d8f"/>
-<rect x="912.9" y="497" width="9.1" height="14" fill="#e9c46a"/>
-<rect x="922.0" y="497" width="20.4" height="14" fill="#adb5bd"/>
-<rect x="942.4" y="497" width="122.6" height="14" fill="#dee2e6"/>
-<rect x="670" y="497" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="526" font-size="10" fill="#333333" text-anchor="end">legacy-BH</text>
-<rect x="670.0" y="515" width="252.0" height="14" fill="#2a9d8f"/>
-<rect x="922.0" y="515" width="2.3" height="14" fill="#9b2226"/>
-<rect x="924.3" y="515" width="11.4" height="14" fill="#e9c46a"/>
-<rect x="935.6" y="515" width="6.8" height="14" fill="#adb5bd"/>
-<rect x="942.4" y="515" width="122.6" height="14" fill="#dee2e6"/>
-<rect x="670" y="515" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="58" y="567" font-size="12" font-weight="bold" fill="#111111">F. Cohort 3A cfDNA Ep -Q 25 (72 somatic)</text>
-<text x="129" y="586" font-size="10" fill="#333333" text-anchor="end">compat</text>
-<rect x="135.0" y="575" width="109.7" height="14" fill="#2a9d8f"/>
-<rect x="244.7" y="575" width="263.3" height="14" fill="#adb5bd"/>
-<rect x="508.1" y="575" width="21.9" height="14" fill="#dee2e6"/>
-<rect x="135" y="575" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="604" font-size="10" fill="#333333" text-anchor="end">compat-noEx</text>
-<rect x="135.0" y="593" width="71.3" height="14" fill="#2a9d8f"/>
-<rect x="206.3" y="593" width="301.7" height="14" fill="#adb5bd"/>
-<rect x="508.1" y="593" width="21.9" height="14" fill="#dee2e6"/>
-<rect x="135" y="593" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="622" font-size="10" fill="#333333" text-anchor="end">profile</text>
-<rect x="135.0" y="611" width="109.7" height="14" fill="#2a9d8f"/>
-<rect x="244.7" y="611" width="5.5" height="14" fill="#e76f51"/>
-<rect x="250.2" y="611" width="5.5" height="14" fill="#e9c46a"/>
-<rect x="255.7" y="611" width="252.4" height="14" fill="#adb5bd"/>
-<rect x="508.1" y="611" width="21.9" height="14" fill="#dee2e6"/>
-<rect x="135" y="611" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="640" font-size="10" fill="#333333" text-anchor="end">profile-noEx</text>
-<rect x="135.0" y="629" width="71.3" height="14" fill="#2a9d8f"/>
-<rect x="206.3" y="629" width="27.4" height="14" fill="#e76f51"/>
-<rect x="233.8" y="629" width="21.9" height="14" fill="#e9c46a"/>
-<rect x="255.7" y="629" width="252.4" height="14" fill="#adb5bd"/>
-<rect x="508.1" y="629" width="21.9" height="14" fill="#dee2e6"/>
-<rect x="135" y="629" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="658" font-size="10" fill="#333333" text-anchor="end">leg-solver</text>
-<rect x="135.0" y="647" width="115.2" height="14" fill="#2a9d8f"/>
-<rect x="250.2" y="647" width="257.8" height="14" fill="#adb5bd"/>
-<rect x="508.1" y="647" width="21.9" height="14" fill="#dee2e6"/>
-<rect x="135" y="647" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="129" y="676" font-size="10" fill="#333333" text-anchor="end">legacy-BH</text>
-<rect x="135.0" y="665" width="76.8" height="14" fill="#2a9d8f"/>
-<rect x="211.8" y="665" width="296.2" height="14" fill="#adb5bd"/>
-<rect x="508.1" y="665" width="21.9" height="14" fill="#dee2e6"/>
-<rect x="135" y="665" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="593" y="567" font-size="12" font-weight="bold" fill="#111111">G. Cohort 4 24h FFPE WES (174 somatic)</text>
-<text x="664" y="586" font-size="10" fill="#333333" text-anchor="end">compat</text>
-<rect x="670.0" y="575" width="127.1" height="14" fill="#2a9d8f"/>
-<rect x="797.1" y="575" width="20.4" height="14" fill="#e9c46a"/>
-<rect x="817.6" y="575" width="104.4" height="14" fill="#adb5bd"/>
-<rect x="922.0" y="575" width="143.0" height="14" fill="#dee2e6"/>
-<rect x="670" y="575" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="604" font-size="10" fill="#333333" text-anchor="end">compat-noEx</text>
-<rect x="670.0" y="593" width="133.9" height="14" fill="#2a9d8f"/>
-<rect x="803.9" y="593" width="22.7" height="14" fill="#e9c46a"/>
-<rect x="826.6" y="593" width="95.3" height="14" fill="#adb5bd"/>
-<rect x="922.0" y="593" width="143.0" height="14" fill="#dee2e6"/>
-<rect x="670" y="593" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="622" font-size="10" fill="#333333" text-anchor="end">profile</text>
-<rect x="670.0" y="611" width="104.4" height="14" fill="#2a9d8f"/>
-<rect x="774.4" y="611" width="9.1" height="14" fill="#e76f51"/>
-<rect x="783.5" y="611" width="2.3" height="14" fill="#9b2226"/>
-<rect x="785.8" y="611" width="38.6" height="14" fill="#e9c46a"/>
-<rect x="824.4" y="611" width="97.6" height="14" fill="#adb5bd"/>
-<rect x="922.0" y="611" width="143.0" height="14" fill="#dee2e6"/>
-<rect x="670" y="611" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="640" font-size="10" fill="#333333" text-anchor="end">profile-noEx</text>
-<rect x="670.0" y="629" width="120.3" height="14" fill="#2a9d8f"/>
-<rect x="790.3" y="629" width="4.5" height="14" fill="#e76f51"/>
-<rect x="794.9" y="629" width="38.6" height="14" fill="#e9c46a"/>
-<rect x="833.4" y="629" width="88.5" height="14" fill="#adb5bd"/>
-<rect x="922.0" y="629" width="143.0" height="14" fill="#dee2e6"/>
-<rect x="670" y="629" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="658" font-size="10" fill="#333333" text-anchor="end">leg-solver</text>
-<rect x="670.0" y="647" width="115.8" height="14" fill="#2a9d8f"/>
-<rect x="785.8" y="647" width="20.4" height="14" fill="#e9c46a"/>
-<rect x="806.2" y="647" width="115.8" height="14" fill="#adb5bd"/>
-<rect x="922.0" y="647" width="143.0" height="14" fill="#dee2e6"/>
-<rect x="670" y="647" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<text x="664" y="676" font-size="10" fill="#333333" text-anchor="end">legacy-BH</text>
-<rect x="670.0" y="665" width="124.9" height="14" fill="#2a9d8f"/>
-<rect x="794.9" y="665" width="4.5" height="14" fill="#e9c46a"/>
-<rect x="799.4" y="665" width="122.6" height="14" fill="#adb5bd"/>
-<rect x="922.0" y="665" width="143.0" height="14" fill="#dee2e6"/>
-<rect x="670" y="665" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
-<rect x="58" y="725" width="11" height="11" fill="#2a9d8f" stroke="#666666" stroke-width="0.5"/>
-<text x="73" y="735" font-size="10.5" fill="#222222">Detected TP</text>
-<rect x="192" y="725" width="11" height="11" fill="#8ab17d" stroke="#666666" stroke-width="0.5"/>
-<text x="207" y="735" font-size="10.5" fill="#222222">Contam. flag</text>
-<rect x="326" y="725" width="11" height="11" fill="#f4a261" stroke="#666666" stroke-width="0.5"/>
-<text x="341" y="735" font-size="10.5" fill="#222222">StrandBias</text>
-<rect x="460" y="725" width="11" height="11" fill="#e76f51" stroke="#666666" stroke-width="0.5"/>
-<text x="475" y="735" font-size="10.5" fill="#222222">ModelConflict</text>
-<rect x="594" y="725" width="11" height="11" fill="#9b2226" stroke="#666666" stroke-width="0.5"/>
-<text x="609" y="735" font-size="10.5" fill="#222222">NoFit (NO_BG)</text>
-<rect x="728" y="725" width="11" height="11" fill="#e9c46a" stroke="#666666" stroke-width="0.5"/>
-<text x="743" y="735" font-size="10.5" fill="#222222">LowPower / Unk</text>
-<rect x="862" y="725" width="11" height="11" fill="#adb5bd" stroke="#666666" stroke-width="0.5"/>
-<text x="877" y="735" font-size="10.5" fill="#222222">Powered Neg</text>
-<rect x="996" y="725" width="11" height="11" fill="#dee2e6" stroke="#666666" stroke-width="0.5"/>
-<text x="1011" y="735" font-size="10.5" fill="#222222">Unemitted (&lt;3 AO)</text>
+<line x1="58" y1="352" x2="80" y2="352" stroke="#1b6ca8" stroke-width="2.3"/>
+<circle cx="69" cy="352" r="3.4" fill="#1b6ca8"/>
+<text x="86" y="356" font-size="10.5" fill="#222222">v2 default (compat, extra-robust)</text>
+<line x1="423" y1="352" x2="445" y2="352" stroke="#5aa9e6" stroke-width="2.3" stroke-dasharray="4,3"/>
+<circle cx="434" cy="352" r="3.4" fill="#5aa9e6"/>
+<text x="451" y="356" font-size="10.5" fill="#222222">compat (--no-extra-robust)</text>
+<line x1="788" y1="352" x2="810" y2="352" stroke="#d1495b" stroke-width="2.3"/>
+<circle cx="799" cy="352" r="3.4" fill="#d1495b"/>
+<text x="816" y="356" font-size="10.5" fill="#222222">profile (extra-robust)</text>
+<line x1="58" y1="368" x2="80" y2="368" stroke="#edae49" stroke-width="2.3" stroke-dasharray="4,3"/>
+<circle cx="69" cy="368" r="3.4" fill="#edae49"/>
+<text x="86" y="372" font-size="10.5" fill="#222222">profile (--no-extra-robust)</text>
+<line x1="423" y1="368" x2="445" y2="368" stroke="#6a4c93" stroke-width="2.3"/>
+<circle cx="434" cy="368" r="3.4" fill="#6a4c93"/>
+<text x="451" y="372" font-size="10.5" fill="#222222">legacy solver (v2 settings)</text>
+<line x1="788" y1="368" x2="810" y2="368" stroke="#666666" stroke-width="2.3"/>
+<circle cx="799" cy="368" r="3.4" fill="#666666"/>
+<text x="816" y="372" font-size="10.5" fill="#222222">native --legacy-model (BH, Q50, SOR 100)</text>
+<line x1="58" y1="384" x2="80" y2="384" stroke="#111111" stroke-width="2.3" stroke-dasharray="2,2"/>
+<polygon points="69,379.5 73.5,384 69,388.5 64.5,384" fill="#111111"/>
+<text x="86" y="388" font-size="10.5" fill="#222222">historical v1.1 pipeline (Nextflow/R, Q50 diamond)</text>
+<text x="58" y="430" font-size="12" font-weight="bold" fill="#111111">D. Cohort 1 NYGC Carriers (166,586 true)</text>
+<text x="129" y="449" font-size="10" fill="#333333" text-anchor="end">compat</text>
+<rect x="135.0" y="438" width="93.0" height="14" fill="#2a9d8f"/>
+<rect x="228.0" y="438" width="2.4" height="14" fill="#f4a261"/>
+<rect x="230.3" y="438" width="5.0" height="14" fill="#9b2226"/>
+<rect x="235.3" y="438" width="113.9" height="14" fill="#e9c46a"/>
+<rect x="349.2" y="438" width="3.5" height="14" fill="#6c757d"/>
+<rect x="352.8" y="438" width="0.2" height="14" fill="#adb5bd"/>
+<rect x="353.0" y="438" width="177.0" height="14" fill="#dee2e6"/>
+<rect x="135" y="438" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="467" font-size="10" fill="#333333" text-anchor="end">compat-noEx</text>
+<rect x="135.0" y="456" width="40.3" height="14" fill="#2a9d8f"/>
+<rect x="175.3" y="456" width="1.1" height="14" fill="#f4a261"/>
+<rect x="176.4" y="456" width="2.7" height="14" fill="#9b2226"/>
+<rect x="179.1" y="456" width="169.4" height="14" fill="#e9c46a"/>
+<rect x="348.5" y="456" width="4.4" height="14" fill="#6c757d"/>
+<rect x="352.8" y="456" width="0.1" height="14" fill="#adb5bd"/>
+<rect x="353.0" y="456" width="177.0" height="14" fill="#dee2e6"/>
+<rect x="135" y="456" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="485" font-size="10" fill="#333333" text-anchor="end">profile</text>
+<rect x="135.0" y="474" width="76.6" height="14" fill="#2a9d8f"/>
+<rect x="211.6" y="474" width="1.8" height="14" fill="#f4a261"/>
+<rect x="213.3" y="474" width="8.1" height="14" fill="#e76f51"/>
+<rect x="221.5" y="474" width="22.2" height="14" fill="#9b2226"/>
+<rect x="243.6" y="474" width="106.1" height="14" fill="#e9c46a"/>
+<rect x="349.7" y="474" width="3.2" height="14" fill="#6c757d"/>
+<rect x="352.8" y="474" width="0.1" height="14" fill="#adb5bd"/>
+<rect x="353.0" y="474" width="177.0" height="14" fill="#dee2e6"/>
+<rect x="135" y="474" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="503" font-size="10" fill="#333333" text-anchor="end">profile-noEx</text>
+<rect x="135.0" y="492" width="38.8" height="14" fill="#2a9d8f"/>
+<rect x="173.8" y="492" width="1.1" height="14" fill="#f4a261"/>
+<rect x="174.8" y="492" width="36.7" height="14" fill="#e76f51"/>
+<rect x="211.6" y="492" width="2.7" height="14" fill="#9b2226"/>
+<rect x="214.3" y="492" width="134.2" height="14" fill="#e9c46a"/>
+<rect x="348.5" y="492" width="4.4" height="14" fill="#6c757d"/>
+<rect x="352.9" y="492" width="0.1" height="14" fill="#adb5bd"/>
+<rect x="353.0" y="492" width="177.0" height="14" fill="#dee2e6"/>
+<rect x="135" y="492" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="521" font-size="10" fill="#333333" text-anchor="end">leg-solver</text>
+<rect x="135.0" y="510" width="98.1" height="14" fill="#2a9d8f"/>
+<rect x="233.1" y="510" width="2.6" height="14" fill="#f4a261"/>
+<rect x="235.7" y="510" width="5.0" height="14" fill="#9b2226"/>
+<rect x="240.7" y="510" width="108.5" height="14" fill="#e9c46a"/>
+<rect x="349.2" y="510" width="3.5" height="14" fill="#6c757d"/>
+<rect x="352.7" y="510" width="0.3" height="14" fill="#adb5bd"/>
+<rect x="353.0" y="510" width="177.0" height="14" fill="#dee2e6"/>
+<rect x="135" y="510" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="539" font-size="10" fill="#333333" text-anchor="end">legacy-BH</text>
+<rect x="135.0" y="528" width="54.2" height="14" fill="#2a9d8f"/>
+<rect x="189.2" y="528" width="2.7" height="14" fill="#9b2226"/>
+<rect x="191.9" y="528" width="156.5" height="14" fill="#e9c46a"/>
+<rect x="348.4" y="528" width="4.4" height="14" fill="#6c757d"/>
+<rect x="352.8" y="528" width="0.2" height="14" fill="#adb5bd"/>
+<rect x="353.0" y="528" width="177.0" height="14" fill="#dee2e6"/>
+<rect x="135" y="528" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="593" y="430" font-size="12" font-weight="bold" fill="#111111">E. Cohort 2A Matched WES (174 somatic)</text>
+<text x="664" y="449" font-size="10" fill="#333333" text-anchor="end">compat</text>
+<rect x="670.0" y="438" width="236.1" height="14" fill="#2a9d8f"/>
+<rect x="906.1" y="438" width="6.8" height="14" fill="#f4a261"/>
+<rect x="912.9" y="438" width="29.5" height="14" fill="#e9c46a"/>
+<rect x="942.4" y="438" width="122.6" height="14" fill="#dee2e6"/>
+<rect x="670" y="438" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="467" font-size="10" fill="#333333" text-anchor="end">compat-noEx</text>
+<rect x="670.0" y="456" width="224.7" height="14" fill="#2a9d8f"/>
+<rect x="894.7" y="456" width="6.8" height="14" fill="#f4a261"/>
+<rect x="901.6" y="456" width="2.3" height="14" fill="#9b2226"/>
+<rect x="903.8" y="456" width="38.6" height="14" fill="#e9c46a"/>
+<rect x="942.4" y="456" width="122.6" height="14" fill="#dee2e6"/>
+<rect x="670" y="456" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="485" font-size="10" fill="#333333" text-anchor="end">profile</text>
+<rect x="670.0" y="474" width="145.3" height="14" fill="#2a9d8f"/>
+<rect x="815.3" y="474" width="2.3" height="14" fill="#f4a261"/>
+<rect x="817.6" y="474" width="2.3" height="14" fill="#e76f51"/>
+<rect x="819.8" y="474" width="99.9" height="14" fill="#9b2226"/>
+<rect x="919.7" y="474" width="22.7" height="14" fill="#e9c46a"/>
+<rect x="942.4" y="474" width="122.6" height="14" fill="#dee2e6"/>
+<rect x="670" y="474" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="503" font-size="10" fill="#333333" text-anchor="end">profile-noEx</text>
+<rect x="670.0" y="492" width="224.7" height="14" fill="#2a9d8f"/>
+<rect x="894.7" y="492" width="6.8" height="14" fill="#f4a261"/>
+<rect x="901.6" y="492" width="6.8" height="14" fill="#e76f51"/>
+<rect x="908.4" y="492" width="2.3" height="14" fill="#9b2226"/>
+<rect x="910.6" y="492" width="31.8" height="14" fill="#e9c46a"/>
+<rect x="942.4" y="492" width="122.6" height="14" fill="#dee2e6"/>
+<rect x="670" y="492" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="521" font-size="10" fill="#333333" text-anchor="end">leg-solver</text>
+<rect x="670.0" y="510" width="242.9" height="14" fill="#2a9d8f"/>
+<rect x="912.9" y="510" width="13.6" height="14" fill="#f4a261"/>
+<rect x="926.5" y="510" width="15.9" height="14" fill="#e9c46a"/>
+<rect x="942.4" y="510" width="122.6" height="14" fill="#dee2e6"/>
+<rect x="670" y="510" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="539" font-size="10" fill="#333333" text-anchor="end">legacy-BH</text>
+<rect x="670.0" y="528" width="252.0" height="14" fill="#2a9d8f"/>
+<rect x="922.0" y="528" width="2.3" height="14" fill="#9b2226"/>
+<rect x="924.3" y="528" width="18.2" height="14" fill="#e9c46a"/>
+<rect x="942.4" y="528" width="122.6" height="14" fill="#dee2e6"/>
+<rect x="670" y="528" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="58" y="578" font-size="12" font-weight="bold" fill="#111111">F. Cohort 3A cfDNA Ep -Q 25 (72 somatic)</text>
+<text x="129" y="597" font-size="10" fill="#333333" text-anchor="end">compat</text>
+<rect x="135.0" y="586" width="109.7" height="14" fill="#2a9d8f"/>
+<rect x="244.7" y="586" width="49.4" height="14" fill="#e9c46a"/>
+<rect x="294.1" y="586" width="214.0" height="14" fill="#adb5bd"/>
+<rect x="508.1" y="586" width="21.9" height="14" fill="#dee2e6"/>
+<rect x="135" y="586" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="615" font-size="10" fill="#333333" text-anchor="end">compat-noEx</text>
+<rect x="135.0" y="604" width="71.3" height="14" fill="#2a9d8f"/>
+<rect x="206.3" y="604" width="93.3" height="14" fill="#e9c46a"/>
+<rect x="299.6" y="604" width="208.5" height="14" fill="#adb5bd"/>
+<rect x="508.1" y="604" width="21.9" height="14" fill="#dee2e6"/>
+<rect x="135" y="604" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="633" font-size="10" fill="#333333" text-anchor="end">profile</text>
+<rect x="135.0" y="622" width="109.7" height="14" fill="#2a9d8f"/>
+<rect x="244.7" y="622" width="5.5" height="14" fill="#e76f51"/>
+<rect x="250.2" y="622" width="49.4" height="14" fill="#e9c46a"/>
+<rect x="299.6" y="622" width="208.5" height="14" fill="#adb5bd"/>
+<rect x="508.1" y="622" width="21.9" height="14" fill="#dee2e6"/>
+<rect x="135" y="622" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="651" font-size="10" fill="#333333" text-anchor="end">profile-noEx</text>
+<rect x="135.0" y="640" width="71.3" height="14" fill="#2a9d8f"/>
+<rect x="206.3" y="640" width="27.4" height="14" fill="#e76f51"/>
+<rect x="233.8" y="640" width="71.3" height="14" fill="#e9c46a"/>
+<rect x="305.1" y="640" width="203.0" height="14" fill="#adb5bd"/>
+<rect x="508.1" y="640" width="21.9" height="14" fill="#dee2e6"/>
+<rect x="135" y="640" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="669" font-size="10" fill="#333333" text-anchor="end">leg-solver</text>
+<rect x="135.0" y="658" width="115.2" height="14" fill="#2a9d8f"/>
+<rect x="250.2" y="658" width="49.4" height="14" fill="#e9c46a"/>
+<rect x="299.6" y="658" width="208.5" height="14" fill="#adb5bd"/>
+<rect x="508.1" y="658" width="21.9" height="14" fill="#dee2e6"/>
+<rect x="135" y="658" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="129" y="687" font-size="10" fill="#333333" text-anchor="end">legacy-BH</text>
+<rect x="135.0" y="676" width="76.8" height="14" fill="#2a9d8f"/>
+<rect x="211.8" y="676" width="93.3" height="14" fill="#e9c46a"/>
+<rect x="305.1" y="676" width="203.0" height="14" fill="#adb5bd"/>
+<rect x="508.1" y="676" width="21.9" height="14" fill="#dee2e6"/>
+<rect x="135" y="676" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="593" y="578" font-size="12" font-weight="bold" fill="#111111">G. Cohort 4 24h FFPE WES (174 somatic)</text>
+<text x="664" y="597" font-size="10" fill="#333333" text-anchor="end">compat</text>
+<rect x="670.0" y="586" width="127.1" height="14" fill="#2a9d8f"/>
+<rect x="797.1" y="586" width="90.8" height="14" fill="#8ab17d"/>
+<rect x="887.9" y="586" width="6.8" height="14" fill="#f4a261"/>
+<rect x="894.7" y="586" width="2.3" height="14" fill="#9b2226"/>
+<rect x="897.0" y="586" width="27.2" height="14" fill="#e9c46a"/>
+<rect x="924.3" y="586" width="2.3" height="14" fill="#6c757d"/>
+<rect x="926.5" y="586" width="138.5" height="14" fill="#dee2e6"/>
+<rect x="670" y="586" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="615" font-size="10" fill="#333333" text-anchor="end">compat-noEx</text>
+<rect x="670.0" y="604" width="136.2" height="14" fill="#2a9d8f"/>
+<rect x="806.2" y="604" width="81.7" height="14" fill="#8ab17d"/>
+<rect x="887.9" y="604" width="9.1" height="14" fill="#f4a261"/>
+<rect x="897.0" y="604" width="27.2" height="14" fill="#e9c46a"/>
+<rect x="924.3" y="604" width="2.3" height="14" fill="#6c757d"/>
+<rect x="926.5" y="604" width="138.5" height="14" fill="#dee2e6"/>
+<rect x="670" y="604" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="633" font-size="10" fill="#333333" text-anchor="end">profile</text>
+<rect x="670.0" y="622" width="104.4" height="14" fill="#2a9d8f"/>
+<rect x="774.4" y="622" width="90.8" height="14" fill="#8ab17d"/>
+<rect x="865.2" y="622" width="9.1" height="14" fill="#f4a261"/>
+<rect x="874.3" y="622" width="18.2" height="14" fill="#e76f51"/>
+<rect x="892.5" y="622" width="4.5" height="14" fill="#9b2226"/>
+<rect x="897.0" y="622" width="27.2" height="14" fill="#e9c46a"/>
+<rect x="924.3" y="622" width="2.3" height="14" fill="#6c757d"/>
+<rect x="926.5" y="622" width="138.5" height="14" fill="#dee2e6"/>
+<rect x="670" y="622" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="651" font-size="10" fill="#333333" text-anchor="end">profile-noEx</text>
+<rect x="670.0" y="640" width="122.6" height="14" fill="#2a9d8f"/>
+<rect x="792.6" y="640" width="77.2" height="14" fill="#8ab17d"/>
+<rect x="869.8" y="640" width="9.1" height="14" fill="#f4a261"/>
+<rect x="878.9" y="640" width="13.6" height="14" fill="#e76f51"/>
+<rect x="892.5" y="640" width="31.8" height="14" fill="#e9c46a"/>
+<rect x="924.3" y="640" width="2.3" height="14" fill="#6c757d"/>
+<rect x="926.5" y="640" width="138.5" height="14" fill="#dee2e6"/>
+<rect x="670" y="640" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="669" font-size="10" fill="#333333" text-anchor="end">leg-solver</text>
+<rect x="670.0" y="658" width="115.8" height="14" fill="#2a9d8f"/>
+<rect x="785.8" y="658" width="106.7" height="14" fill="#8ab17d"/>
+<rect x="892.5" y="658" width="15.9" height="14" fill="#f4a261"/>
+<rect x="908.4" y="658" width="2.3" height="14" fill="#9b2226"/>
+<rect x="910.6" y="658" width="13.6" height="14" fill="#e9c46a"/>
+<rect x="924.3" y="658" width="2.3" height="14" fill="#6c757d"/>
+<rect x="926.5" y="658" width="138.5" height="14" fill="#dee2e6"/>
+<rect x="670" y="658" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<text x="664" y="687" font-size="10" fill="#333333" text-anchor="end">legacy-BH</text>
+<rect x="670.0" y="676" width="127.1" height="14" fill="#2a9d8f"/>
+<rect x="797.1" y="676" width="113.5" height="14" fill="#8ab17d"/>
+<rect x="910.6" y="676" width="13.6" height="14" fill="#e9c46a"/>
+<rect x="924.3" y="676" width="2.3" height="14" fill="#6c757d"/>
+<rect x="926.5" y="676" width="138.5" height="14" fill="#dee2e6"/>
+<rect x="670" y="676" width="395" height="14" fill="none" stroke="#888888" stroke-width="0.6"/>
+<rect x="42" y="742" width="10" height="10" fill="#2a9d8f" stroke="#666666" stroke-width="0.5"/>
+<text x="55" y="751" font-size="9.8" fill="#222222">Detected TP</text>
+<rect x="162" y="742" width="10" height="10" fill="#8ab17d" stroke="#666666" stroke-width="0.5"/>
+<text x="175" y="751" font-size="9.8" fill="#222222">Contam. / Germ.</text>
+<rect x="282" y="742" width="10" height="10" fill="#f4a261" stroke="#666666" stroke-width="0.5"/>
+<text x="295" y="751" font-size="9.8" fill="#222222">StrandBias</text>
+<rect x="402" y="742" width="10" height="10" fill="#e76f51" stroke="#666666" stroke-width="0.5"/>
+<text x="415" y="751" font-size="9.8" fill="#222222">ModelConflict</text>
+<rect x="522" y="742" width="10" height="10" fill="#9b2226" stroke="#666666" stroke-width="0.5"/>
+<text x="535" y="751" font-size="9.8" fill="#222222">NoFit / Skipped</text>
+<rect x="642" y="742" width="10" height="10" fill="#e9c46a" stroke="#666666" stroke-width="0.5"/>
+<text x="655" y="751" font-size="9.8" fill="#222222">LowPower / Unk</text>
+<rect x="762" y="742" width="10" height="10" fill="#6c757d" stroke="#666666" stroke-width="0.5"/>
+<text x="775" y="751" font-size="9.8" fill="#222222">NoDepth (DP=0)</text>
+<rect x="882" y="742" width="10" height="10" fill="#adb5bd" stroke="#666666" stroke-width="0.5"/>
+<text x="895" y="751" font-size="9.8" fill="#222222">Powered Neg</text>
+<rect x="1002" y="742" width="10" height="10" fill="#dee2e6" stroke="#666666" stroke-width="0.5"/>
+<text x="1015" y="751" font-size="9.8" fill="#222222">Unfitted (&lt;3 AO)</text>
 </svg>

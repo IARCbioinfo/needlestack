@@ -3,7 +3,20 @@
     "suite": "release",
     "expected_tasks": 75,
     "counts": {
+      "historically_corroborated_with_binary_hash": 75,
       "ok_nonempty_vcf": 75
+    },
+    "derived_inputs_ready": true,
+    "cross_suite_dependencies": {
+      "issue201": {
+        "expected_tasks": 5,
+        "counts": {
+          "historically_corroborated_with_binary_hash": 5,
+          "ok_nonempty_vcf": 5
+        },
+        "all_valid": true,
+        "problems": []
+      }
     },
     "all_valid": true,
     "problems": []
@@ -3175,7 +3188,9 @@
           "tp": 955,
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2844,
-          "abstain_low_power": 119,
+          "abstain_low_power": 118,
+          "abstain_no_depth": 1,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 9,
           "fn_powered_neg": 5,
@@ -3203,7 +3218,9 @@
           "tp": 928,
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2627,
-          "abstain_low_power": 106,
+          "abstain_low_power": 105,
+          "abstain_no_depth": 1,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 8,
           "fn_powered_neg": 4,
@@ -3228,6 +3245,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 217,
           "abstain_low_power": 13,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 1,
@@ -3252,6 +3271,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 63,
           "abstain_low_power": 2,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -3276,6 +3297,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 154,
           "abstain_low_power": 11,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 1,
@@ -3718,7 +3741,7 @@
             "site": "chr1:43961276:G>A",
             "vtype": "SNV",
             "true_dosage": 2,
-            "reason": "Abstain_LowPower_or_NoFit",
+            "reason": "Abstain_LowPower",
             "dp": 223,
             "ao": 223,
             "qval": 0.0
@@ -3836,10 +3859,16 @@
           "dosage_concordance": 0.99696,
           "het_called_hom": 20,
           "hom_called_het": 99,
-          "abstain_lowpower": 10517,
+          "abstain_lowpower": 9660,
+          "abstain_nodepth": 857,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 920,
-          "fp_at_panel_sites": 108
+          "fp_at_panel_sites": 108,
+          "carrier_recall_cluster_boot_95": [
+            0.21673,
+            0.25658
+          ]
         },
         "ac_low_rec_2_8pct": {
           "true_carriers": 6188,
@@ -3852,7 +3881,9 @@
           "dosage_concordance": 0.99876,
           "het_called_hom": 1,
           "hom_called_het": 3,
-          "abstain_lowpower": 181,
+          "abstain_lowpower": 110,
+          "abstain_nodepth": 71,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 89,
           "fp_at_panel_sites": 49
@@ -3868,7 +3899,9 @@
           "dosage_concordance": 0.99765,
           "het_called_hom": 2,
           "hom_called_het": 28,
-          "abstain_lowpower": 8592,
+          "abstain_lowpower": 8171,
+          "abstain_nodepth": 421,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 146,
           "fp_at_panel_sites": 1
@@ -3884,7 +3917,9 @@
           "dosage_concordance": 0.99609,
           "het_called_hom": 17,
           "hom_called_het": 67,
-          "abstain_lowpower": 1742,
+          "abstain_lowpower": 1377,
+          "abstain_nodepth": 365,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 685,
           "fp_at_panel_sites": 25
@@ -3901,6 +3936,8 @@
           "het_called_hom": 0,
           "hom_called_het": 1,
           "abstain_lowpower": 2,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 33
@@ -3917,6 +3954,8 @@
           "het_called_hom": 1,
           "hom_called_het": 8,
           "abstain_lowpower": 1443,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 216,
           "fp_at_panel_sites": 6
@@ -3933,6 +3972,8 @@
           "het_called_hom": 0,
           "hom_called_het": 13,
           "abstain_lowpower": 2463,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 283,
           "fp_at_panel_sites": 8
@@ -3949,6 +3990,8 @@
           "het_called_hom": 0,
           "hom_called_het": 40,
           "abstain_lowpower": 2584,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 191,
           "fp_at_panel_sites": 9
@@ -3965,6 +4008,8 @@
           "het_called_hom": 4,
           "hom_called_het": 26,
           "abstain_lowpower": 1163,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 46,
           "fp_at_panel_sites": 84
@@ -3980,7 +4025,9 @@
           "dosage_concordance": 0.98045,
           "het_called_hom": 15,
           "hom_called_het": 12,
-          "abstain_lowpower": 2864,
+          "abstain_lowpower": 2007,
+          "abstain_nodepth": 857,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 184,
           "fp_at_panel_sites": 1
@@ -3997,6 +4044,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 0,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -4012,7 +4061,9 @@
           "dosage_concordance": 0.94874,
           "het_called_hom": 0,
           "hom_called_het": 59,
-          "abstain_lowpower": 580,
+          "abstain_lowpower": 550,
+          "abstain_nodepth": 30,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 60,
           "fp_at_panel_sites": 0
@@ -4028,7 +4079,9 @@
           "dosage_concordance": 0.99842,
           "het_called_hom": 20,
           "hom_called_het": 40,
-          "abstain_lowpower": 9937,
+          "abstain_lowpower": 9110,
+          "abstain_nodepth": 827,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 860,
           "fp_at_panel_sites": 108
@@ -4037,7 +4090,8 @@
           "true_ref_carriers": 4942,
           "detected_ref_carriers": 4549,
           "dosage_exact": 4546,
-          "abstain_lowpower": 391,
+          "abstain_lowpower": 345,
+          "abstain_nodepth": 46,
           "dosage_err": 3
         }
       }
@@ -4050,7 +4104,9 @@
           "tp": 955,
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2844,
-          "abstain_low_power": 119,
+          "abstain_low_power": 118,
+          "abstain_no_depth": 1,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 9,
           "fn_powered_neg": 5,
@@ -4078,7 +4134,9 @@
           "tp": 928,
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2627,
-          "abstain_low_power": 106,
+          "abstain_low_power": 105,
+          "abstain_no_depth": 1,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 8,
           "fn_powered_neg": 4,
@@ -4103,6 +4161,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 217,
           "abstain_low_power": 13,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 1,
@@ -4127,6 +4187,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 63,
           "abstain_low_power": 2,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -4151,6 +4213,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 154,
           "abstain_low_power": 11,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 1,
@@ -4593,7 +4657,7 @@
             "site": "chr1:43961276:G>A",
             "vtype": "SNV",
             "true_dosage": 2,
-            "reason": "Abstain_LowPower_or_NoFit",
+            "reason": "Abstain_LowPower",
             "dp": 223,
             "ao": 223,
             "qval": 0.0
@@ -4711,10 +4775,16 @@
           "dosage_concordance": 0.99594,
           "het_called_hom": 97,
           "hom_called_het": 62,
-          "abstain_lowpower": 10517,
+          "abstain_lowpower": 9660,
+          "abstain_nodepth": 857,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 920,
-          "fp_at_panel_sites": 108
+          "fp_at_panel_sites": 108,
+          "carrier_recall_cluster_boot_95": [
+            0.21659,
+            0.25633
+          ]
         },
         "ac_low_rec_2_8pct": {
           "true_carriers": 6188,
@@ -4727,7 +4797,9 @@
           "dosage_concordance": 0.99627,
           "het_called_hom": 10,
           "hom_called_het": 2,
-          "abstain_lowpower": 181,
+          "abstain_lowpower": 110,
+          "abstain_nodepth": 71,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 89,
           "fp_at_panel_sites": 49
@@ -4743,7 +4815,9 @@
           "dosage_concordance": 0.99772,
           "het_called_hom": 4,
           "hom_called_het": 25,
-          "abstain_lowpower": 8592,
+          "abstain_lowpower": 8171,
+          "abstain_nodepth": 421,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 146,
           "fp_at_panel_sites": 1
@@ -4759,7 +4833,9 @@
           "dosage_concordance": 0.99478,
           "het_called_hom": 78,
           "hom_called_het": 34,
-          "abstain_lowpower": 1742,
+          "abstain_lowpower": 1377,
+          "abstain_nodepth": 365,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 685,
           "fp_at_panel_sites": 25
@@ -4776,6 +4852,8 @@
           "het_called_hom": 5,
           "hom_called_het": 1,
           "abstain_lowpower": 2,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 33
@@ -4792,6 +4870,8 @@
           "het_called_hom": 10,
           "hom_called_het": 5,
           "abstain_lowpower": 1443,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 216,
           "fp_at_panel_sites": 6
@@ -4808,6 +4888,8 @@
           "het_called_hom": 8,
           "hom_called_het": 9,
           "abstain_lowpower": 2463,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 283,
           "fp_at_panel_sites": 8
@@ -4824,6 +4906,8 @@
           "het_called_hom": 6,
           "hom_called_het": 23,
           "abstain_lowpower": 2584,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 191,
           "fp_at_panel_sites": 9
@@ -4840,6 +4924,8 @@
           "het_called_hom": 4,
           "hom_called_het": 18,
           "abstain_lowpower": 1163,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 46,
           "fp_at_panel_sites": 84
@@ -4855,7 +4941,9 @@
           "dosage_concordance": 0.94461,
           "het_called_hom": 69,
           "hom_called_het": 7,
-          "abstain_lowpower": 2864,
+          "abstain_lowpower": 2007,
+          "abstain_nodepth": 857,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 184,
           "fp_at_panel_sites": 1
@@ -4872,6 +4960,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 0,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -4887,7 +4977,9 @@
           "dosage_concordance": 0.96699,
           "het_called_hom": 2,
           "hom_called_het": 36,
-          "abstain_lowpower": 580,
+          "abstain_lowpower": 550,
+          "abstain_nodepth": 30,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 60,
           "fp_at_panel_sites": 0
@@ -4903,7 +4995,9 @@
           "dosage_concordance": 0.99682,
           "het_called_hom": 95,
           "hom_called_het": 26,
-          "abstain_lowpower": 9937,
+          "abstain_lowpower": 9110,
+          "abstain_nodepth": 827,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 860,
           "fp_at_panel_sites": 108
@@ -4912,7 +5006,8 @@
           "true_ref_carriers": 4942,
           "detected_ref_carriers": 4549,
           "dosage_exact": 4520,
-          "abstain_lowpower": 391,
+          "abstain_lowpower": 345,
+          "abstain_nodepth": 46,
           "dosage_err": 29
         }
       }
@@ -4935,6 +5030,13 @@
           "concordance": 0.99594,
           "het_called_hom": 97,
           "hom_called_het": 62
+        },
+        "error_rate_diff_llr_minus_legacy_cluster_boot_95": {
+          "point": -0.001021,
+          "ci_95": [
+            -0.001709,
+            -0.000375
+          ]
         }
       },
       "dp_lt20": {
@@ -5135,6 +5237,245 @@
         "SNV__af_0.85_0.90": 7,
         "SNV__af_lt0.75": 24
       },
+      "dp_ge20_discordant_indel_hom_to_het_summary": {
+        "count": 21,
+        "min_af": 0.7577,
+        "max_af": 0.8977,
+        "all_within_0_75_to_0_90": true,
+        "records": [
+          {
+            "site": "chr6:31138723:TC>T",
+            "vtype": "INDEL",
+            "mhc_chr6": true,
+            "sample": "HG00262",
+            "dp": 309,
+            "ro": 45,
+            "ao": 264,
+            "af": 0.8544,
+            "site_err": 0.0016998
+          },
+          {
+            "site": "chr6:31139946:AC>A",
+            "vtype": "INDEL",
+            "mhc_chr6": true,
+            "sample": "NA12812",
+            "dp": 88,
+            "ro": 9,
+            "ao": 79,
+            "af": 0.8977,
+            "site_err": 0.00108406
+          },
+          {
+            "site": "chr6:31139946:AC>A",
+            "vtype": "INDEL",
+            "mhc_chr6": true,
+            "sample": "NA20524",
+            "dp": 53,
+            "ro": 6,
+            "ao": 47,
+            "af": 0.8868,
+            "site_err": 0.00108406
+          },
+          {
+            "site": "chr6:31980644:TCTC>T",
+            "vtype": "INDEL",
+            "mhc_chr6": true,
+            "sample": "NA20524",
+            "dp": 62,
+            "ro": 7,
+            "ao": 55,
+            "af": 0.8871,
+            "site_err": 0.00124281
+          },
+          {
+            "site": "chr6:32978086:CTTTA>C",
+            "vtype": "INDEL",
+            "mhc_chr6": true,
+            "sample": "HG00251",
+            "dp": 65,
+            "ro": 13,
+            "ao": 52,
+            "af": 0.8,
+            "site_err": 7.63451e-06
+          },
+          {
+            "site": "chr7:100064888:GTAGT>G",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA12812",
+            "dp": 71,
+            "ro": 10,
+            "ao": 61,
+            "af": 0.8592,
+            "site_err": 5.83852e-06
+          },
+          {
+            "site": "chr7:100755390:TACA>T",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA20799",
+            "dp": 88,
+            "ro": 13,
+            "ao": 75,
+            "af": 0.8523,
+            "site_err": 5.94909e-06
+          },
+          {
+            "site": "chr9:133390826:AG>A",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA20541",
+            "dp": 44,
+            "ro": 5,
+            "ao": 39,
+            "af": 0.8864,
+            "site_err": 0.0014089
+          },
+          {
+            "site": "chr9:136394230:C>CT",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA12399",
+            "dp": 112,
+            "ro": 13,
+            "ao": 99,
+            "af": 0.8839,
+            "site_err": 0.000248292
+          },
+          {
+            "site": "chr10:73800625:T>TTATC",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA20541",
+            "dp": 51,
+            "ro": 7,
+            "ao": 44,
+            "af": 0.8627,
+            "site_err": 1.02731e-05
+          },
+          {
+            "site": "chr11:63409770:A>AT",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "HG00116",
+            "dp": 59,
+            "ro": 8,
+            "ao": 51,
+            "af": 0.8644,
+            "site_err": 0.00327146
+          },
+          {
+            "site": "chr12:110913199:A>AG",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA11840",
+            "dp": 77,
+            "ro": 8,
+            "ao": 69,
+            "af": 0.8961,
+            "site_err": 0.000578627
+          },
+          {
+            "site": "chr14:22771504:T>TAGC",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA20758",
+            "dp": 194,
+            "ro": 47,
+            "ao": 147,
+            "af": 0.7577,
+            "site_err": 0.00143614
+          },
+          {
+            "site": "chr14:23079574:A>AGAACGT",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA07357",
+            "dp": 110,
+            "ro": 21,
+            "ao": 88,
+            "af": 0.8,
+            "site_err": 0.00990281
+          },
+          {
+            "site": "chr15:42085442:T>TCAGA",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA20798",
+            "dp": 64,
+            "ro": 8,
+            "ao": 56,
+            "af": 0.875,
+            "site_err": 0.000167989
+          },
+          {
+            "site": "chr15:43492237:T>TA",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA12283",
+            "dp": 97,
+            "ro": 17,
+            "ao": 78,
+            "af": 0.8041,
+            "site_err": 0.0078821
+          },
+          {
+            "site": "chr15:43492237:T>TA",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA20828",
+            "dp": 176,
+            "ro": 34,
+            "ao": 140,
+            "af": 0.7955,
+            "site_err": 0.0078821
+          },
+          {
+            "site": "chr17:7509646:T>TAGA",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA20524",
+            "dp": 26,
+            "ro": 2,
+            "ao": 23,
+            "af": 0.8846,
+            "site_err": 6.93128e-06
+          },
+          {
+            "site": "chr19:21529613:T>TTC",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "NA20771",
+            "dp": 36,
+            "ro": 5,
+            "ao": 31,
+            "af": 0.8611,
+            "site_err": 9.71859e-05
+          },
+          {
+            "site": "chr19:48939592:T>TG",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "HG00116",
+            "dp": 75,
+            "ro": 12,
+            "ao": 63,
+            "af": 0.84,
+            "site_err": 9.59962e-06
+          },
+          {
+            "site": "chr22:36231475:AAAG>A",
+            "vtype": "INDEL",
+            "mhc_chr6": false,
+            "sample": "HG00159",
+            "dp": 62,
+            "ro": 7,
+            "ao": 55,
+            "af": 0.8871,
+            "site_err": 0.00107116
+          }
+        ]
+      },
       "dp_ge20_hom_to_het_examples": [
         {
           "site": "chr6:31138723:TC>T",
@@ -5312,6 +5653,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2157,
           "abstain_low_power": 85,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 7,
           "fn_powered_neg": 5,
@@ -5340,6 +5683,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2003,
           "abstain_low_power": 73,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 6,
           "fn_powered_neg": 4,
@@ -5364,6 +5709,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 154,
           "abstain_low_power": 12,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 1,
@@ -5388,6 +5735,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 46,
           "abstain_low_power": 2,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -5412,6 +5761,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 108,
           "abstain_low_power": 10,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 1,
@@ -5591,7 +5942,7 @@
             "site": "chr1:43961276:G>A",
             "vtype": "SNV",
             "true_dosage": 2,
-            "reason": "Abstain_LowPower_or_NoFit",
+            "reason": "Abstain_LowPower",
             "dp": 223,
             "ao": 223,
             "qval": 0.0
@@ -5709,10 +6060,16 @@
           "dosage_concordance": 0.99571,
           "het_called_hom": 13,
           "hom_called_het": 72,
-          "abstain_lowpower": 6681,
+          "abstain_lowpower": 6166,
+          "abstain_nodepth": 515,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 391,
-          "fp_at_panel_sites": 95
+          "fp_at_panel_sites": 95,
+          "carrier_recall_cluster_boot_95": [
+            0.18197,
+            0.2318
+          ]
         },
         "ac_low_rec_2_8pct": {
           "true_carriers": 1757,
@@ -5725,7 +6082,9 @@
           "dosage_concordance": 0.9989,
           "het_called_hom": 1,
           "hom_called_het": 0,
-          "abstain_lowpower": 70,
+          "abstain_lowpower": 43,
+          "abstain_nodepth": 27,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 17,
           "fp_at_panel_sites": 47
@@ -5741,7 +6100,9 @@
           "dosage_concordance": 0.9972,
           "het_called_hom": 2,
           "hom_called_het": 24,
-          "abstain_lowpower": 5817,
+          "abstain_lowpower": 5515,
+          "abstain_nodepth": 302,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 119,
           "fp_at_panel_sites": 0
@@ -5757,7 +6118,9 @@
           "dosage_concordance": 0.99376,
           "het_called_hom": 10,
           "hom_called_het": 47,
-          "abstain_lowpower": 792,
+          "abstain_lowpower": 606,
+          "abstain_nodepth": 186,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 255,
           "fp_at_panel_sites": 16
@@ -5774,6 +6137,8 @@
           "het_called_hom": 0,
           "hom_called_het": 1,
           "abstain_lowpower": 2,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 32
@@ -5790,6 +6155,8 @@
           "het_called_hom": 1,
           "hom_called_het": 6,
           "abstain_lowpower": 972,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 92,
           "fp_at_panel_sites": 6
@@ -5806,6 +6173,8 @@
           "het_called_hom": 0,
           "hom_called_het": 8,
           "abstain_lowpower": 1563,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 128,
           "fp_at_panel_sites": 7
@@ -5822,6 +6191,8 @@
           "het_called_hom": 0,
           "hom_called_het": 27,
           "abstain_lowpower": 1621,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 76,
           "fp_at_panel_sites": 8
@@ -5838,6 +6209,8 @@
           "het_called_hom": 4,
           "hom_called_het": 23,
           "abstain_lowpower": 765,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 19,
           "fp_at_panel_sites": 73
@@ -5853,7 +6226,9 @@
           "dosage_concordance": 0.97284,
           "het_called_hom": 8,
           "hom_called_het": 8,
-          "abstain_lowpower": 1760,
+          "abstain_lowpower": 1245,
+          "abstain_nodepth": 515,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 76,
           "fp_at_panel_sites": 1
@@ -5870,6 +6245,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 0,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -5885,7 +6262,9 @@
           "dosage_concordance": 0.93506,
           "het_called_hom": 0,
           "hom_called_het": 35,
-          "abstain_lowpower": 461,
+          "abstain_lowpower": 441,
+          "abstain_nodepth": 20,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 23,
           "fp_at_panel_sites": 0
@@ -5901,7 +6280,9 @@
           "dosage_concordance": 0.9974,
           "het_called_hom": 13,
           "hom_called_het": 37,
-          "abstain_lowpower": 6220,
+          "abstain_lowpower": 5725,
+          "abstain_nodepth": 495,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 368,
           "fp_at_panel_sites": 95
@@ -5910,7 +6291,8 @@
           "true_ref_carriers": 3548,
           "detected_ref_carriers": 3240,
           "dosage_exact": 3237,
-          "abstain_lowpower": 306,
+          "abstain_lowpower": 268,
+          "abstain_nodepth": 38,
           "dosage_err": 3
         }
       }
@@ -5924,6 +6306,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2465,
           "abstain_low_power": 63,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 3,
@@ -5952,6 +6336,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2303,
           "abstain_low_power": 59,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 2,
@@ -5976,6 +6362,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 162,
           "abstain_low_power": 4,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 1,
@@ -6000,6 +6388,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 47,
           "abstain_low_power": 0,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -6024,6 +6414,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 115,
           "abstain_low_power": 4,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 1,
@@ -6352,10 +6744,16 @@
           "dosage_concordance": 0.99684,
           "het_called_hom": 20,
           "hom_called_het": 13,
-          "abstain_lowpower": 4816,
+          "abstain_lowpower": 4395,
+          "abstain_nodepth": 421,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
-          "fp_at_panel_sites": 130
+          "fp_at_panel_sites": 130,
+          "carrier_recall_cluster_boot_95": [
+            0.09502,
+            0.12347
+          ]
         },
         "ac_low_rec_2_8pct": {
           "true_carriers": 1757,
@@ -6368,7 +6766,9 @@
           "dosage_concordance": 0.99577,
           "het_called_hom": 4,
           "hom_called_het": 0,
-          "abstain_lowpower": 63,
+          "abstain_lowpower": 36,
+          "abstain_nodepth": 27,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 44
@@ -6384,7 +6784,9 @@
           "dosage_concordance": 0.99978,
           "het_called_hom": 0,
           "hom_called_het": 1,
-          "abstain_lowpower": 4384,
+          "abstain_lowpower": 4128,
+          "abstain_nodepth": 256,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -6400,7 +6802,9 @@
           "dosage_concordance": 0.99382,
           "het_called_hom": 16,
           "hom_called_het": 11,
-          "abstain_lowpower": 367,
+          "abstain_lowpower": 229,
+          "abstain_nodepth": 138,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 19
@@ -6417,6 +6821,8 @@
           "het_called_hom": 0,
           "hom_called_het": 1,
           "abstain_lowpower": 2,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 67
@@ -6433,6 +6839,8 @@
           "het_called_hom": 1,
           "hom_called_het": 0,
           "abstain_lowpower": 727,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 5
@@ -6449,6 +6857,8 @@
           "het_called_hom": 1,
           "hom_called_het": 3,
           "abstain_lowpower": 923,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 9
@@ -6465,6 +6875,8 @@
           "het_called_hom": 3,
           "hom_called_het": 5,
           "abstain_lowpower": 1247,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 23
@@ -6481,6 +6893,8 @@
           "het_called_hom": 0,
           "hom_called_het": 3,
           "abstain_lowpower": 643,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 93
@@ -6496,7 +6910,9 @@
           "dosage_concordance": 0.94603,
           "het_called_hom": 15,
           "hom_called_het": 2,
-          "abstain_lowpower": 1276,
+          "abstain_lowpower": 855,
+          "abstain_nodepth": 421,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -6513,6 +6929,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 0,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -6528,7 +6946,9 @@
           "dosage_concordance": 0.9932,
           "het_called_hom": 0,
           "hom_called_het": 2,
-          "abstain_lowpower": 220,
+          "abstain_lowpower": 211,
+          "abstain_nodepth": 9,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -6544,16 +6964,19 @@
           "dosage_concordance": 0.99695,
           "het_called_hom": 20,
           "hom_called_het": 11,
-          "abstain_lowpower": 4596,
+          "abstain_lowpower": 4184,
+          "abstain_nodepth": 412,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 130
         },
         "inv_ref_minor_allele": {
           "true_ref_carriers": 1252,
-          "abstain_lowpower": 131,
+          "abstain_nodepth": 46,
           "detected_ref_carriers": 1121,
           "dosage_exact": 1112,
+          "abstain_lowpower": 85,
           "dosage_err": 9
         }
       }
@@ -6567,6 +6990,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2613,
           "abstain_low_power": 68,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 2,
@@ -6595,6 +7020,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2446,
           "abstain_low_power": 65,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 2,
@@ -6619,6 +7046,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 167,
           "abstain_low_power": 3,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -6643,6 +7072,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 48,
           "abstain_low_power": 0,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -6667,6 +7098,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 119,
           "abstain_low_power": 3,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -6951,10 +7384,16 @@
           "dosage_concordance": 0.9991,
           "het_called_hom": 0,
           "hom_called_het": 2,
-          "abstain_lowpower": 882,
+          "abstain_lowpower": 858,
+          "abstain_nodepth": 24,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 18,
-          "fp_at_panel_sites": 12
+          "fp_at_panel_sites": 12,
+          "carrier_recall_cluster_boot_95": [
+            0.06435,
+            0.09106
+          ]
         },
         "ac_low_rec_2_8pct": {
           "true_carriers": 578,
@@ -6968,6 +7407,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 3,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
           "fp_at_panel_sites": 1
@@ -6983,7 +7424,9 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 865,
+          "abstain_lowpower": 841,
+          "abstain_nodepth": 24,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
           "fp_at_panel_sites": 0
@@ -7000,6 +7443,8 @@
           "het_called_hom": 0,
           "hom_called_het": 2,
           "abstain_lowpower": 12,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 13,
           "fp_at_panel_sites": 1
@@ -7016,6 +7461,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 2,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 10
@@ -7032,6 +7479,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 59,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
           "fp_at_panel_sites": 0
@@ -7048,6 +7497,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 179,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 7,
           "fp_at_panel_sites": 2
@@ -7064,6 +7515,8 @@
           "het_called_hom": 0,
           "hom_called_het": 2,
           "abstain_lowpower": 376,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 5,
           "fp_at_panel_sites": 1
@@ -7080,6 +7533,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 213,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
           "fp_at_panel_sites": 9
@@ -7095,7 +7550,9 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 55,
+          "abstain_lowpower": 31,
+          "abstain_nodepth": 24,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
           "fp_at_panel_sites": 0
@@ -7112,6 +7569,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 0,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -7128,6 +7587,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 30,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 2,
           "fp_at_panel_sites": 0
@@ -7143,7 +7604,9 @@
           "dosage_concordance": 0.99908,
           "het_called_hom": 0,
           "hom_called_het": 2,
-          "abstain_lowpower": 852,
+          "abstain_lowpower": 828,
+          "abstain_nodepth": 24,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 16,
           "fp_at_panel_sites": 12
@@ -7165,6 +7628,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2626,
           "abstain_low_power": 62,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 0,
@@ -7193,6 +7658,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2459,
           "abstain_low_power": 60,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 0,
@@ -7217,6 +7684,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 167,
           "abstain_low_power": 2,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -7241,6 +7710,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 49,
           "abstain_low_power": 0,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -7265,6 +7736,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 118,
           "abstain_low_power": 2,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -7549,10 +8022,16 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 983,
+          "abstain_lowpower": 909,
+          "abstain_nodepth": 74,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 14,
-          "fp_at_panel_sites": 10
+          "fp_at_panel_sites": 10,
+          "carrier_recall_cluster_boot_95": [
+            0.05565,
+            0.08178
+          ]
         },
         "ac_low_rec_2_8pct": {
           "true_carriers": 578,
@@ -7565,7 +8044,9 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 6,
+          "abstain_lowpower": 4,
+          "abstain_nodepth": 2,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
           "fp_at_panel_sites": 1
@@ -7581,7 +8062,9 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 932,
+          "abstain_lowpower": 877,
+          "abstain_nodepth": 55,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
           "fp_at_panel_sites": 0
@@ -7597,7 +8080,9 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 43,
+          "abstain_lowpower": 26,
+          "abstain_nodepth": 17,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 9,
           "fp_at_panel_sites": 0
@@ -7614,6 +8099,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 2,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 9
@@ -7630,6 +8117,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 85,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
           "fp_at_panel_sites": 0
@@ -7646,6 +8135,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 171,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 5,
           "fp_at_panel_sites": 2
@@ -7662,6 +8153,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 354,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
           "fp_at_panel_sites": 1
@@ -7678,6 +8171,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 215,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
           "fp_at_panel_sites": 7
@@ -7693,7 +8188,9 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 158,
+          "abstain_lowpower": 84,
+          "abstain_nodepth": 74,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -7710,6 +8207,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 0,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -7726,6 +8225,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 21,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 1,
           "fp_at_panel_sites": 0
@@ -7741,7 +8242,9 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 962,
+          "abstain_lowpower": 888,
+          "abstain_nodepth": 74,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 13,
           "fp_at_panel_sites": 10
@@ -7750,7 +8253,8 @@
           "true_ref_carriers": 182,
           "detected_ref_carriers": 174,
           "dosage_exact": 173,
-          "abstain_lowpower": 8,
+          "abstain_lowpower": 5,
+          "abstain_nodepth": 3,
           "dosage_err": 1
         }
       }
@@ -7764,6 +8268,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2201,
           "abstain_low_power": 93,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 7,
           "fn_powered_neg": 8,
@@ -7792,6 +8298,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 2045,
           "abstain_low_power": 84,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 6,
           "fn_powered_neg": 8,
@@ -7816,6 +8324,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 156,
           "abstain_low_power": 9,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 0,
@@ -7840,6 +8350,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 46,
           "abstain_low_power": 3,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 0,
           "fn_powered_neg": 0,
@@ -7864,6 +8376,8 @@
           "nearby_unmatched_indel_pairs_5bp": 0,
           "missed_total": 110,
           "abstain_low_power": 6,
+          "abstain_no_depth": 0,
+          "abstain_no_fit": 0,
           "abstain_model_conflict": 0,
           "abstain_strand_bias": 1,
           "fn_powered_neg": 0,
@@ -8044,7 +8558,7 @@
             "site": "chr1:43961276:G>A",
             "vtype": "SNV",
             "true_dosage": 2,
-            "reason": "Abstain_LowPower_or_NoFit",
+            "reason": "Abstain_LowPower",
             "dp": 223,
             "ao": 223,
             "qval": 0.0
@@ -8089,7 +8603,7 @@
             "site": "chr1:150286426:C>G",
             "vtype": "SNV",
             "true_dosage": 1,
-            "reason": "Abstain_LowPower_or_NoFit",
+            "reason": "Abstain_LowPower",
             "dp": 190,
             "ao": 82,
             "qval": 1.62875
@@ -8171,10 +8685,16 @@
           "dosage_concordance": 0.99543,
           "het_called_hom": 11,
           "hom_called_het": 41,
-          "abstain_lowpower": 3441,
+          "abstain_lowpower": 3072,
+          "abstain_nodepth": 369,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 186,
-          "fp_at_panel_sites": 41
+          "fp_at_panel_sites": 41,
+          "carrier_recall_cluster_boot_95": [
+            0.1733,
+            0.22094
+          ]
         },
         "ac_low_rec_2_8pct": {
           "true_carriers": 608,
@@ -8187,7 +8707,9 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 25,
+          "abstain_lowpower": 15,
+          "abstain_nodepth": 10,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 4,
           "fp_at_panel_sites": 18
@@ -8203,7 +8725,9 @@
           "dosage_concordance": 1.0,
           "het_called_hom": 0,
           "hom_called_het": 0,
-          "abstain_lowpower": 2914,
+          "abstain_lowpower": 2704,
+          "abstain_nodepth": 210,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 56,
           "fp_at_panel_sites": 0
@@ -8219,7 +8743,9 @@
           "dosage_concordance": 0.98983,
           "het_called_hom": 11,
           "hom_called_het": 41,
-          "abstain_lowpower": 501,
+          "abstain_lowpower": 352,
+          "abstain_nodepth": 149,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 126,
           "fp_at_panel_sites": 8
@@ -8236,6 +8762,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 1,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 15
@@ -8252,6 +8780,8 @@
           "het_called_hom": 0,
           "hom_called_het": 2,
           "abstain_lowpower": 424,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 32,
           "fp_at_panel_sites": 2
@@ -8268,6 +8798,8 @@
           "het_called_hom": 0,
           "hom_called_het": 3,
           "abstain_lowpower": 696,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 67,
           "fp_at_panel_sites": 8
@@ -8284,6 +8816,8 @@
           "het_called_hom": 0,
           "hom_called_het": 11,
           "abstain_lowpower": 863,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 39,
           "fp_at_panel_sites": 1
@@ -8300,6 +8834,8 @@
           "het_called_hom": 2,
           "hom_called_het": 23,
           "abstain_lowpower": 438,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 16,
           "fp_at_panel_sites": 29
@@ -8315,7 +8851,9 @@
           "dosage_concordance": 0.96246,
           "het_called_hom": 9,
           "hom_called_het": 2,
-          "abstain_lowpower": 1020,
+          "abstain_lowpower": 651,
+          "abstain_nodepth": 369,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 32,
           "fp_at_panel_sites": 1
@@ -8332,6 +8870,8 @@
           "het_called_hom": 0,
           "hom_called_het": 0,
           "abstain_lowpower": 0,
+          "abstain_nodepth": 0,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 0,
           "fp_at_panel_sites": 0
@@ -8347,7 +8887,9 @@
           "dosage_concordance": 0.94097,
           "het_called_hom": 0,
           "hom_called_het": 17,
-          "abstain_lowpower": 198,
+          "abstain_lowpower": 191,
+          "abstain_nodepth": 7,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 11,
           "fp_at_panel_sites": 0
@@ -8363,7 +8905,9 @@
           "dosage_concordance": 0.99684,
           "het_called_hom": 11,
           "hom_called_het": 24,
-          "abstain_lowpower": 3243,
+          "abstain_lowpower": 2881,
+          "abstain_nodepth": 362,
+          "abstain_nofit": 0,
           "abstain_conflict": 0,
           "abstain_sb": 175,
           "fp_at_panel_sites": 41
@@ -8372,7 +8916,8 @@
           "true_ref_carriers": 1916,
           "detected_ref_carriers": 1771,
           "dosage_exact": 1771,
-          "abstain_lowpower": 145
+          "abstain_nodepth": 31,
+          "abstain_lowpower": 114
         }
       }
     }
@@ -8399,6 +8944,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.52353,
+          0.67442
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
         "ct_ga_fraction_of_all_fp": null,
@@ -8600,6 +9149,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.56725,
+          0.71264
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 1,
         "ct_ga_fraction_of_all_fp": 0.0,
@@ -8816,6 +9369,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.52353,
+          0.67442
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
         "ct_ga_fraction_of_all_fp": null,
@@ -9017,6 +9574,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.51397,
+          0.65934
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
         "ct_ga_fraction_of_all_fp": null,
@@ -9220,6 +9781,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.55172,
+          0.70115
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 1,
         "ct_ga_fraction_of_all_fp": 0.0,
@@ -9449,6 +10014,10 @@
         ],
         "germline_truth_total": 1441,
         "germline_leaked_as_somatic": 0,
+        "recall_cluster_boot_95": [
+          0.00571,
+          0.05618
+        ],
         "ct_ga_fp_count": 0,
         "snv_fp_count": 0,
         "ct_ga_fraction_of_all_fp": null,
@@ -9646,6 +10215,7 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": null,
         "ct_ga_fp_count": 2,
         "snv_fp_count": 4,
         "ct_ga_fraction_of_all_fp": 0.2222,
@@ -9892,6 +10462,7 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": null,
         "ct_ga_fp_count": 2,
         "snv_fp_count": 4,
         "ct_ga_fraction_of_all_fp": 0.4,
@@ -10076,6 +10647,10 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": [
+          0.11538,
+          0.26923
+        ],
         "ct_ga_fp_count": 3,
         "snv_fp_count": 5,
         "ct_ga_fraction_of_all_fp": 0.4286,
@@ -10382,6 +10957,10 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": [
+          0.36842,
+          0.54887
+        ],
         "ct_ga_fp_count": 1,
         "snv_fp_count": 2,
         "ct_ga_fraction_of_all_fp": 0.1667,
@@ -10684,6 +11263,10 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": [
+          0.64341,
+          0.8
+        ],
         "ct_ga_fp_count": 3,
         "snv_fp_count": 4,
         "ct_ga_fraction_of_all_fp": 0.375,
@@ -11028,6 +11611,10 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": [
+          0.59398,
+          0.77099
+        ],
         "ct_ga_fp_count": 2,
         "snv_fp_count": 2,
         "ct_ga_fraction_of_all_fp": 1.0,
@@ -11272,6 +11859,10 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": [
+          0.76562,
+          0.91852
+        ],
         "ct_ga_fp_count": 2,
         "snv_fp_count": 3,
         "ct_ga_fraction_of_all_fp": 0.3333,
@@ -11569,6 +12160,10 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": [
+          0.83077,
+          0.95763
+        ],
         "ct_ga_fp_count": 2,
         "snv_fp_count": 3,
         "ct_ga_fraction_of_all_fp": 0.4,
@@ -11834,6 +12429,10 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": [
+          0.72441,
+          0.8963
+        ],
         "ct_ga_fp_count": 2,
         "snv_fp_count": 3,
         "ct_ga_fraction_of_all_fp": 0.6667,
@@ -12063,6 +12662,10 @@
         ],
         "germline_truth_total": null,
         "germline_leaked_as_somatic": null,
+        "recall_cluster_boot_95": [
+          0.75833,
+          0.92248
+        ],
         "ct_ga_fp_count": 27,
         "snv_fp_count": 55,
         "ct_ga_fraction_of_all_fp": 0.4737,
@@ -12563,6 +13166,10 @@
         0.1876,
         0.39046
       ],
+      "recall_cluster_boot_95": [
+        0.18095,
+        0.4
+      ],
       "sample_bf_fp_count": 12,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 582.468,
@@ -12731,6 +13338,10 @@
         0.1876,
         0.39046
       ],
+      "recall_cluster_boot_95": [
+        0.18,
+        0.39683
+      ],
       "sample_bf_fp_count": 9,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 436.851,
@@ -12867,6 +13478,10 @@
       "recall_95": [
         0.10867,
         0.2848
+      ],
+      "recall_cluster_boot_95": [
+        0.09589,
+        0.28409
       ],
       "sample_bf_fp_count": 19,
       "sample_bf_known_neg_bp": 20602,
@@ -13055,6 +13670,10 @@
         0.14167,
         0.33091
       ],
+      "recall_cluster_boot_95": [
+        0.13333,
+        0.33333
+      ],
       "sample_bf_fp_count": 6,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 291.234,
@@ -13162,6 +13781,10 @@
       "recall_95": [
         0.19938,
         0.40506
+      ],
+      "recall_cluster_boot_95": [
+        0.20588,
+        0.4
       ],
       "sample_bf_fp_count": 7,
       "sample_bf_known_neg_bp": 20602,
@@ -13281,6 +13904,10 @@
       "recall_95": [
         0.27219,
         0.49047
+      ],
+      "recall_cluster_boot_95": [
+        0.21818,
+        0.52174
       ],
       "sample_bf_fp_count": 8,
       "sample_bf_known_neg_bp": 20602,
@@ -13411,6 +14038,10 @@
       "recall_95": [
         0.28466,
         0.50438
+      ],
+      "recall_cluster_boot_95": [
+        0.2549,
+        0.50909
       ],
       "sample_bf_fp_count": 13,
       "sample_bf_known_neg_bp": 20602,
@@ -13585,6 +14216,10 @@
         0.28466,
         0.50438
       ],
+      "recall_cluster_boot_95": [
+        0.25,
+        0.51724
+      ],
       "sample_bf_fp_count": 12,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 582.468,
@@ -13754,6 +14389,10 @@
         0.74678,
         0.91249
       ],
+      "recall_cluster_boot_95": [
+        0.71831,
+        0.98039
+      ],
       "sample_bf_fp_count": 11,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 533.929,
@@ -13910,6 +14549,10 @@
         0.7152,
         0.89133
       ],
+      "recall_cluster_boot_95": [
+        0.69828,
+        0.94545
+      ],
       "sample_bf_fp_count": 10,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 485.39,
@@ -14055,6 +14698,10 @@
       "recall_95": [
         0.62424,
         0.82406
+      ],
+      "recall_cluster_boot_95": [
+        0.62,
+        0.87719
       ],
       "sample_bf_fp_count": 19,
       "sample_bf_known_neg_bp": 20602,
@@ -14242,6 +14889,10 @@
         0.88451,
         0.98573
       ],
+      "recall_cluster_boot_95": [
+        0.89231,
+        1.0
+      ],
       "sample_bf_fp_count": 14,
       "sample_bf_known_neg_bp": 20602,
       "sample_bf_fp_per_mb": 679.546,
@@ -14420,6 +15071,10 @@
       "recall_95": [
         0.86568,
         0.97819
+      ],
+      "recall_cluster_boot_95": [
+        0.875,
+        1.0
       ],
       "sample_bf_fp_count": 12,
       "sample_bf_known_neg_bp": 20602,
