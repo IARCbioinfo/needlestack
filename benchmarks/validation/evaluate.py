@@ -130,6 +130,36 @@ def cluster_bootstrap_recall(locus_hits, n_boot: int = 2000, seed: int = 2026121
     return (vals[int(0.025 * len(vals))], vals[int(0.975 * len(vals))])
 
 
+def paired_cluster_bootstrap_diff(cluster_pairs, n_boot: int = 2000, seed: int = 20261213):
+    """Paired 100-kb locus-cluster bootstrap 95% CI for (rate_a - rate_b) preserving within-locus correlation."""
+    if not cluster_pairs:
+        return (None, None, None)
+    num_a_tot = sum(x[0] for x in cluster_pairs)
+    den_a_tot = sum(x[1] for x in cluster_pairs)
+    num_b_tot = sum(x[2] for x in cluster_pairs)
+    den_b_tot = sum(x[3] for x in cluster_pairs)
+    if den_a_tot <= 0 or den_b_tot <= 0:
+        return (None, None, None)
+    point = (num_a_tot / den_a_tot) - (num_b_tot / den_b_tot)
+    rng = random.Random(seed)
+    m = len(cluster_pairs)
+    diffs = []
+    for _ in range(n_boot):
+        na, da, nb, db = 0, 0, 0, 0
+        for _ in range(m):
+            ca, cda, cb, cdb = cluster_pairs[rng.randrange(m)]
+            na += ca
+            da += cda
+            nb += cb
+            db += cdb
+        if da > 0 and db > 0:
+            diffs.append((na / da) - (nb / db))
+    if not diffs:
+        return (point, None, None)
+    diffs.sort()
+    return (point, diffs[int(0.025 * len(diffs))], diffs[int(0.975 * len(diffs))])
+
+
 def vtype(ref: str, alt: str) -> str:
     if len(ref) == 1 and len(alt) == 1:
         return "SNV"
@@ -398,12 +428,16 @@ def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_
         if rec and sample_name in rec["samples"]:
             sm = rec["samples"][sample_name]
             dp_val, ao_val, q_val = sm["dp"], sm["ao"], sm["qval"]
-            if "ModelConflict" in sm["ft"]:
+            if sm["ft"] == "NoFit" or rec["filter"] == "NoFit":
+                reason = "Abstain_NoFit"
+            elif sm["ft"] == "NoDepth" or sm["dp"] == 0:
+                reason = "Abstain_NoDepth"
+            elif "ModelConflict" in sm["ft"]:
                 reason = "Abstain_ModelConflict"
             elif "StrandBias" in sm["ft"]:
                 reason = "Abstain_StrandBias"
             elif "LowPower" in sm["ft"] or sm["gt"] == "./.":
-                reason = "Abstain_LowPower_or_NoFit"
+                reason = "Abstain_LowPower"
             else:
                 reason = "FN_PoweredNegative"
         for grp in grps:
@@ -424,7 +458,10 @@ def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_
         summary[grp] = {
             "truth_total": tot, "tp_exact": tp, "tp": tp,
             "nearby_unmatched_indel_pairs_5bp": nearby_pairs if grp in ("ALL", "INDEL") else 0,
-            "missed_total": c["fn_or_abstain"], "abstain_low_power": c["Abstain_LowPower_or_NoFit"],
+            "missed_total": c["fn_or_abstain"],
+            "abstain_low_power": c["Abstain_LowPower"],
+            "abstain_no_depth": c["Abstain_NoDepth"],
+            "abstain_no_fit": c["Abstain_NoFit"],
             "abstain_model_conflict": c["Abstain_ModelConflict"], "abstain_strand_bias": c["Abstain_StrandBias"],
             "fn_powered_neg": c["FN_PoweredNegative"], "unemitted": c["Unemitted"],
             "fp": fp, "fp_per_mb": round(fp / mb, 3) if mb > 0 else None,
@@ -442,9 +479,10 @@ def evaluate_giab_hg001(records, giab_truth, hc_bed_by_chr, hc_bp, seqs, sample_
     return summary
 
 
-def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=None):
+def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=None, skip_bootstrap: bool = False):
     strata = defaultdict(Counter)
     inv_ref_minor = Counter()
+    locus_bins = defaultdict(lambda: [0, 0])
     n_samp = len(cohort_samples)
 
     for key, tinfo in nygc_truth.items():
@@ -457,6 +495,7 @@ def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=No
         rec = records.get(key)
         q0_rec = q0_records.get(key) if q0_records else rec
         is_inv = bool(rec and rec["inv_ref"])
+        bkey = (key[0], key[1] // 100000)
 
         for sm in cohort_samples:
             if sm not in dos_map or dos_map[sm] is None:
@@ -469,6 +508,9 @@ def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=No
             called_alt = bool(cell and ((not rec["inv_ref"] and cell["tested_pos"] and cell["alt_dosage"] in (1, 2)) or (rec["inv_ref"] and cell["alt_dosage"] in (1, 2) and rec["filter"] in ("PASS", "."))))
 
             if true_d > 0:
+                locus_bins[bkey][1] += 1
+                if called_alt:
+                    locus_bins[bkey][0] += 1
                 for tag in ("ALL", f"vt_{vt}", f"ac_{ac_bin}", f"dp_{dp_bin}"):
                     strata[tag]["true_carriers"] += 1
                     if called_alt:
@@ -482,7 +524,11 @@ def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=No
                             elif true_d == 2 and cell["alt_dosage"] == 1:
                                 strata[tag]["hom_called_het"] += 1
                     else:
-                        if cell and "ModelConflict" in cell["ft"]:
+                        if cell and (cell["ft"] == "NoFit" or rec["filter"] == "NoFit"):
+                            strata[tag]["abstain_nofit"] += 1
+                        elif cell and (cell["ft"] == "NoDepth" or cell["dp"] == 0):
+                            strata[tag]["abstain_nodepth"] += 1
+                        elif cell and "ModelConflict" in cell["ft"]:
                             strata[tag]["abstain_conflict"] += 1
                         elif cell and "StrandBias" in cell["ft"]:
                             strata[tag]["abstain_sb"] += 1
@@ -499,6 +545,8 @@ def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=No
                 if cell and cell["tested_pos"] and cell["alt_dosage"] in (0, 1):
                     inv_ref_minor["detected_ref_carriers"] += 1
                     inv_ref_minor["dosage_exact" if cell["alt_dosage"] == true_d else "dosage_err"] += 1
+                elif cell and (cell["ft"] == "NoDepth" or cell["dp"] == 0):
+                    inv_ref_minor["abstain_nodepth"] += 1
                 elif cell and "ModelConflict" in cell["ft"]:
                     inv_ref_minor["abstain_conflict"] += 1
                 elif cell and cell["gt"] == "./.":
@@ -513,9 +561,13 @@ def evaluate_nygc_multisample(records, cohort_samples, nygc_truth, q0_records=No
             "true_carriers": tc, "detected_carriers": dc,
             "carrier_recall": fmt_prop(rec_p), "carrier_recall_95": fmt_ci(rec_lo, rec_hi),
             "dosage_concordance": fmt_prop(dos_p), "het_called_hom": c["het_called_hom"], "hom_called_het": c["hom_called_het"],
-            "abstain_lowpower": c["abstain_lowpower"], "abstain_conflict": c["abstain_conflict"], "abstain_sb": c["abstain_sb"],
+            "abstain_lowpower": c["abstain_lowpower"], "abstain_nodepth": c["abstain_nodepth"], "abstain_nofit": c["abstain_nofit"],
+            "abstain_conflict": c["abstain_conflict"], "abstain_sb": c["abstain_sb"],
             "fp_at_panel_sites": c["fp_at_panel_sites"],
         }
+    if not skip_bootstrap and "ALL" in out:
+        blo, bhi = cluster_bootstrap_recall(list(locus_bins.values()))
+        out["ALL"]["carrier_recall_cluster_boot_95"] = fmt_ci(blo, bhi)
     out["inv_ref_minor_allele"] = dict(inv_ref_minor)
     return out
 
@@ -530,6 +582,8 @@ def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_
     buckets = {b: Counter() for b in bucket_names}
     hom_called_het_af_bins = Counter()
     examples_dp_ge20_hom_to_het = []
+    discordant_indel_hom_to_het = []
+    cluster_err_pairs = defaultdict(lambda: [0, 0, 0, 0])
 
     for key, tinfo in nygc_truth.items():
         r_a, r_b = recs_llr.get(key), recs_legacy_gt.get(key)
@@ -567,12 +621,22 @@ def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_
                 af_v = ca["af"]
                 afb = "af_lt0.75" if af_v < 0.75 else ("af_0.75_0.85" if af_v < 0.85 else ("af_0.85_0.90" if af_v < 0.90 else "af_ge0.90"))
                 hom_called_het_af_bins[f"{vt}__{afb}"] += 1
-                if cb["alt_dosage"] == 2 and len(examples_dp_ge20_hom_to_het) < 15:
-                    examples_dp_ge20_hom_to_het.append({
+                if cb["alt_dosage"] == 2:
+                    rec_info = {
                         "site": f"{key[0]}:{key[1]}:{key[2]}>{key[3]}", "vtype": vt, "mhc_chr6": is_mhc,
                         "sample": sm, "dp": ca["dp"], "ro": ca["ro"], "ao": ca["ao"],
                         "af": round(af_v, 4), "site_err": r_a["err"],
-                    })
+                    }
+                    if len(examples_dp_ge20_hom_to_het) < 15:
+                        examples_dp_ge20_hom_to_het.append(rec_info)
+                    if vt == "INDEL":
+                        discordant_indel_hom_to_het.append(rec_info)
+            ckey = (key[0], key[1] // 100000)
+            cp = cluster_err_pairs[ckey]
+            cp[0] += int(ca["alt_dosage"] != true_d)
+            cp[1] += 1
+            cp[2] += int(cb["alt_dosage"] != true_d)
+            cp[3] += 1
 
     out = {}
     for btag in bucket_names:
@@ -597,7 +661,20 @@ def compare_dosage_same_carriers(recs_llr, recs_legacy_gt, cohort_samples, nygc_
                 "hom_called_het": c["legacy_gt_hom_called_het"],
             },
         }
+    diff_pt, diff_lo, diff_hi = paired_cluster_bootstrap_diff(list(cluster_err_pairs.values()))
+    out["ALL"]["error_rate_diff_llr_minus_legacy_cluster_boot_95"] = {
+        "point": fmt_prop(diff_pt, 6),
+        "ci_95": fmt_ci(diff_lo, diff_hi, 6),
+    }
+    indel_afs = [r["af"] for r in discordant_indel_hom_to_het]
     out["dp_ge20_llr_hom_called_het_af_breakdown"] = dict(sorted(hom_called_het_af_bins.items()))
+    out["dp_ge20_discordant_indel_hom_to_het_summary"] = {
+        "count": len(discordant_indel_hom_to_het),
+        "min_af": min(indel_afs) if indel_afs else None,
+        "max_af": max(indel_afs) if indel_afs else None,
+        "all_within_0_75_to_0_90": all(0.75 <= x < 0.90 for x in indel_afs),
+        "records": discordant_indel_hom_to_het,
+    }
     out["dp_ge20_hom_to_het_examples"] = examples_dp_ge20_hom_to_het
     return out
 
@@ -726,6 +803,7 @@ def evaluate_somatic_paired(
                 gl_leaked += 1
 
     has_expected_tvaf = bool(somatic_truth) and all(isinstance(v, dict) and "TVAF" in v for v in somatic_truth.values())
+    locus_bins = defaultdict(lambda: [0, 0])
 
     for key, tinfo in somatic_truth.items():
         vt = "SNV" if vtype(key[2], key[3]) == "SNV" else "INDEL"
@@ -734,6 +812,10 @@ def evaluate_somatic_paired(
         counts["ALL"]["truth_total"] += 1
         if ind_sub:
             counts[ind_sub]["truth_total"] += 1
+        bkey = (key[0], key[1] // 100000)
+        locus_bins[bkey][1] += 1
+        if key in somatic_called_keys:
+            locus_bins[bkey][0] += 1
 
         if has_expected_tvaf:
             ev_bin = _vaf_bin_somatic(float(tinfo["TVAF"]) * nominal_purity)
@@ -792,6 +874,8 @@ def evaluate_somatic_paired(
             "germline_leaked_as_somatic": gl_leaked if grp == "ALL" else None,
         }
     fp_all = counts["ALL"]["fp_somatic"]
+    sboot_lo, sboot_hi = cluster_bootstrap_recall(list(locus_bins.values()))
+    out["ALL"]["recall_cluster_boot_95"] = fmt_ci(sboot_lo, sboot_hi)
     out["ALL"]["ct_ga_fp_count"] = ct_ga_fp
     out["ALL"]["snv_fp_count"] = snv_fp_total
     out["ALL"]["ct_ga_fraction_of_all_fp"] = round(ct_ga_fp / fp_all, 4) if fp_all else None
@@ -839,6 +923,7 @@ def evaluate_cfdna_lbx(
 ):
     tp, fn = 0, 0
     vaf_bins, abstain_reasons = defaultdict(Counter), Counter()
+    locus_bins = defaultdict(lambda: [0, 0])
 
     for key, info in known_pos.items():
         if key in sampleb_germline:
@@ -846,11 +931,14 @@ def evaluate_cfdna_lbx(
         exp_vaf = float(info.get("VAF", 0.0)) * nominal_dilution
         vb = "1_lt0.25pct" if exp_vaf < 0.0025 else ("2_0.25_0.5pct" if exp_vaf < 0.005 else ("3_0.5_1.0pct" if exp_vaf < 0.01 else ("4_1.0_2.5pct" if exp_vaf < 0.025 else "5_ge2.5pct")))
         vaf_bins[vb]["truth"] += 1
+        bkey = (key[0], key[1] // 100000)
+        locus_bins[bkey][1] += 1
         rec = records.get(key)
         mc = rec["samples"].get(mix_sample) if rec else None
         if mc and mc["tested_pos"] and not rec["inv_ref"] and mc["alt_dosage"] in (1, 2):
             tp += 1
             vaf_bins[vb]["tp"] += 1
+            locus_bins[bkey][0] += 1
         else:
             fn += 1
             abstain_reasons[mc["ft"] if mc else "Unemitted"] += 1
@@ -869,6 +957,7 @@ def evaluate_cfdna_lbx(
     )
     tot = tp + fn
     rp, rlo, rhi = wilson_ci(tp, tot)
+    cboot_lo, cboot_hi = cluster_bootstrap_recall(list(locus_bins.values()))
     return {
         "nominal_dilution": nominal_dilution,
         "empirical_dilution": empirical_dilution,
@@ -878,6 +967,7 @@ def evaluate_cfdna_lbx(
         "fn": fn,
         "recall": fmt_prop(rp),
         "recall_95": fmt_ci(rlo, rhi),
+        "recall_cluster_boot_95": fmt_ci(cboot_lo, cboot_hi),
         "sample_bf_fp_count": len(fp_bf),
         "sample_bf_known_neg_bp": known_neg_bp,
         "sample_bf_fp_per_mb": round(len(fp_bf) / (known_neg_bp / 1e6), 3) if known_neg_bp > 0 else None,
@@ -1047,6 +1137,61 @@ def _subset_q0_for_annotate(full_q0_vcf: Path, keep_samples: list[str], out_cnt_
                 fout.write("\t".join([p[0], p[1], ".", p[3], p[4], ".", ".", ".", "GT:DP:AD:SB:SOR", *cells]) + "\n")
 
 
+CROSS_SUITE_DEPS: dict[str, dict[str, set[str]]] = {
+    "release": {
+        "issue201": {
+            "i201_truth_counts_c2a_c4_default",
+            "i201_truth_counts_c2a_c4_q25",
+            "i201_truth_counts_c2a_c4_nobaq",
+            "i201_truth_counts_c2b_wgs",
+            "i201_c2a_shared_v200_q0",
+        },
+    },
+    "issue201": {
+        "release": {
+            "c1_full_v200",
+            "c1_full_v200_legacy_gt",
+            "c1_full_v200_q0",
+            "c1_core_n50_v200_t32",
+            "c1_core_n50_v200_legacy",
+            "c2a_std_v200",
+            "c2a_std_v200_legacy",
+            "c2a_std_v200_q0",
+            "c2b_0pct_v200_dp20_q0",
+            "c2b_5pct_v200_dp20_q0",
+            "c2b_20pct_v200_dp20_q0",
+            "c2b_20pct_v200_dp20",
+            "c2b_100pct_v200_dp20_q0",
+            "c3a_Ep_v200_q25",
+            "c3_n78_Ep_v200_q25_q0",
+            "c4_24h_v200_default",
+            "c4_24h_v200_legacy",
+        },
+        "baseline": {
+            "c1_full_v1_matched",
+            "c1_core_v1_matched",
+            "c1_core_v1_matched_q0",
+            "c2a_std_v1_matched",
+            "c2a_std_v1_matched_q0",
+            "c2b_0pct_v1_matched",
+            "c2b_5pct_v1_matched",
+            "c2b_20pct_v1_matched",
+            "c2b_100pct_v1_matched",
+            "c3a_Ep_v1_matched",
+            "c3a_Ep_v1_matched_q0",
+            "c3a_Df_v1_matched",
+            "c3a_Df_v1_matched_q0",
+        },
+    },
+    "baseline": {
+        "issue201": {
+            "i201_truth_counts_c2a_c4_default",
+            "i201_truth_counts_c2b_wgs",
+        },
+    },
+}
+
+
 def validate_suite_completeness(
     work_dir: Path,
     ref_fasta: Path,
@@ -1057,99 +1202,114 @@ def validate_suite_completeness(
     converter_bin: Path | None = None,
     baseline_ns_bin: Path | None = None,
     strict: bool = True,
+    issue201_subdir: str = "runs_issue201",
+    check_cross_suite: bool = True,
 ) -> dict:
-    """Verify that every task in `suite` is present, succeeded, has a valid VCF header, and matches live or reconciled provenance."""
-    from run import binary_metadata, build_specs, compute_provenance_v2, inspect_vcf_integrity, probe_ns2_capabilities
+    """Live provenance, VCF sample-column, option-header, and cross-suite dependency audit."""
+    from run import (
+        binary_metadata,
+        build_specs,
+        compute_provenance_v2,
+        derived_inputs_ready,
+        inspect_vcf_integrity,
+        probe_ns2_capabilities,
+        verify_task_against_spec,
+    )
     from stage import DigestCache
 
     dcache = DigestCache(work_dir / "provenance_digests.json")
-    eff_bin = baseline_ns_bin if (suite == "baseline" and baseline_ns_bin and baseline_ns_bin.exists()) else ns_bin
-    _, bin_digest = binary_metadata(eff_bin) if (eff_bin and eff_bin.exists()) else ("unknown", "missing")
-    caps = probe_ns2_capabilities(eff_bin)
-    s1, s2 = build_specs(work_dir, default_threads, suite=suite, ns2_caps=caps)
+    _, cur_bin_digest = binary_metadata(ns_bin) if (ns_bin and ns_bin.exists()) else ("unknown", "missing")
+    base_eff = baseline_ns_bin if (baseline_ns_bin and baseline_ns_bin.exists()) else ns_bin
+    _, base_bin_digest = binary_metadata(base_eff) if (base_eff and base_eff.exists()) else ("unknown", "missing")
+    cur_caps = probe_ns2_capabilities(ns_bin)
+    base_caps = probe_ns2_capabilities(base_eff)
 
-    reconciled_path = work_dir / "runs_issue201/reconciled_provenance.json"
-    reconciled_tasks = {}
-    if reconciled_path.exists():
-        try:
-            reconciled_tasks = json.loads(reconciled_path.read_text()).get("suites", {}).get(suite, {}).get("tasks", {})
-        except json.JSONDecodeError:
-            reconciled_tasks = {}
+    def _audit_spec_list(specs_list: list[dict], target_suite: str) -> tuple[Counter, list[dict]]:
+        b_digest = base_bin_digest if target_suite == "baseline" else cur_bin_digest
+        c = Counter()
+        probs = []
+        seen_ids = set()
+        for sp in specs_list:
+            tid = sp["task_id"]
+            if tid in seen_ids:
+                c["duplicate_task_id"] += 1
+                probs.append({"suite": target_suite, "task_id": tid, "issue": "DUPLICATE_TASK_ID"})
+                continue
+            seen_ids.add(tid)
+            out_dir = Path(sp["out_dir"])
+            mpath, vpath = out_dir / "metrics.json", out_dir / "calls.vcf"
+            live_prov, prov_sum = compute_provenance_v2(sp, ref_fasta, b_digest, dcache, v1_dir, converter_bin)
 
-    counts = Counter()
-    problems = []
-    seen_ids = set()
-    for sp in [*s1, *s2]:
-        tid = sp["task_id"]
-        if tid in seen_ids:
-            counts["duplicate_task_id"] += 1
-            problems.append({"task_id": tid, "issue": "DUPLICATE_TASK_ID"})
-            continue
-        seen_ids.add(tid)
-        out_dir = Path(sp["out_dir"])
-        mpath, vpath = out_dir / "metrics.json", out_dir / "calls.vcf"
-        live_prov, _ = compute_provenance_v2(sp, ref_fasta, bin_digest, dcache, v1_dir, converter_bin)
+            if not mpath.exists() and sp.get("allow_expected_v1_failure"):
+                c["ok_expected_v1_failure"] += 1
+                continue
+            if not mpath.exists():
+                c["missing_metrics"] += 1
+                probs.append({"suite": target_suite, "task_id": tid, "issue": "MISSING_METRICS"})
+                continue
+            try:
+                meta = json.loads(mpath.read_text())
+            except json.JSONDecodeError:
+                c["corrupt_metrics"] += 1
+                probs.append({"suite": target_suite, "task_id": tid, "issue": "CORRUPT_METRICS"})
+                continue
+            if meta.get("status") == "EXPECTED_V1_FAILURE" and sp.get("allow_expected_v1_failure"):
+                c["ok_expected_v1_failure"] += 1
+                continue
 
-        if not mpath.exists() and sp.get("allow_expected_v1_failure"):
-            counts["ok_expected_v1_failure"] += 1
-            continue
-        if not mpath.exists():
-            counts["missing_metrics"] += 1
-            problems.append({"task_id": tid, "issue": "MISSING_METRICS"})
-            continue
-        try:
-            meta = json.loads(mpath.read_text())
-        except json.JSONDecodeError:
-            counts["corrupt_metrics"] += 1
-            problems.append({"task_id": tid, "issue": "CORRUPT_METRICS"})
-            continue
-        if meta.get("status") == "EXPECTED_V1_FAILURE" and sp.get("allow_expected_v1_failure"):
-            counts["ok_expected_v1_failure"] += 1
-            continue
-        if meta.get("status") != "OK":
-            counts["failed_status"] += 1
-            problems.append({"task_id": tid, "issue": f"STATUS_{meta.get('status')}"})
-            continue
+            vcheck = inspect_vcf_integrity(vpath)
+            ver = verify_task_against_spec(
+                sp, meta, vcheck, vpath, ref_fasta, b_digest, prov_sum, live_prov, default_threads=default_threads
+            )
+            if not ver["verified_for_reuse"]:
+                c["mismatch_or_stale"] += 1
+                probs.append({"suite": target_suite, "task_id": tid, "issue": ver["status"], "reasons": ver["reasons"]})
+                continue
 
-        vcheck = inspect_vcf_integrity(vpath)
-        if not vcheck["exists"]:
-            counts["missing_vcf"] += 1
-            problems.append({"task_id": tid, "issue": "MISSING_VCF"})
-            continue
-        if not vcheck["valid_header"]:
-            counts["invalid_vcf_header"] += 1
-            problems.append({"task_id": tid, "issue": "INVALID_OR_TRUNCATED_VCF"})
-            continue
-        if vcheck["n_records"] != meta.get("n_emitted_records"):
-            counts["record_count_mismatch"] += 1
-            problems.append({"task_id": tid, "issue": "RECORD_COUNT_MISMATCH", "vcf": vcheck["n_records"], "metrics": meta.get("n_emitted_records")})
-            continue
+            c[ver["status"].lower()] += 1
+            if vcheck["n_records"] == 0:
+                c["ok_empty_valid_vcf"] += 1
+            else:
+                c["ok_nonempty_vcf"] += 1
+        return c, probs
 
-        direct_prov_ok = (
-            meta.get("provenance_key") == live_prov
-            and (meta.get("vcf_sha256") in (None, vcheck["vcf_sha256"]))
-        )
-        rec_entry = reconciled_tasks.get(tid, {})
-        reconciled_ok = (
-            bool(rec_entry.get("verified_for_reuse"))
-            and rec_entry.get("computed_provenance_v2") == live_prov
-            and rec_entry.get("vcf_sha256") == vcheck["vcf_sha256"]
-        )
-        if not (direct_prov_ok or reconciled_ok):
-            counts["stale_provenance"] += 1
-            problems.append({"task_id": tid, "issue": "STALE_PROVENANCE"})
-            continue
+    suite_caps = base_caps if suite == "baseline" else cur_caps
+    s1, s2 = build_specs(work_dir, default_threads, suite=suite, ns2_caps=suite_caps, issue201_subdir=issue201_subdir)
+    primary_counts, problems = _audit_spec_list([*s1, *s2], suite)
 
-        if vcheck["n_records"] == 0:
-            counts["ok_empty_valid_vcf"] += 1
-        else:
-            counts["ok_nonempty_vcf"] += 1
+    cross_audits: dict[str, dict] = {}
+    if check_cross_suite:
+        for dep_suite, dep_ids in CROSS_SUITE_DEPS.get(suite, {}).items():
+            # For baseline evaluation when issue201 has not been run yet, skip optional issue201 VAF-count enrichment cleanly unless present.
+            if suite == "baseline" and dep_suite == "issue201" and not (work_dir / issue201_subdir).exists():
+                cross_audits[dep_suite] = {"status": "optional_absent", "requested_tasks": sorted(dep_ids)}
+                continue
+            d_caps = base_caps if dep_suite == "baseline" else cur_caps
+            ds1, ds2 = build_specs(work_dir, default_threads, suite=dep_suite, ns2_caps=d_caps, issue201_subdir=issue201_subdir)
+            dep_specs = [sp for sp in [*ds1, *ds2] if sp["task_id"] in dep_ids]
+            missing_spec_ids = sorted(dep_ids - {sp["task_id"] for sp in dep_specs})
+            dc, dp = _audit_spec_list(dep_specs, dep_suite)
+            for mid in missing_spec_ids:
+                dp.append({"suite": dep_suite, "task_id": mid, "issue": "UNKNOWN_DEPENDENCY_SPEC"})
+            cross_audits[dep_suite] = {
+                "expected_tasks": len(dep_ids),
+                "counts": dict(dc),
+                "all_valid": len(dp) == 0,
+                "problems": dp,
+            }
+            problems.extend(dp)
+
+    derived_ok = derived_inputs_ready(work_dir, suite)
+    if check_cross_suite and not derived_ok:
+        problems.append({"suite": suite, "task_id": "<derived_truth_and_targets>", "issue": "MISSING_DERIVED_INPUTS"})
 
     dcache.save()
     audit = {
         "suite": suite,
         "expected_tasks": len(s1) + len(s2),
-        "counts": dict(counts),
+        "counts": dict(primary_counts),
+        "derived_inputs_ready": derived_ok,
+        "cross_suite_dependencies": cross_audits,
         "all_valid": len(problems) == 0,
         "problems": problems[:50],
     }
@@ -1188,11 +1348,11 @@ def sanitize_portable_metrics(m: dict, work_dir: Path | None = None) -> dict:
     return _walk(m)
 
 
-def evaluate_baseline_suite(work_dir: Path, seqs: dict, out_dir: Path, audit: dict | None = None):
+def evaluate_baseline_suite(work_dir: Path, seqs: dict, out_dir: Path, audit: dict | None = None, issue201_subdir: str = "runs_issue201"):
     norm = work_dir / "public_data/normalized_truth"
     targets = work_dir / "targets"
     runs = work_dir / "runs"
-    runs_201 = work_dir / "runs_issue201"
+    runs_201 = work_dir / issue201_subdir
     sampleb_gl = load_fixed_sampleb_germline(seqs)
     lbx_dil = load_seqc2_lbx_dilutions()
 
@@ -1289,11 +1449,11 @@ def evaluate_baseline_suite(work_dir: Path, seqs: dict, out_dir: Path, audit: di
     print(f"Wrote validation_summary.json and TSV tables to {out_dir}")
 
 
-def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Path | None = None, audit: dict | None = None):
+def evaluate_release_suite(work_dir: Path, seqs: dict, out_dir: Path, ns_bin: Path | None = None, audit: dict | None = None, issue201_subdir: str = "runs_issue201"):
     norm = work_dir / "public_data/normalized_truth"
     targets = work_dir / "targets"
     runs = work_dir / "runs_v2_0_0"
-    runs_201 = work_dir / "runs_issue201"
+    runs_201 = work_dir / issue201_subdir
     sampleb_gl = load_fixed_sampleb_germline(seqs)
     lbx_dil = load_seqc2_lbx_dilutions()
 
@@ -1632,17 +1792,17 @@ def self_test():
     cleaned = sanitize_portable_metrics(
         {
             "command": [
-                "/scratch/follm/needlestack_val/toolchain/needlestack-v2.0.0",
-                "-f", "/data/references/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta",
-                "-L", "/scratch/follm/needlestack_val/targets/final_exome_core2000_hg38.bed",
-                "-b", "/scratch/follm/ns2fix_1056550/tmp0e8ocp7o/bams.list",
-                "-o", "/Users/follm/tmp/out.vcf",
+                "/scratch/alice/needlestack_val/toolchain/needlestack-v2.0.0",
+                "-f", "/data/references/Homo_sapiens/GRCh38/Homo_sapiens_assembly38.fasta",
+                "-L", "/scratch/alice/needlestack_val/targets/final_exome_core2000_hg38.bed",
+                "-b", "/scratch/alice/job_1001/tmp0e8ocp7o/bams.list",
+                "-o", "/Users/alice/tmp/out.vcf",
             ]
         },
-        Path("/scratch/follm/needlestack_val"),
+        Path("/scratch/alice/needlestack_val"),
     )
     cleaned_json = json.dumps(cleaned)
-    assert "follm" not in cleaned_json and "/scratch/" not in cleaned_json and "/Users/" not in cleaned_json, cleaned_json
+    assert "alice" not in cleaned_json and "/scratch/" not in cleaned_json and "/Users/" not in cleaned_json, cleaned_json
     assert "<WORK_DIR>/targets/final_exome_core2000_hg38.bed" in cleaned_json
 
     seqs = {"chr1": "AAACGTAAAAACGT"}
@@ -1839,10 +1999,29 @@ def _mini_end_to_end_self_test():
         assert (root / "targets/final_exome_core2000_hg38.bed").exists()
         assert (root / "public_data/c2a_wes_bams/HCC1395BL_WES_N1_15x.bam").exists()
         v_c1 = root / "runs_v2_0_0/c1_core_n15_v200/calls.vcf"
-        assert inspect_vcf_integrity(v_c1) == {
-            "exists": True, "valid_header": True, "n_records": 1,
-            "samples": donors, "vcf_sha256": inspect_vcf_integrity(v_c1)["vcf_sha256"],
-        }
+        vc1_info = inspect_vcf_integrity(v_c1)
+        assert (vc1_info["exists"], vc1_info["valid_header"], vc1_info["valid_sample_columns"], vc1_info["n_records"], vc1_info["samples"]) == (
+            True, True, True, 1, donors,
+        )
+        assert vc1_info["header_meta"]["call"]["minQVAL"] == "65"
+
+        # Finding 3.B end-to-end reviewer counterexample: run reconcile_existing_runs on c1_core_n15_v200,
+        # confirm it is VERIFIED_CONTEMPORANEOUS, then tamper with the VCF/spec equivalence by simulating a spec
+        # with `--min-qval 999` against that 1-record output and confirm reconciliation rejects it!
+        from run import binary_metadata, build_specs, compute_provenance_v2, reconcile_existing_runs, verify_task_against_spec
+        rec_manifest = root / "reconciled_test.json"
+        rec_res = reconcile_existing_runs(root, ref, ns_bin, None, None, None, 2, rec_manifest)
+        c15_rec = rec_res["suites"]["release"]["tasks"]["c1_core_n15_v200"]
+        assert c15_rec["status"] == "VERIFIED_CONTEMPORANEOUS" and c15_rec["verified_for_reuse"] is True, c15_rec
+        rel_specs_2, _ = build_specs(root, 2, suite="release")
+        c15_spec = next(s for s in rel_specs_2 if s["task_id"] == "c1_core_n15_v200")
+        c15_q999 = {**c15_spec, "extra_args": ["--min-qval", "999"]}
+        _, b_sha = binary_metadata(ns_bin)
+        pk999, ps999 = compute_provenance_v2(c15_q999, ref, b_sha)
+        tampered_check = verify_task_against_spec(
+            c15_q999, json.loads((v_c1.parent / "metrics.json").read_text()), vc1_info, v_c1, ref, b_sha, ps999, pk999, default_threads=2
+        )
+        assert tampered_check["status"] == "MISMATCH" and tampered_check["verified_for_reuse"] is False, tampered_check
 
         # Finding A3: mock a 553c3f3 binary that rejects --p-adjust, --legacy-gt, and --no-extra-robust,
         # and verify `run.py --suite baseline --stage 1` succeeds end-to-end!
@@ -1900,6 +2079,7 @@ def main():
     ap.add_argument("--v1-dir", "--needlestack-v1-dir", dest="v1_dir", type=Path)
     ap.add_argument("--converter", "--mpileup2readcounts", dest="converter", type=Path)
     ap.add_argument("--threads", type=int, default=32, help="Expected default thread count for provenance audit")
+    ap.add_argument("--issue201-subdir", default="runs_issue201", help="Subdirectory under --work-dir for --suite issue201 outputs")
     ap.add_argument("--allow-partial", action="store_true", help="Record provenance audit warnings without aborting on missing/stale tasks")
     ap.add_argument("--out-dir", type=Path, required=False, default=HERE / "results")
     args = ap.parse_args()
@@ -1920,29 +2100,39 @@ def main():
         aud = validate_suite_completeness(
             args.work_dir, args.reference, args.needlestack, "baseline",
             default_threads=args.threads, v1_dir=args.v1_dir, converter_bin=args.converter,
-            baseline_ns_bin=args.baseline_needlestack, strict=strict,
+            baseline_ns_bin=args.baseline_needlestack, strict=strict, issue201_subdir=args.issue201_subdir,
         )
-        evaluate_baseline_suite(args.work_dir, seqs, args.out_dir, audit=aud)
+        evaluate_baseline_suite(args.work_dir, seqs, args.out_dir, audit=aud, issue201_subdir=args.issue201_subdir)
     elif args.suite == "release":
         aud = validate_suite_completeness(
             args.work_dir, args.reference, args.needlestack, "release",
-            default_threads=args.threads, strict=strict,
+            default_threads=args.threads, strict=strict, issue201_subdir=args.issue201_subdir,
         )
-        evaluate_release_suite(args.work_dir, seqs, args.out_dir, args.needlestack, audit=aud)
+        evaluate_release_suite(args.work_dir, seqs, args.out_dir, args.needlestack, audit=aud, issue201_subdir=args.issue201_subdir)
     elif args.suite == "issue201":
         from issue201 import evaluate_issue201_suite
-        aud_rel = validate_suite_completeness(args.work_dir, args.reference, args.needlestack, "release", default_threads=args.threads, strict=strict)
-        aud_201 = validate_suite_completeness(args.work_dir, args.reference, args.needlestack, "issue201", default_threads=args.threads, strict=strict)
-        s201 = evaluate_issue201_suite(args.work_dir, seqs, args.out_dir)
-        s201["provenance_audit"] = {"release": aud_rel, "issue201": aud_201}
+        aud_201 = validate_suite_completeness(
+            args.work_dir, args.reference, args.needlestack, "issue201",
+            default_threads=args.threads, v1_dir=args.v1_dir, converter_bin=args.converter,
+            baseline_ns_bin=args.baseline_needlestack, strict=strict, issue201_subdir=args.issue201_subdir,
+        )
+        s201 = evaluate_issue201_suite(args.work_dir, seqs, args.out_dir, issue201_subdir=args.issue201_subdir)
+        s201["provenance_audit"] = aud_201
         (args.out_dir / "issue201_validation_summary.json").write_text(json.dumps(s201, indent=2))
     elif args.suite == "all":
         from issue201 import evaluate_issue201_suite
-        aud_rel = validate_suite_completeness(args.work_dir, args.reference, args.needlestack, "release", default_threads=args.threads, strict=strict)
-        aud_201 = validate_suite_completeness(args.work_dir, args.reference, args.needlestack, "issue201", default_threads=args.threads, strict=strict)
-        evaluate_release_suite(args.work_dir, seqs, args.out_dir, args.needlestack, audit=aud_rel)
-        s201 = evaluate_issue201_suite(args.work_dir, seqs, args.out_dir)
-        s201["provenance_audit"] = {"release": aud_rel, "issue201": aud_201}
+        aud_rel = validate_suite_completeness(
+            args.work_dir, args.reference, args.needlestack, "release",
+            default_threads=args.threads, strict=strict, issue201_subdir=args.issue201_subdir,
+        )
+        aud_201 = validate_suite_completeness(
+            args.work_dir, args.reference, args.needlestack, "issue201",
+            default_threads=args.threads, v1_dir=args.v1_dir, converter_bin=args.converter,
+            baseline_ns_bin=args.baseline_needlestack, strict=strict, issue201_subdir=args.issue201_subdir,
+        )
+        evaluate_release_suite(args.work_dir, seqs, args.out_dir, args.needlestack, audit=aud_rel, issue201_subdir=args.issue201_subdir)
+        s201 = evaluate_issue201_suite(args.work_dir, seqs, args.out_dir, issue201_subdir=args.issue201_subdir)
+        s201["provenance_audit"] = aud_201
         (args.out_dir / "issue201_validation_summary.json").write_text(json.dumps(s201, indent=2))
 
 

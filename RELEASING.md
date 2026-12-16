@@ -32,7 +32,15 @@ Both copies must report the same version without `-dev`. To rehearse on a develo
 
 - Run the [TP53 example](README.md#try-it-on-tp53) and confirm the sample count, site filters and `##source=needlestack-X.Y.Z`. Check `annotate` on an independent VCF with AD. Inspect the input caller's QUAL, FILTER, INFO/AF and genotypes after annotation.
 - Run `python3 -B tests/nextflow.py needlestack samtools bcftools` with Nextflow on PATH. Check the [container example](USAGE.md#containers) on the architectures to be distributed. A local Docker build normally covers only the build host's architecture.
-- For comparisons, build `build/needlestack` in a clean checkout as in the quick start. Run the [R, alignment and simulation checks](benchmarks/README.md#run-locally) and the biological validation self-tests (`python3 -B benchmarks/validation/{stage,run,evaluate}.py --self-test`), confirming that any biological validation summaries shipped in `benchmarks/validation/results/` correspond to reproducible task definitions and matching binary provenance. Report the input revisions, versions and BAQ conditions with any new timings.
+- For comparisons, build `build/needlestack` in a clean checkout as in the quick start. Run the [R, alignment and simulation checks](benchmarks/README.md#run-locally) and the biological validation self-tests:
+
+  ```sh
+  for script in stage run issue201 evaluate; do
+      python3 -B "benchmarks/validation/${script}.py" --self-test
+  done
+  ```
+
+  Confirm that any biological validation summaries shipped in `benchmarks/validation/results/` correspond to reproducible task definitions and matching binary provenance. Report the input revisions, versions and BAQ conditions with any new timings.
 
 ## Publish after approval
 

@@ -37,9 +37,11 @@ LIVE_HASH_MAX_BYTES = 2 * 1024 * 1024
 
 
 def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
     with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
+        if hasattr(hashlib, "file_digest"):
+            return hashlib.file_digest(fh, "sha256").hexdigest()
+        h = hashlib.sha256()
+        for chunk in iter(lambda: fh.read(1 << 22), b""):
             h.update(chunk)
     return h.hexdigest()
 
@@ -145,48 +147,12 @@ class DigestCache:
         self.dirty = False
 
 
-def reference_region_sha256(ref_fasta: Path, bed_path: Path | None, cache: DigestCache | None = None) -> str:
-    """Hash live FASTA sequence bytes across all target BED intervals via .fai offsets."""
+def reference_fasta_sha256(ref_fasta: Path, cache: DigestCache | None = None) -> str:
+    """Return full-content SHA-256 of the reference FASTA (live-hashed for <=2 MiB, stat-cached for staged genomes)."""
     resolved = ref_fasta.resolve()
     if not resolved.exists():
         return "missing"
-    fai = Path(f"{resolved}.fai")
-    if not fai.exists() or bed_path is None or not bed_path.exists():
-        return cache.digest(resolved) if cache else sha256_file(resolved)
-    idx: dict[str, tuple[int, int, int, int]] = {}
-    fai_bytes = fai.read_bytes()
-    for ln in fai_bytes.decode().splitlines():
-        if not ln:
-            continue
-        p = ln.split("\t")
-        if len(p) >= 5:
-            idx[p[0]] = (int(p[1]), int(p[2]), int(p[3]), int(p[4]))
-    h = hashlib.sha256()
-    h.update(b"fai\0")
-    h.update(hashlib.sha256(fai_bytes).digest())
-    with resolved.open("rb") as fh:
-        for ln in bed_path.read_text().splitlines():
-            if not ln or ln.startswith("#"):
-                continue
-            p = ln.split("\t")
-            chrom, s0, e0 = p[0], max(0, int(p[1])), int(p[2])
-            if chrom not in idx or e0 <= s0:
-                h.update(f"missing:{chrom}:{s0}-{e0}\n".encode())
-                continue
-            clen, offset, linebases, linewidth = idx[chrom]
-            s = min(s0, clen)
-            e = min(e0, clen)
-            if e <= s:
-                continue
-            byte_start = offset + (s // linebases) * linewidth + (s % linebases)
-            end_minus = e - 1
-            byte_end = offset + (end_minus // linebases) * linewidth + (end_minus % linebases) + 1
-            fh.seek(byte_start)
-            raw = fh.read(byte_end - byte_start).replace(b"\n", b"").replace(b"\r", b"").upper()
-            h.update(f"{chrom}:{s}-{e}:".encode())
-            h.update(raw)
-            h.update(b"\n")
-    return h.hexdigest()
+    return cache.digest(resolved) if cache is not None else sha256_file(resolved)
 
 
 def format_bwa_read_group(sample: str) -> str:
@@ -503,6 +469,9 @@ def execute_batch(work_dir: Path, ref_fasta: Path, bwa_ref: Path, batch_id: int,
     targets = work_dir / "targets"
     manifest = work_dir / "staging_items.tsv"
     dcache = DigestCache(work_dir / "provenance_digests.json")
+    if ref_fasta.exists():
+        dcache.digest(ref_fasta)
+        dcache.save()
     rows = [r for r in csv.DictReader(manifest.open(), delimiter="\t") if int(r["batch_id"]) == batch_id]
     io_t = str(max(1, min(4, threads)))
     bwa_t = str(max(1, threads))
@@ -617,19 +586,22 @@ def self_test():
         ns_201 = ap.parse_args(["--suite", "issue201", "--work-dir", str(root), "--reference", str(root / "r.fa")])
         assert (ns_rel.suite, ns_base.suite, ns_201.suite) == ("release", "baseline", "issue201")
 
-        # Finding B: verify live .fai-indexed reference region hash detects single-base in-place edit.
+        # Finding 3.A: full-reference digest detects both in-target and flanking outside-BED single-base edits.
         sam_bin = shutil.which("samtools")
         if sam_bin:
+            dcache = DigestCache(root / "digests.json")
             ref_fa = root / "ref.fa"
             ref_fa.write_text(">chr1\nACGTACGTAC\n>chr2\nTTTTGGGGCC\n")
             subprocess.run([sam_bin, "faidx", str(ref_fa)], check=True)
-            bed = root / "t.bed"
-            bed.write_text("chr1\t2\t6\nchr2\t4\t8\n")
-            h1 = reference_region_sha256(ref_fa, bed)
+            h1 = reference_fasta_sha256(ref_fa, dcache)
             # Mutate one nucleotide inside chr1:2-6 keeping identical file byte size.
             ref_fa.write_text(">chr1\nACTTACGTAC\n>chr2\nTTTTGGGGCC\n")
-            h2 = reference_region_sha256(ref_fa, bed)
+            h2 = reference_fasta_sha256(ref_fa, dcache)
             assert h1 != h2
+            # Mutate one flanking nucleotide outside chr1:2-6 (index 6) keeping identical file byte size.
+            ref_fa.write_text(">chr1\nACTTACTTAC\n>chr2\nTTTTGGGGCC\n")
+            h3 = reference_fasta_sha256(ref_fa, dcache)
+            assert h3 != h2 and h3 != h1
     print("stage.py self-test OK")
 
 

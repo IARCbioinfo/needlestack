@@ -42,7 +42,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             g++ clang-18 libclang-rt-18-dev cmake pkg-config libboost-dev libhts-dev \
-            python3 samtools bcftools r-base-core
+            python3 samtools bcftools tabix bedtools r-base-core
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build }} -DBUILD_TESTING=ON
@@ -51,6 +51,12 @@ jobs:
         run: |
           ctest --test-dir build -N | grep -q 'Test #.*: cli'
           ctest --test-dir build --output-on-failure --timeout 180
+      - name: Run biological validation self-tests
+        if: matrix.name == 'Release'
+        run: |
+          for script in stage run issue201 evaluate; do
+              python3 -B "benchmarks/validation/${script}.py" --self-test
+          done
 
   container:
     name: Container
