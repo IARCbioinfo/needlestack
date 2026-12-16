@@ -34,6 +34,7 @@ TRUTH_URLS = {
 }
 UCSC_REFFLAT_URL = "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/refFlat.txt.gz"
 LIVE_HASH_MAX_BYTES = 2 * 1024 * 1024
+DIGEST_CACHE_SCHEMA = 2
 
 
 def sha256_file(path: Path) -> str:
@@ -47,31 +48,55 @@ def sha256_file(path: Path) -> str:
 
 
 class DigestCache:
-    """Persistent SHA-256 cache for >32 MiB staged files, keyed by resolved path and stat tuple."""
+    """Persistent SHA-256 and BAM @RG cache keyed by resolved path and (dev, ino, size, mtime_ns, ctime_ns)."""
 
-    def __init__(self, cache_path: Path | None = None):
+    _SIG_KEYS = ("dev", "ino", "size", "mtime_ns", "ctime_ns")
+
+    def __init__(self, cache_path: Path | None = None, trust_persisted: bool = True):
         self.cache_path = cache_path
+        self.trust_persisted = trust_persisted
         self.entries: dict[str, dict] = {}
         self._mem_sha: dict[tuple, str] = {}
         self._mem_samples: dict[tuple, list[str]] = {}
         self.dirty = False
-        if cache_path and cache_path.exists():
+        if trust_persisted and cache_path and cache_path.exists():
             try:
                 data = json.loads(cache_path.read_text())
-                if isinstance(data, dict) and isinstance(data.get("files"), dict):
-                    self.entries = data["files"]
+                if (
+                    isinstance(data, dict)
+                    and data.get("schema") == DIGEST_CACHE_SCHEMA
+                    and isinstance(data.get("files"), dict)
+                ):
+                    for k, v in data["files"].items():
+                        if isinstance(v, dict) and all(
+                            isinstance(v.get(sk), int) and not isinstance(v.get(sk), bool)
+                            for sk in self._SIG_KEYS
+                        ):
+                            self.entries[k] = v
             except json.JSONDecodeError:
                 self.entries = {}
 
     def _stat_sig(self, st) -> dict:
-        return {"dev": st.st_dev, "ino": st.st_ino, "size": st.st_size, "mtime_ns": st.st_mtime_ns}
+        return {
+            "dev": st.st_dev,
+            "ino": st.st_ino,
+            "size": st.st_size,
+            "mtime_ns": st.st_mtime_ns,
+            "ctime_ns": st.st_ctime_ns,
+        }
+
+    def _sig_matches(self, cur: dict | None, sig: dict) -> bool:
+        return isinstance(cur, dict) and all(
+            isinstance(cur.get(k), int) and not isinstance(cur.get(k), bool) and cur.get(k) == v
+            for k, v in sig.items()
+        )
 
     def digest(self, path: Path) -> str:
         resolved = path.resolve()
         if not resolved.exists():
             return "missing"
         st = resolved.stat()
-        mkey = (str(resolved), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+        mkey = (str(resolved), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
         if st.st_size >= (1 << 20) and mkey in self._mem_sha:
             return self._mem_sha[mkey]
         if st.st_size <= LIVE_HASH_MAX_BYTES:
@@ -82,11 +107,12 @@ class DigestCache:
         key = str(resolved)
         sig = self._stat_sig(st)
         cur = self.entries.get(key)
-        if cur and all(cur.get(k) == v for k, v in sig.items()) and cur.get("sha256"):
+        if self.trust_persisted and self._sig_matches(cur, sig) and cur.get("sha256"):
             self._mem_sha[mkey] = cur["sha256"]
             return cur["sha256"]
         val = sha256_file(resolved)
-        self.entries[key] = {**sig, "sha256": val, "rg_samples": cur.get("rg_samples") if cur else None}
+        prev_rg = cur.get("rg_samples") if (self.trust_persisted and self._sig_matches(cur, sig)) else None
+        self.entries[key] = {**sig, "sha256": val, "rg_samples": prev_rg}
         self._mem_sha[mkey] = val
         self.dirty = True
         return val
@@ -96,13 +122,19 @@ class DigestCache:
         if not resolved.exists():
             return [bam_path.stem]
         st = resolved.stat()
-        mkey = (str(resolved), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+        small_sha = sha256_file(resolved) if st.st_size <= LIVE_HASH_MAX_BYTES else None
+        mkey = (str(resolved), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, small_sha)
         if mkey in self._mem_samples:
             return self._mem_samples[mkey]
         key = str(resolved)
         sig = self._stat_sig(st)
         cur = self.entries.get(key)
-        if cur and all(cur.get(k) == v for k, v in sig.items()) and isinstance(cur.get("rg_samples"), list):
+        if (
+            self.trust_persisted
+            and self._sig_matches(cur, sig)
+            and isinstance(cur.get("rg_samples"), list)
+            and (small_sha is None or cur.get("sha256") in (None, small_sha))
+        ):
             self._mem_samples[mkey] = cur["rg_samples"]
             return cur["rg_samples"]
         samples: list[str] = []
@@ -122,7 +154,11 @@ class DigestCache:
         if not samples:
             samples = [bam_path.stem]
         self._mem_samples[mkey] = samples
-        prev_sha = cur.get("sha256") if (cur and all(cur.get(k) == v for k, v in sig.items())) else None
+        prev_sha = (
+            small_sha
+            if small_sha is not None
+            else (cur.get("sha256") if (self.trust_persisted and self._sig_matches(cur, sig)) else None)
+        )
         self.entries[key] = {**sig, "sha256": prev_sha, "rg_samples": samples}
         self.dirty = True
         return samples
@@ -134,15 +170,18 @@ class DigestCache:
         st = resolved.stat()
         if st.st_size <= LIVE_HASH_MAX_BYTES:
             return
-        self.entries[str(resolved)] = {**self._stat_sig(st), "sha256": sha256_hex or sha256_file(resolved)}
+        sig = self._stat_sig(st)
+        cur = self.entries.get(str(resolved))
+        prev_rg = cur.get("rg_samples") if (self.trust_persisted and self._sig_matches(cur, sig)) else None
+        self.entries[str(resolved)] = {**sig, "sha256": sha256_hex or sha256_file(resolved), "rg_samples": prev_rg}
         self.dirty = True
 
     def save(self):
-        if not self.cache_path or not self.dirty:
+        if not self.trust_persisted or not self.cache_path or not self.dirty:
             return
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.cache_path.with_name(f"{self.cache_path.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps({"schema": 1, "files": self.entries}, indent=2, sort_keys=True))
+        tmp.write_text(json.dumps({"schema": DIGEST_CACHE_SCHEMA, "files": self.entries}, indent=2, sort_keys=True))
         tmp.replace(self.cache_path)
         self.dirty = False
 
@@ -602,6 +641,95 @@ def self_test():
             ref_fa.write_text(">chr1\nACTTACTTAC\n>chr2\nTTTTGGGGCC\n")
             h3 = reference_fasta_sha256(ref_fa, dcache)
             assert h3 != h2 and h3 != h1
+
+            # Finding 3.D: >2 MiB FASTA in-place single-base edit with preserved size and restored mtime_ns
+            # MUST invalidate both in-memory and persistent DigestCache via ctime_ns, and schema-1 caches
+            # or trust_persisted=False MUST never return stale digests or stale BAM @RG sample metadata.
+            big_fa = root / "big_ref.fa"
+            big_body = ("ACGT" * 20) + "\n"
+            n_lines = (LIVE_HASH_MAX_BYTES // len(big_body)) + 64
+            big_fa.write_text(">chr1\n" + (big_body * n_lines))
+            assert big_fa.stat().st_size > LIVE_HASH_MAX_BYTES
+            orig_st = big_fa.stat()
+            cache_file = root / "persisted_digests.json"
+            dc_a = DigestCache(cache_file)
+            big_h1 = dc_a.digest(big_fa)
+            dc_a.save()
+            assert json.loads(cache_file.read_text())["schema"] == DIGEST_CACHE_SCHEMA
+
+            # Modify one nucleotide in-place keeping identical inode + file size, then restore original mtime_ns.
+            time.sleep(0.005)
+            with big_fa.open("r+b") as fh_mut:
+                fh_mut.seek(7)
+                cur_b = fh_mut.read(1)
+                fh_mut.seek(7)
+                fh_mut.write(b"T" if cur_b != b"T" else b"G")
+            os.utime(big_fa, ns=(orig_st.st_atime_ns, orig_st.st_mtime_ns))
+            after_st = big_fa.stat()
+            assert after_st.st_size == orig_st.st_size and after_st.st_mtime_ns == orig_st.st_mtime_ns
+            assert after_st.st_ctime_ns != orig_st.st_ctime_ns
+            assert dc_a.digest(big_fa) != big_h1, "In-memory DigestCache failed to invalidate after mtime rollback"
+            dc_b = DigestCache(cache_file)
+            big_h2 = dc_b.digest(big_fa)
+            assert big_h2 != big_h1 and big_h2 == sha256_file(big_fa), "Persistent DigestCache returned stale SHA-256"
+
+            # Old schema-1 cache file (without ctime_ns) MUST be ignored rather than trusted.
+            stale_s1 = {
+                "schema": 1,
+                "files": {
+                    str(big_fa.resolve()): {
+                        "dev": after_st.st_dev,
+                        "ino": after_st.st_ino,
+                        "size": after_st.st_size,
+                        "mtime_ns": after_st.st_mtime_ns,
+                        "sha256": "0" * 64,
+                        "rg_samples": ["STALE_SAMPLE"],
+                    }
+                },
+            }
+            cache_file.write_text(json.dumps(stale_s1))
+            dc_s1 = DigestCache(cache_file)
+            assert str(big_fa.resolve()) not in dc_s1.entries
+            assert dc_s1.digest(big_fa) == big_h2
+
+            # trust_persisted=False MUST ignore even a forged schema-2 entry and never overwrite cache_file on save().
+            forged_s2 = {
+                "schema": DIGEST_CACHE_SCHEMA,
+                "files": {
+                    str(big_fa.resolve()): {
+                        "dev": after_st.st_dev,
+                        "ino": after_st.st_ino,
+                        "size": after_st.st_size,
+                        "mtime_ns": after_st.st_mtime_ns,
+                        "ctime_ns": after_st.st_ctime_ns,
+                        "sha256": "f" * 64,
+                        "rg_samples": ["FORGED"],
+                    }
+                },
+            }
+            forged_bytes = json.dumps(forged_s2).encode()
+            cache_file.write_bytes(forged_bytes)
+            dc_fresh = DigestCache(cache_file, trust_persisted=False)
+            assert dc_fresh.digest(big_fa) == big_h2
+            # Verify in-memory deduplication still avoids rehashing the same file within one fresh reconciliation.
+            assert (str(big_fa.resolve()), after_st.st_dev, after_st.st_ino, after_st.st_size, after_st.st_mtime_ns, after_st.st_ctime_ns) in dc_fresh._mem_sha
+            dc_fresh.save()
+            assert cache_file.read_bytes() == forged_bytes
+
+            # BAM @RG SM: invalidation when BAM source changes (even after digest() and restored mtime_ns).
+            bam_p = root / "rg_test.bam"
+            sam_sm1 = "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:100\n@RG\tID:r1\tSM:DONOR_A\n"
+            sam_sm2 = "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:100\n@RG\tID:r1\tSM:DONOR_B\n"
+            subprocess.run([sam_bin, "view", "-b", "-o", str(bam_p), "-"], input=sam_sm1.encode(), check=True)
+            bam_st1 = bam_p.stat()
+            dc_bam = DigestCache(root / "bam_digests.json")
+            assert dc_bam.bam_samples(bam_p) == ["DONOR_A"]
+            dc_bam.save()
+            time.sleep(0.005)
+            subprocess.run([sam_bin, "view", "-b", "-o", str(bam_p), "-"], input=sam_sm2.encode(), check=True)
+            os.utime(bam_p, ns=(bam_st1.st_atime_ns, bam_st1.st_mtime_ns))
+            _ = dc_bam.digest(bam_p)
+            assert dc_bam.bam_samples(bam_p) == ["DONOR_B"]
     print("stage.py self-test OK")
 
 

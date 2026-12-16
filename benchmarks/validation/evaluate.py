@@ -1318,6 +1318,8 @@ def validate_suite_completeness(
     issue201_subdir: str = "runs_issue201",
     check_cross_suite: bool = True,
     task_filter: str | None = None,
+    fresh_digests: bool = False,
+    digest_cache: object = None,
 ) -> dict:
     """Live provenance, VCF sample-column, option-header, and cross-suite dependency audit."""
     from run import (
@@ -1327,11 +1329,14 @@ def validate_suite_completeness(
         derived_inputs_ready,
         inspect_vcf_integrity,
         probe_ns2_capabilities,
+        verify_expected_v1_failure,
         verify_task_against_spec,
     )
     from stage import DigestCache
 
-    dcache = DigestCache(work_dir / "provenance_digests.json")
+    dcache = digest_cache if isinstance(digest_cache, DigestCache) else DigestCache(
+        work_dir / "provenance_digests.json", trust_persisted=not fresh_digests
+    )
     _, cur_bin_digest = binary_metadata(ns_bin) if (ns_bin and ns_bin.exists()) else ("unknown", "missing")
     base_eff = baseline_ns_bin if (baseline_ns_bin and baseline_ns_bin.exists()) else ns_bin
     _, base_bin_digest = binary_metadata(base_eff) if (base_eff and base_eff.exists()) else ("unknown", "missing")
@@ -1354,9 +1359,6 @@ def validate_suite_completeness(
             mpath, vpath = out_dir / "metrics.json", out_dir / "calls.vcf"
             live_prov, prov_sum = compute_provenance_v2(sp, ref_fasta, b_digest, dcache, v1_dir, converter_bin)
 
-            if not mpath.exists() and sp.get("allow_expected_v1_failure"):
-                c["ok_expected_v1_failure"] += 1
-                continue
             if not mpath.exists():
                 c["missing_metrics"] += 1
                 probs.append({"suite": target_suite, "task_id": tid, "issue": "MISSING_METRICS"})
@@ -1367,8 +1369,18 @@ def validate_suite_completeness(
                 c["corrupt_metrics"] += 1
                 probs.append({"suite": target_suite, "task_id": tid, "issue": "CORRUPT_METRICS"})
                 continue
-            if meta.get("status") == "EXPECTED_V1_FAILURE" and sp.get("allow_expected_v1_failure"):
-                c["ok_expected_v1_failure"] += 1
+            if meta.get("status") == "EXPECTED_V1_FAILURE":
+                ver_fail = verify_expected_v1_failure(
+                    sp, meta, out_dir, ref_fasta, live_prov, prov_sum, default_threads=default_threads
+                )
+                if ver_fail["verified_for_reuse"]:
+                    c["ok_expected_v1_failure"] += 1
+                else:
+                    c["mismatch_or_stale"] += 1
+                    probs.append({
+                        "suite": target_suite, "task_id": tid,
+                        "issue": ver_fail["status"], "reasons": ver_fail["reasons"],
+                    })
                 continue
 
             vcheck = inspect_vcf_integrity(vpath)
@@ -2126,8 +2138,9 @@ def _mini_end_to_end_self_test():
         subprocess.run(["gzip", "-c"], input=b"chr17\t0\t300\n", stdout=(truth / "seqc2_lbx/KnownNegatives_hg38.bed.gz").open("wb"), check=True)
         write_bgz_vcf(truth / "seqc2_lbx/KnownPositives_hg19ToHg38.vcf.gz", som_hdr)
 
-        donors = [r["sample"] for r in csv.DictReader((MANIFESTS / "cohort1_50_1000g.tsv").open(), delimiter="\t")][:15]
-        for idx, sm in enumerate(donors):
+        all_c1_donors = [r["sample"] for r in csv.DictReader((MANIFESTS / "cohort1_50_1000g.tsv").open(), delimiter="\t")]
+        donors = all_c1_donors[:15]
+        for idx, sm in enumerate(all_c1_donors[:29]):
             sam_t = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr17\tLN:{len(seq)}\n@RG\tID:r\tSM:{sm}\n"]
             for j in range(40):
                 rd = list(seq[:80])
@@ -2193,11 +2206,38 @@ def _mini_end_to_end_self_test():
             check_cross_suite=False, task_filter=r"^c1_core_n15_v200$",
         )
         assert aud_c15_ok["all_valid"] and aud_c15_ok["counts"]["verified_contemporaneous"] == 1, aud_c15_ok
+        # Section 3.E: confirm an entirely absent historical shared-normal task (`c2a_shared_v1_matched`)
+        # is reported as MISSING_METRICS (0 expected_v1_failure) rather than accepted without positive failure evidence!
+        assert rec_res["suites"]["baseline"]["summary"]["expected_v1_failure"] == 0, rec_res["suites"]["baseline"]["summary"]
+        assert rec_res["suites"]["baseline"]["tasks"]["c2a_shared_v1_matched"]["status"] == "MISSING_METRICS"
+        try:
+            validate_suite_completeness(
+                root, ref, ns_bin, suite="baseline", default_threads=2, strict=True,
+                check_cross_suite=False, task_filter=r"^c2a_shared_v1_matched$",
+            )
+            raise AssertionError("Expected absent c2a_shared_v1_matched to fail strict completeness audit")
+        except RuntimeError:
+            pass
+
         orig_m_bytes = (v_c1.parent / "metrics.json").read_bytes()
         orig_m_dict = json.loads(orig_m_bytes)
         for label_3a, bad_meta in [
             ("zero_provenance_key", {**orig_m_dict, "provenance_key": "0" * 64}),
             ("tampered_command_q999", {**orig_m_dict, "command": [*orig_m_dict["command"], "--min-qval", "999"]}),
+            ("tampered_command_nan", {**orig_m_dict, "command": [*orig_m_dict["command"], "--min-qval", "nan"]}),
+            ("tampered_command_trailing_io", {**orig_m_dict, "command": [*orig_m_dict["command"], "--io-threads"]}),
+            ("tampered_ordered_samples", {
+                **orig_m_dict,
+                "provenance_inputs": {**orig_m_dict["provenance_inputs"], "ordered_samples": ["WRONG"]},
+            }),
+            ("tampered_n_bams", {
+                **orig_m_dict,
+                "provenance_inputs": {**orig_m_dict["provenance_inputs"], "n_bams": 1},
+            }),
+            ("stripped_provenance_downgrade", {
+                k: v for k, v in orig_m_dict.items()
+                if k not in ("provenance_schema", "provenance_key", "provenance_inputs", "vcf_sha256")
+            }),
             ("missing_vcf_sha256", {k: v for k, v in orig_m_dict.items() if k != "vcf_sha256"}),
             ("flipped_reheader_flag", {
                 **orig_m_dict,
@@ -2218,6 +2258,28 @@ def _mini_end_to_end_self_test():
             except RuntimeError:
                 pass
         (v_c1.parent / "metrics.json").write_bytes(orig_m_bytes)
+
+        # Section 3.A strict suite test for `--min-qval 999` inserted BEFORE `--legacy-model`:
+        subprocess.run([
+            "python3", str(HERE / "run.py"),
+            "--suite", "release", "--stage", "1", "--threads", "2",
+            "--work-dir", str(root), "--reference", str(ref), "--needlestack", str(ns_bin),
+            "--task-filter", "^c2a_std_v200_legacy$",
+        ], check=True)
+        m_c2a_leg_p = root / "runs_v2_0_0/c2a_std_v200_legacy/metrics.json"
+        m_c2a_leg = json.loads(m_c2a_leg_p.read_text())
+        idx_lm = m_c2a_leg["command"].index("--legacy-model")
+        m_c2a_bad = {**m_c2a_leg, "command": [*m_c2a_leg["command"][:idx_lm], "--min-qval", "999", *m_c2a_leg["command"][idx_lm:]]}
+        m_c2a_leg_p.write_text(json.dumps(m_c2a_bad, indent=2))
+        try:
+            validate_suite_completeness(
+                root, ref, ns_bin, suite="release", default_threads=2, strict=True,
+                check_cross_suite=False, task_filter=r"^c2a_std_v200_legacy$",
+            )
+            raise AssertionError("Expected strict suite check to reject --min-qval 999 before --legacy-model")
+        except RuntimeError:
+            pass
+        m_c2a_leg_p.write_text(json.dumps(m_c2a_leg, indent=2))
 
         # Finding A3: mock a 553c3f3 binary that rejects --p-adjust, --legacy-gt, and --no-extra-robust,
         # and verify `run.py --suite baseline --stage 1` succeeds end-to-end!
@@ -2276,6 +2338,7 @@ def main():
     ap.add_argument("--converter", "--mpileup2readcounts", dest="converter", type=Path)
     ap.add_argument("--threads", type=int, default=32, help="Expected default thread count for provenance audit")
     ap.add_argument("--issue201-subdir", default="runs_issue201", help="Subdirectory under --work-dir for --suite issue201 outputs")
+    ap.add_argument("--fresh-digests", action="store_true", help="Recompute SHA-256 digests and BAM @RG metadata without trusting persisted provenance_digests.json")
     ap.add_argument("--allow-partial", action="store_true", help="Record provenance audit warnings without aborting on missing/stale tasks")
     ap.add_argument("--out-dir", type=Path, required=False, default=HERE / "results")
     args = ap.parse_args()
@@ -2297,12 +2360,14 @@ def main():
             args.work_dir, args.reference, args.needlestack, "baseline",
             default_threads=args.threads, v1_dir=args.v1_dir, converter_bin=args.converter,
             baseline_ns_bin=args.baseline_needlestack, strict=strict, issue201_subdir=args.issue201_subdir,
+            fresh_digests=args.fresh_digests,
         )
         evaluate_baseline_suite(args.work_dir, seqs, args.out_dir, audit=aud, issue201_subdir=args.issue201_subdir)
     elif args.suite == "release":
         aud = validate_suite_completeness(
             args.work_dir, args.reference, args.needlestack, "release",
             default_threads=args.threads, strict=strict, issue201_subdir=args.issue201_subdir,
+            fresh_digests=args.fresh_digests,
         )
         evaluate_release_suite(args.work_dir, seqs, args.out_dir, args.needlestack, audit=aud, issue201_subdir=args.issue201_subdir)
     elif args.suite == "issue201":
@@ -2311,20 +2376,25 @@ def main():
             args.work_dir, args.reference, args.needlestack, "issue201",
             default_threads=args.threads, v1_dir=args.v1_dir, converter_bin=args.converter,
             baseline_ns_bin=args.baseline_needlestack, strict=strict, issue201_subdir=args.issue201_subdir,
+            fresh_digests=args.fresh_digests,
         )
         s201 = evaluate_issue201_suite(args.work_dir, seqs, args.out_dir, issue201_subdir=args.issue201_subdir)
         s201["provenance_audit"] = aud_201
         (args.out_dir / "issue201_validation_summary.json").write_text(json.dumps(s201, indent=2))
     elif args.suite == "all":
         from issue201 import evaluate_issue201_suite
+        from stage import DigestCache
+        shared_dc = DigestCache(args.work_dir / "provenance_digests.json", trust_persisted=not args.fresh_digests)
         aud_rel = validate_suite_completeness(
             args.work_dir, args.reference, args.needlestack, "release",
             default_threads=args.threads, strict=strict, issue201_subdir=args.issue201_subdir,
+            fresh_digests=args.fresh_digests, digest_cache=shared_dc,
         )
         aud_201 = validate_suite_completeness(
             args.work_dir, args.reference, args.needlestack, "issue201",
             default_threads=args.threads, v1_dir=args.v1_dir, converter_bin=args.converter,
             baseline_ns_bin=args.baseline_needlestack, strict=strict, issue201_subdir=args.issue201_subdir,
+            fresh_digests=args.fresh_digests, digest_cache=shared_dc,
         )
         evaluate_release_suite(args.work_dir, seqs, args.out_dir, args.needlestack, audit=aud_rel, issue201_subdir=args.issue201_subdir)
         s201 = evaluate_issue201_suite(args.work_dir, seqs, args.out_dir, issue201_subdir=args.issue201_subdir)

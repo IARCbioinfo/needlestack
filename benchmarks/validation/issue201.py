@@ -2349,15 +2349,15 @@ NATIVE_6_MODES = (
 )
 
 EXPECTED_SWEEP_SPECS = (
-    ("c1_giab_hg001", "c1_full", "giab", NATIVE_6_MODES),
-    ("c1_core_giab_hg001", "c1_core", "giab", (*NATIVE_6_MODES, "v1_1_historical_matched")),
-    ("c2a_std_wes", "c2a_std", "somatic", (*NATIVE_6_MODES, "v1_1_historical_matched")),
-    ("c2b_20pct_dp20", "c2b_20pct_dp20", "somatic", NATIVE_6_MODES),
-    ("c3a_Ep_q13", "c3a_Ep_q13", "cfdna", (*NATIVE_6_MODES, "v1_1_historical_matched")),
-    ("c3a_Ep_q25", "c3a_Ep_q25", "cfdna", NATIVE_6_MODES),
-    ("c3c_n78_dedup_Ep_q25", "c3c_n78_dedup_Ep_q25", "cfdna", NATIVE_6_MODES),
-    ("c3a_Df_q13", "c3a_Df_q13", "cfdna", ("v1_1_historical_matched",)),
-    ("c4_24h_ffpe", "c4_24h_ffpe", "somatic", NATIVE_6_MODES),
+    ("c1_giab_hg001", "c1_full", "giab", NATIVE_6_MODES, (1, 3, 5, 10, 15, 25, 40)),
+    ("c1_core_giab_hg001", "c1_core", "giab", (*NATIVE_6_MODES, "v1_1_historical_matched"), (0, 1, 2, 5, 10)),
+    ("c2a_std_wes", "c2a_std", "somatic", (*NATIVE_6_MODES, "v1_1_historical_matched"), (0, 1, 2, 3, 5)),
+    ("c2b_20pct_dp20", "c2b_20pct_dp20", "somatic", NATIVE_6_MODES, (0, 1, 2, 3, 5)),
+    ("c3a_Ep_q13", "c3a_Ep_q13", "cfdna", (*NATIVE_6_MODES, "v1_1_historical_matched"), (0, 1, 2, 5, 9, 10, 18, 19, 20)),
+    ("c3a_Ep_q25", "c3a_Ep_q25", "cfdna", NATIVE_6_MODES, (0, 1, 2, 5, 9, 10, 18, 19, 20)),
+    ("c3c_n78_dedup_Ep_q25", "c3c_n78_dedup_Ep_q25", "cfdna", NATIVE_6_MODES, (0, 1, 2, 5, 9, 10, 18, 19, 20)),
+    ("c3a_Df_q13", "c3a_Df_q13", "cfdna", ("v1_1_historical_matched",), (5, 10, 12, 19, 20)),
+    ("c4_24h_ffpe", "c4_24h_ffpe", "somatic", NATIVE_6_MODES, (2, 5, 10, 13, 20, 30)),
 )
 
 EXPECTED_STRAT_COHORTS = (
@@ -2427,8 +2427,11 @@ def _assert_all_invariants(summary: dict):
     exp_grid = [float(q) for q in QVAL_SWEEP]
 
     # 1. Enforce all 52 expected sweep/default comparisons, complete QVAL grids, valid count bounds, and operating-point tables.
+    assert set(op_tables.keys()) == {x[0] for x in EXPECTED_SWEEP_SPECS}, (
+        f"Operating-point cohort keys mismatch: {sorted(op_tables.keys())}"
+    )
     checked_sweeps = 0
-    for sw_key, mat_key, kind, req_modes in EXPECTED_SWEEP_SPECS:
+    for sw_key, mat_key, kind, req_modes, req_fp_targets in EXPECTED_SWEEP_SPECS:
         assert sw_key in sweeps, f"Missing required sweep cohort: {sw_key}"
         assert mat_key in s_mat, f"Missing required primary matrix cohort: {mat_key}"
         assert sw_key in op_tables, f"Missing matched-FP operating-point table: {sw_key}"
@@ -2462,10 +2465,19 @@ def _assert_all_invariants(summary: dict):
             assert got_tuple == exp_tuple, f"Sweep mismatch on {sw_key}/{m_key} at Q={def_q}: sweep={got_tuple} != primary={exp_tuple}"
             checked_sweeps += 1
 
-        # Verify operating-point table entries against the sweep grid.
-        ceil_tbl = op_tables[sw_key]["common_fp_ceilings"]
-        eq_tbl = op_tables[sw_key]["exact_equal_fp"]
+        # Verify required operating-point table keys and entries against the sweep grid.
+        ceil_tbl = op_tables[sw_key].get("common_fp_ceilings")
+        eq_tbl = op_tables[sw_key].get("exact_equal_fp")
+        exp_le_keys = {f"fp_le_{t}" for t in req_fp_targets}
+        exp_eq_keys = {f"fp_eq_{t}" for t in req_fp_targets}
+        assert isinstance(ceil_tbl, dict) and set(ceil_tbl.keys()) == exp_le_keys, (
+            f"Operating-point ceiling keys mismatch on {sw_key}: {sorted(ceil_tbl.keys()) if isinstance(ceil_tbl, dict) else ceil_tbl!r} != {sorted(exp_le_keys)}"
+        )
+        assert isinstance(eq_tbl, dict) and set(eq_tbl.keys()) == exp_eq_keys, (
+            f"Operating-point exact-FP keys mismatch on {sw_key}: {sorted(eq_tbl.keys()) if isinstance(eq_tbl, dict) else eq_tbl!r} != {sorted(exp_eq_keys)}"
+        )
         for k_le, row_le in ceil_tbl.items():
+            assert op_tables[sw_key].get(k_le) == row_le, (sw_key, k_le)
             target_fp = int(k_le.split("_")[-1])
             assert set(row_le.keys()) == set(req_modes), (sw_key, k_le)
             for m_key, cell_le in row_le.items():
@@ -2513,13 +2525,33 @@ def _assert_all_invariants(summary: dict):
         assert all(isinstance(v, int) and v >= 0 for v in ab_dist.values()), (m_key, ab_dist)
         assert sum(ab_dist.values()) == prim_ny["true_carriers"], (m_key, sum(ab_dist.values()), prim_ny["true_carriers"])
         assert sum(v for k, v in ab_dist.items() if k.startswith("CorrectPositive")) == prim_ny["detected_carriers"]
-        assert s_all["abstain_nofit"] == s_all["abstain_no_background"] + s_all["abstain_other_fit_failure"]
-        ab_sum_s_all = (
-            num_all + s_all["abstain_absent_q0"] + s_all["abstain_skipped_prefit"]
-            + s_all["abstain_nofit"] + s_all["abstain_nodepth"] + s_all["abstain_lowpower"]
-            + s_all["abstain_conflict"] + s_all["abstain_sb"] + s_all["abstain_powered_negative"]
+        ny_ab_keys = (
+            "abstain_absent_q0",
+            "abstain_skipped_prefit",
+            "abstain_no_background",
+            "abstain_other_fit_failure",
+            "abstain_nofit",
+            "abstain_nodepth",
+            "abstain_lowpower",
+            "abstain_conflict",
+            "abstain_sb",
+            "abstain_powered_negative",
         )
-        assert ab_sum_s_all == den_all, (m_key, ab_sum_s_all, den_all)
+        for tg_k, b_ny in by_tag.items():
+            b_num, b_den = b_ny["recall"]["numerator"], b_ny["recall"]["denominator"]
+            assert isinstance(b_num, int) and not isinstance(b_num, bool) and isinstance(b_den, int) and not isinstance(b_den, bool)
+            assert 0 <= b_num <= b_den, (m_key, tg_k, b_ny["recall"])
+            for ak in ny_ab_keys:
+                av = b_ny.get(ak)
+                assert isinstance(av, int) and not isinstance(av, bool) and av >= 0, (m_key, tg_k, ak, av)
+            assert b_ny["abstain_nofit"] == b_ny["abstain_no_background"] + b_ny["abstain_other_fit_failure"], (m_key, tg_k, b_ny)
+            b_ab_sum = (
+                b_num + b_ny["abstain_absent_q0"] + b_ny["abstain_skipped_prefit"]
+                + b_ny["abstain_nofit"] + b_ny["abstain_nodepth"] + b_ny["abstain_lowpower"]
+                + b_ny["abstain_conflict"] + b_ny["abstain_sb"] + b_ny["abstain_powered_negative"]
+            )
+            assert b_ab_sum == b_den, (m_key, tg_k, b_ab_sum, b_den)
+
         # Ensure skipped_prefit_gate and eligible fitted-background bins are strictly disjoint:
         # - On own_fitted_bg_support (each mode's own extra_robust/extra_min gate), across ALL 6 modes.
         # - On fitted_bg_support (common denominator defined under default extra_robust/extra_min=0), across all modes sharing that gate.
@@ -2546,6 +2578,8 @@ def _assert_all_invariants(summary: dict):
             assert sum(b["recall"]["denominator"] for b in bins) == den_all, (m_key, axis)
             assert sum(b["recall"]["numerator"] for b in bins) == num_all, (m_key, axis)
             assert sum(b["panel_noncarrier_fp"] for b in bins) == s_all["panel_noncarrier_fp"], (m_key, axis)
+            for ak in ny_ab_keys:
+                assert sum(b[ak] for b in bins) == s_all[ak], (m_key, axis, ak)
 
     # Common-denominator invariance across all 6 solver modes on NYGC common axes:
     for common_axis in ("vtype", "depth", "recurrence", "common_sig", "fitted_bg_support", "exploratory_non_top_bg"):
@@ -2603,13 +2637,33 @@ def _assert_all_invariants(summary: dict):
             assert all(isinstance(v, int) and v >= 0 for v in ab_dist.values()), (coh_k, m_key, ab_dist)
             assert sum(ab_dist.values()) == den_all, (coh_k, m_key)
             assert ab_dist.get("CorrectPositive", 0) == num_all, (coh_k, m_key)
-            assert s_all["abstain_nofit"] == s_all["abstain_no_background"] + s_all["abstain_other_fit_failure"]
-            ab_sum_som = (
-                num_all + contam_cnt + s_all["abstain_absent_q0"] + s_all["abstain_skipped_prefit"]
-                + s_all["abstain_nofit"] + s_all["abstain_nodepth"] + s_all["abstain_lowpower"]
-                + s_all["abstain_conflict"] + s_all["abstain_sb"] + s_all["abstain_other_or_powered_neg"]
-            )
-            assert ab_sum_som == den_all, (coh_k, m_key, ab_sum_som, den_all)
+            som_ab_keys = (
+                "abstain_absent_q0",
+                "abstain_skipped_prefit",
+                "abstain_no_background",
+                "abstain_other_fit_failure",
+                "abstain_nofit",
+                "abstain_nodepth",
+                "abstain_lowpower",
+                "abstain_conflict",
+                "abstain_sb",
+                "abstain_other_or_powered_neg",
+            ) + (() if is_cfdna else ("flagged_contam",))
+            for tg_k, b_sm in by_tag.items():
+                b_num, b_den = b_sm["recall"]["numerator"], b_sm["recall"]["denominator"]
+                assert isinstance(b_num, int) and not isinstance(b_num, bool) and isinstance(b_den, int) and not isinstance(b_den, bool)
+                assert 0 <= b_num <= b_den, (coh_k, m_key, tg_k)
+                for ak in som_ab_keys:
+                    av = b_sm.get(ak)
+                    assert isinstance(av, int) and not isinstance(av, bool) and av >= 0, (coh_k, m_key, tg_k, ak, av)
+                assert b_sm["abstain_nofit"] == b_sm["abstain_no_background"] + b_sm["abstain_other_fit_failure"], (coh_k, m_key, tg_k)
+                b_contam = 0 if is_cfdna else b_sm["flagged_contam"]
+                b_ab_sum = (
+                    b_num + b_contam + b_sm["abstain_absent_q0"] + b_sm["abstain_skipped_prefit"]
+                    + b_sm["abstain_nofit"] + b_sm["abstain_nodepth"] + b_sm["abstain_lowpower"]
+                    + b_sm["abstain_conflict"] + b_sm["abstain_sb"] + b_sm["abstain_other_or_powered_neg"]
+                )
+                assert b_ab_sum == b_den, (coh_k, m_key, tg_k, b_ab_sum, b_den)
             for fb_sfx in ("0_zero_background", "1_single_support", "2_low_support_2_3", "3_dense_support_ge4"):
                 own_tg = f"own_fitted_bg_support__{fb_sfx}"
                 if own_tg in by_tag:
@@ -2633,6 +2687,8 @@ def _assert_all_invariants(summary: dict):
                 assert all(0 <= b["recall"]["numerator"] <= b["recall"]["denominator"] for b in bins), (coh_k, m_key, axis)
                 assert sum(b["recall"]["denominator"] for b in bins) == den_all, (coh_k, m_key, axis)
                 assert sum(b["recall"]["numerator"] for b in bins) == num_all, (coh_k, m_key, axis)
+                for ak in som_ab_keys:
+                    assert sum(b[ak] for b in bins) == s_all[ak], (coh_k, m_key, axis, ak)
                 if axis in fp_axes:
                     assert all(isinstance(b[fp_field], int) and b[fp_field] >= 0 for b in bins), (coh_k, m_key, axis)
                     assert sum(b[fp_field] for b in bins) == s_all[fp_field], (coh_k, m_key, axis)
@@ -2647,17 +2703,60 @@ def _assert_all_invariants(summary: dict):
                 for tg in ref_tags:
                     assert by_mode[m_key][tg]["recall"]["denominator"] == by_mode["compat_default"][tg]["recall"]["denominator"], (coh_k, common_axis, m_key, tg)
 
-    # 3. Enforce all 15 direct-vs-reconstructed comparisons (candidate presence, positive decisions, paired STATUS, endpoint totals).
+    # 3. Enforce all 15 direct-vs-reconstructed comparisons (candidate presence, complete cell counts, positive decisions, STATUS, GT/FT, endpoint totals).
     assert set(parity.keys()) == {p[0] for p in EXPECTED_15_PARITY_SPECS}, (
         f"Direct-vs-reconstructed parity keys mismatch: {sorted(parity.keys())}"
     )
     for p_key, mat_k, m_k, kind in EXPECTED_15_PARITY_SPECS:
         pv = parity[p_key]
         assert pv["record_presence_diff"] == 0 and pv["direct_only_records"] == 0 and pv["recon_only_records"] == 0, (p_key, pv)
-        assert pv["shared_records"] == pv["union_records"] > 0, (p_key, pv)
-        assert pv["total_sample_cells"] == pv["union_sample_cells"] > 0, (p_key, pv)
-        assert pv["counts"].get("pos_decision_diff", 0) == 0 and pv["pos_decision_concordance"] == 1.0 and pv["union_pos_decision_concordance"] == 1.0, (p_key, pv)
-        assert pv["counts"].get("status_diff", 0) == 0 and pv["status_concordance"] == 1.0 and pv["union_status_concordance"] == 1.0, (p_key, pv)
+        n_samp = pv.get("n_samples")
+        sh_rec = pv.get("shared_records")
+        un_rec = pv.get("union_records")
+        tot_cells = pv.get("total_sample_cells")
+        un_cells = pv.get("union_sample_cells")
+        for iv in (n_samp, sh_rec, un_rec, tot_cells, un_cells):
+            assert isinstance(iv, int) and not isinstance(iv, bool) and iv > 0, (p_key, pv)
+        assert sh_rec == un_rec and tot_cells == un_cells == sh_rec * n_samp, (p_key, pv)
+
+        cnts = pv.get("counts")
+        assert isinstance(cnts, dict), (p_key, cnts)
+        assert cnts.get("shared_records") == sh_rec and not isinstance(cnts.get("shared_records"), bool), (p_key, cnts)
+        assert cnts.get("shared_sample_cells") == tot_cells and not isinstance(cnts.get("shared_sample_cells"), bool), (p_key, cnts)
+        assert cnts.get("union_sample_cells") == un_cells and not isinstance(cnts.get("union_sample_cells"), bool), (p_key, cnts)
+
+        for m_lbl, mk, umk, dk, udk, ck, uck in (
+            ("pos_decision", "pos_decision_match", "union_pos_decision_match", "pos_decision_diff", "union_pos_decision_diff", "pos_decision_concordance", "union_pos_decision_concordance"),
+            ("status", "status_match", "union_status_match", "status_diff", "union_status_diff", "status_concordance", "union_status_concordance"),
+            ("gt", "gt_match", "union_gt_match", "gt_diff", "union_gt_diff", "gt_concordance", "union_gt_concordance"),
+            ("ft", "ft_match", "union_ft_match", "ft_diff", "union_ft_diff", "ft_concordance", "union_ft_concordance"),
+        ):
+            assert mk in cnts and umk in cnts, (p_key, m_lbl, cnts)
+            mv, umv = cnts[mk], cnts[umk]
+            assert isinstance(mv, int) and not isinstance(mv, bool) and 0 <= mv <= tot_cells, (p_key, mk, mv)
+            assert isinstance(umv, int) and not isinstance(umv, bool) and umv == mv, (p_key, umk, umv, mv)
+            dv = cnts.get(dk, 0)
+            udv = cnts.get(udk, 0)
+            assert isinstance(dv, int) and not isinstance(dv, bool) and dv >= 0, (p_key, dk, dv)
+            assert isinstance(udv, int) and not isinstance(udv, bool) and udv == dv, (p_key, udk, udv, dv)
+            assert mv + dv == tot_cells and umv + udv == un_cells, (p_key, m_lbl, mv, dv, tot_cells)
+            assert ck in pv and uck in pv and pv[ck] is not None and pv[uck] is not None, (p_key, m_lbl)
+            assert abs(float(pv[ck]) - round(mv / tot_cells, 7)) <= 1e-7, (p_key, ck, pv[ck], round(mv / tot_cells, 7))
+            assert abs(float(pv[uck]) - round(umv / un_cells, 7)) <= 1e-7, (p_key, uck, pv[uck], round(umv / un_cells, 7))
+            if m_lbl in ("pos_decision", "status") or p_key != "c1_full__compat_default":
+                assert dv == 0 and pv[ck] == 1.0 and pv[uck] == 1.0, (p_key, m_lbl, dv, pv[ck])
+            else:
+                assert dv in (0, 1), (p_key, m_lbl, dv)
+
+        exs = pv.get("mismatch_examples")
+        assert isinstance(exs, list), (p_key, exs)
+        if cnts.get("gt_diff", 0) == 0 and cnts.get("ft_diff", 0) == 0:
+            assert exs == [], (p_key, exs)
+        else:
+            assert p_key == "c1_full__compat_default" and cnts.get("gt_diff") == 1 and cnts.get("ft_diff") == 1, (p_key, cnts)
+            assert len(exs) == 1 and exs[0].get("site") == "chr19:49895896:C>G" and exs[0].get("sample") == "NA07056", (p_key, exs)
+            assert exs[0].get("direct", [])[:3] == ["0/0", "PASS", "."] and exs[0].get("recon", [])[:3] == ["./.", "LowPower", "."], (p_key, exs)
+
         ep = pv["endpoint_comparison"]
         assert isinstance(ep, dict), (p_key, ep)
         assert ep["tp_diff_recon_minus_direct"] == 0 and ep["fp_diff_recon_minus_direct"] == 0, (p_key, ep)
@@ -2665,7 +2764,7 @@ def _assert_all_invariants(summary: dict):
         exp_tp, exp_fp, _ = _extract_primary_endpoint_tuple(s_mat[mat_k][m_k], kind)
         assert (ep["direct"]["tp"], ep["direct"]["fp"]) == (exp_tp, exp_fp), (p_key, ep["direct"], (exp_tp, exp_fp))
 
-    # 4. Enforce all 4 historical v1.1 Q50 sweep comparisons (both aggregate TP/FP and exact allele-level agreement).
+    # 4. Enforce all 4 historical v1.1 Q50 sweep comparisons (aggregate TP/FP, emitted record counts, and exact allele-level agreement).
     assert set(v1_q50.keys()) == {x[0] for x in EXPECTED_4_V1_SWEEP_SPECS}, (
         f"Historical v1.1 Q50 parity keys mismatch: {sorted(v1_q50.keys())}"
     )
@@ -2673,6 +2772,10 @@ def _assert_all_invariants(summary: dict):
         vp = v1_q50[sw_k]
         assert vp["exact_match"] is True and vp["direct_q50"] == vp["sweep_q50"], (sw_k, vp)
         assert vp["exact_allele_level_match"] is True, (sw_k, vp)
+        d_em = vp.get("direct_emitted_records")
+        s_em = vp.get("sweep_q50_emitted_records")
+        assert isinstance(d_em, int) and not isinstance(d_em, bool) and d_em > 0, (sw_k, vp)
+        assert isinstance(s_em, int) and not isinstance(s_em, bool) and s_em == d_em, (sw_k, d_em, s_em)
         assert vp["tp_allele_sym_diff_count"] == 0 and vp["fp_allele_sym_diff_count"] == 0 and vp["emitted_record_sym_diff_count"] == 0, (sw_k, vp)
         exp_tp, exp_fp, _ = _extract_primary_endpoint_tuple(s_mat[mat_k]["v1_1_historical_matched"], kind)
         assert vp["direct_q50"] == [exp_tp, exp_fp], (sw_k, vp["direct_q50"], [exp_tp, exp_fp])
@@ -3444,7 +3547,7 @@ def self_test():
         s_mat_f["c3a_Ep_q13"]["v1_1_historical_matched"] = _cfdna_prim()
         s_mat_f["c3a_Df_q13"] = {"v1_1_historical_matched": _cfdna_prim(4, 3, 10)}
 
-        for sw_k, mat_k, kind, req_m in EXPECTED_SWEEP_SPECS:
+        for sw_k, mat_k, kind, req_m, req_fp_targets in EXPECTED_SWEEP_SPECS:
             sweeps_f[sw_k] = {}
             for m in req_m:
                 tp_0, fp_0, tot_0 = _extract_primary_endpoint_tuple(s_mat_f[mat_k][m], kind)
@@ -3452,7 +3555,7 @@ def self_test():
                     {"qval": float(q), "tp": tp_0, "fp": fp_0, "truth_total": tot_0, "recall": round(tp_0 / tot_0, 5)}
                     for q in QVAL_SWEEP
                 ]
-            op_f[sw_k] = _matched_fp_operating_points(sweeps_f[sw_k], [0, 2, 5])
+            op_f[sw_k] = _matched_fp_operating_points(sweeps_f[sw_k], list(req_fp_targets))
 
         # NYGC stratification & abstentions
         ny_axes = ("vtype__SNV", "depth__5_dp_50_99", "recurrence__1_singleton_1", "common_sig__2_interior", "own_sig__2_interior", "extra_excl__1_excluded_le10pct", "fitted_bg_support__1_single_support", "own_fitted_bg_support__1_single_support", "exploratory_non_top_bg__0_none_outside_top")
@@ -3513,11 +3616,27 @@ def self_test():
         for p_k, mat_k, m_k, kind in EXPECTED_15_PARITY_SPECS:
             tp_p, fp_p, _ = _extract_primary_endpoint_tuple(s_mat_f[mat_k][m_k], kind)
             parity_f[p_k] = {
+                "n_samples": 10,
                 "union_records": 10, "shared_records": 10, "record_presence_diff": 0, "direct_only_records": 0, "recon_only_records": 0,
                 "total_sample_cells": 100, "union_sample_cells": 100,
                 "pos_decision_concordance": 1.0, "union_pos_decision_concordance": 1.0,
+                "gt_concordance": 1.0, "union_gt_concordance": 1.0,
+                "ft_concordance": 1.0, "union_ft_concordance": 1.0,
                 "status_concordance": 1.0, "union_status_concordance": 1.0,
-                "counts": {"pos_decision_diff": 0, "status_diff": 0},
+                "counts": {
+                    "shared_records": 10,
+                    "shared_sample_cells": 100,
+                    "union_sample_cells": 100,
+                    "pos_decision_match": 100,
+                    "union_pos_decision_match": 100,
+                    "gt_match": 100,
+                    "union_gt_match": 100,
+                    "ft_match": 100,
+                    "union_ft_match": 100,
+                    "status_match": 100,
+                    "union_status_match": 100,
+                },
+                "mismatch_examples": [],
                 "endpoint_comparison": {"direct": {"tp": tp_p, "fp": fp_p}, "reconstructed": {"tp": tp_p, "fp": fp_p}, "tp_diff_recon_minus_direct": 0, "fp_diff_recon_minus_direct": 0},
             }
 
@@ -3610,6 +3729,70 @@ def self_test():
         lambda b: b["historical_v1_q0_sweep_q50_parity"]["c1_core_giab_hg001"].__setitem__("tp_allele_sym_diff_count", 2),
         "historical v1.1 Q50 allele-level discordance",
     )
+
+    # Section 4 targeted mutation tests (1-4) on both synthetic fixture and committed issue201_validation_summary.json:
+    _expect_invariant_failure(
+        lambda b: b["matched_fp_operating_points"]["c1_giab_hg001"].pop("common_fp_ceilings"),
+        "deleted common_fp_ceilings table",
+    )
+    _expect_invariant_failure(
+        lambda b: b["matched_fp_operating_points"]["c1_giab_hg001"]["common_fp_ceilings"].clear(),
+        "emptied common_fp_ceilings table",
+    )
+    _expect_invariant_failure(
+        lambda b: b["common_denominator_stratifications"]["c1_nygc_50donors"]["compat_default"]["fitted_bg_support__1_single_support"].__setitem__(
+            "abstain_lowpower",
+            b["common_denominator_stratifications"]["c1_nygc_50donors"]["compat_default"]["fitted_bg_support__1_single_support"]["abstain_lowpower"] + 10,
+        ),
+        "added +10 LowPower abstentions to NYGC single-support subgroup",
+    )
+    _expect_invariant_failure(
+        lambda b: b["direct_vs_reconstructed_parity"]["c1_full__compat_default"]["counts"].clear(),
+        "cleared direct_vs_reconstructed_parity counts",
+    )
+    def _flip_all_gt_ft(b):
+        pv = b["direct_vs_reconstructed_parity"]["c1_full__compat_default"]
+        tot = pv["total_sample_cells"]
+        pv["gt_concordance"] = 0.0
+        pv["union_gt_concordance"] = 0.0
+        pv["ft_concordance"] = 0.0
+        pv["union_ft_concordance"] = 0.0
+        pv["counts"]["gt_match"] = 0
+        pv["counts"]["union_gt_match"] = 0
+        pv["counts"]["gt_diff"] = tot
+        pv["counts"]["union_gt_diff"] = tot
+        pv["counts"]["ft_match"] = 0
+        pv["counts"]["union_ft_match"] = 0
+        pv["counts"]["ft_diff"] = tot
+        pv["counts"]["union_ft_diff"] = tot
+    _expect_invariant_failure(_flip_all_gt_ft, "flipped all GT/FT comparisons in c1_full__compat_default to disagreements")
+    _expect_invariant_failure(
+        lambda b: b["historical_v1_q0_sweep_q50_parity"]["c3a_Df_q13"].__setitem__("sweep_q50_emitted_records", 0),
+        "historical SampleDf swept emitted-record count changed to zero",
+    )
+
+    committed_i201_json = HERE / "results/issue201_validation_summary.json"
+    if committed_i201_json.exists():
+        real_i201 = json.loads(committed_i201_json.read_text())
+        _assert_all_invariants(real_i201)
+        for mut_fn, mut_lbl in (
+            (lambda b: b["matched_fp_operating_points"]["c3a_Ep_q25"].pop("common_fp_ceilings"), "real JSON deleted common_fp_ceilings"),
+            (lambda b: b["common_denominator_stratifications"]["c1_nygc_50donors"]["compat_default"]["fitted_bg_support__1_single_support"].__setitem__(
+                "abstain_lowpower",
+                b["common_denominator_stratifications"]["c1_nygc_50donors"]["compat_default"]["fitted_bg_support__1_single_support"]["abstain_lowpower"] + 10,
+            ), "real JSON NYGC single-support +10 LowPower"),
+            (lambda b: b["direct_vs_reconstructed_parity"]["c1_full__compat_default"]["counts"].clear(), "real JSON cleared parity counts"),
+            (_flip_all_gt_ft, "real JSON flipped all 370,650 GT/FT comparisons"),
+            (lambda b: b["historical_v1_q0_sweep_q50_parity"]["c3a_Df_q13"].__setitem__("sweep_q50_emitted_records", 0), "real JSON SampleDf sweep emitted 382 -> 0"),
+        ):
+            bad_real = copy.deepcopy(real_i201)
+            mut_fn(bad_real)
+            try:
+                _assert_all_invariants(bad_real)
+                raise AssertionError(f"Expected committed summary mutation to fail: {mut_lbl}")
+            except AssertionError as exc:
+                if "Expected committed summary mutation to fail" in str(exc):
+                    raise
 
     # 3. Reviewer 2.B.3 unit check: FT=NoDepth (DP=0) MUST be classified as NoDepth, NEVER LowPower!
     rec_nodepth = {
