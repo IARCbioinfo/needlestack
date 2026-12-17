@@ -1,4 +1,17 @@
-The C++ script mpileup2readcounts has been originally written by Avi Ramu (original code here: https://github.com/gatoravi/mpileup2readcounts).
+Needlestack
 
-The R function glmrob.nb in bin/pileup_nbrr_caller_vcf.r has been originally written by William H. Aeberhard who kindly shared and helped modifying it (original code here: https://github.com/williamaeberhard/glmrob.nb). The method has been published in: 
-Aeberhard, W. H., Cantoni, E. and Heritier, S. (2014) Robust Inference in the Negative Binomial Regression Model with an Application to Falls Data. Biometrics (70), 920--931 (http://onlinelibrary.wiley.com/doi/10.1111/biom.12212/abstract).
+Matthieu Foll and Tiffany M. Delhomme led development of the original caller.
+Nicolas Alcala developed the tumour–normal mode and power calculation.
+Aurelie A. G. Gabriel contributed the alignment plots, Nextflow pipeline,
+pileup conversion and shell implementation.
+
+Avi Ramu wrote the original mpileup2readcounts converter used by v1.
+https://github.com/gatoravi/mpileup2readcounts
+
+William H. Aeberhard shared the original glmrob.nb R function and helped
+adapt it for Needlestack. See bin/glm_rob_nb.r for the historical fit.
+https://github.com/williamaeberhard/glmrob.nb
+
+Aeberhard WH, Cantoni E and Heritier S (2014). Robust Inference in the
+Negative Binomial Regression Model with an Application to Falls Data.
+Biometrics 70, 920–931. https://doi.org/10.1111/biom.12212

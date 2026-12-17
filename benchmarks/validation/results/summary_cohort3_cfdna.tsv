@@ -1,0 +1,17 @@
+run_id	truth_variants	tp	recall	sample_bf_fp	sample_bf_fp_per_mb	bg_lowvaf_calls_per_donor
+c3a_Ep_v1_default	73	13	0.17808	19	922.241	4.806
+c3a_Ep_v1_matched	73	13	0.17808	19	922.241	4.806
+c3a_Ep_v2_compat	73	13	0.17808	19	922.241	4.806
+c3a_Ep_v2_legacy	73	13	0.17808	19	922.241	4.806
+c3a_Ep_v2_profile	73	13	0.17808	19	922.241	3.556
+c3a_Ep_v2_compat_extra	73	22	0.30137	19	922.241	5.0
+c3a_Ep_v2_profile_extra	73	22	0.30137	19	922.241	3.75
+c3a_Df_v1_default	73	2	0.0274	21	1019.319	4.722
+c3a_Df_v1_matched	73	2	0.0274	21	1019.319	4.722
+c3a_Df_v2_compat	73	53	0.72603	19	922.241	4.806
+c3a_Df_v2_legacy	73	53	0.72603	19	922.241	4.806
+c3a_Df_v2_profile	73	53	0.72603	19	922.241	3.75
+c3a_Df_v2_compat_extra	73	61	0.83562	19	922.241	5.0
+c3a_Df_v2_profile_extra	73	61	0.83562	19	922.241	3.944
+c3a_Df_rehdr_v1_matched	73	53	0.72603	19	922.241	4.806
+c3a_Df_rehdr_v2_compat	73	53	0.72603	19	922.241	4.806

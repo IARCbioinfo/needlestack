@@ -1,0 +1,72 @@
+name: Native CLI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Release
+            compiler: g++
+            build: Release
+            flags: ''
+          - name: ASan and UBSan
+            compiler: clang++-18
+            build: Debug
+            flags: -O1 -fno-omit-frame-pointer -fsanitize=address,undefined
+          - name: TSan
+            compiler: clang++-18
+            build: Debug
+            flags: -O1 -fno-omit-frame-pointer -fsanitize=thread
+    name: ${{ matrix.name }}
+    env:
+      CXX: ${{ matrix.compiler }}
+      CXXFLAGS: ${{ matrix.flags }}
+      UBSAN_OPTIONS: halt_on_error=1
+      TSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ clang-18 libclang-rt-18-dev cmake pkg-config libboost-dev libhts-dev \
+            python3 samtools bcftools tabix bedtools r-base-core
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build }} -DBUILD_TESTING=ON
+          cmake --build build --parallel 2
+      - name: Test model and CLI
+        run: |
+          ctest --test-dir build -N | grep -q 'Test #.*: cli'
+          ctest --test-dir build --output-on-failure --timeout 180
+      - name: Run biological validation self-tests
+        if: matrix.name == 'Release'
+        run: |
+          for script in stage run issue201 evaluate; do
+              python3 -B "benchmarks/validation/${script}.py" --self-test
+          done
+
+  container:
+    name: Container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test the native image
+        run: docker build -f docker/native.Dockerfile -t needlestack:ci .
+      - name: Check the installed executable
+        run: docker run --rm needlestack:ci needlestack --version

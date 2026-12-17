@@ -1,249 +1,188 @@
-<img align="center" src="https://cloud.githubusercontent.com/assets/3366818/12507528/99afd6fa-c0f6-11e5-993b-5ac925d178fa.png" width="700">
+<p align="center">
+  <img src="assets/needlestack-logo.png" alt="Needlestack" width="60%"><img src="assets/needles.jpg" alt="A pile of sewing needles" width="11%">
+</p>
 
-## A multi-sample somatic variant caller
+# Needlestack 2
 
-<img align="center" src="https://cloud.githubusercontent.com/assets/3366818/10489240/7da79144-729c-11e5-8cb3-0225106d9b06.jpg" width="500">
+Needlestack detects rare SNVs and short indels by comparing samples sequenced with the same assay. We developed it to detect somatic mutations in deeply sequenced cell-free DNA. You can also use it with exome or whole-genome data and classify variants in tumour–normal pairs.
 
-[![Join the chat at https://gitter.im/iarcbioinfo/needlestack](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/iarcbioinfo/needlestack?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge) [![CircleCI](https://circleci.com/gh/IARCbioinfo/needlestack.svg?style=svg)](https://circleci.com/gh/IARCbioinfo/needlestack) [![Docker Hub](https://img.shields.io/badge/docker-ready-blue.svg)](https://hub.docker.com/r/iarcbioinfo/needlestack/)
+> [!NOTE]
+> **Reproducing a published analysis?** The original Nextflow pipeline is still available. The [2020 paper](https://doi.org/10.1093/nargab/lqaa021) specifies [v1.0](https://github.com/IARCbioinfo/needlestack/tree/v1.0) in the supplementary methods for somatic calling. The later [v1.1 release](https://github.com/IARCbioinfo/needlestack/tree/v1.1) is also available. Version 2 keeps the robust negative binomial model but changes read counting, scoring and filtering. See [Moving from v1](#moving-from-v1) before comparing results.
 
-A preprint describing needlestack is available on biorxiv: https://www.biorxiv.org/content/10.1101/639377v1
+For each candidate allele, Needlestack [estimates the background error rate and its variability](USAGE.md#scores-and-genotypes) across the cohort. It then asks how often sequencing errors alone would produce at least as many supporting reads as you observed in each sample, given its depth.
 
-Contact: follm@iarc.fr
+| Starting material | Command | Result |
+|---|---|---|
+| One indexed BAM or CRAM per sample and a reference FASTA | `needlestack call` | SNVs and simple indels, with genotypes, filters and optional tumour–normal classifications |
+| A multi-sample VCF or BCF with allele depths | `needlestack annotate` | The original records with a score for each sample and ALT allele where a model could be fitted |
 
-Jump over [here](https://github.com/IARCbioinfo/needlestack#usage) for a quick start!
+[Quick start](#quick-start) · [TP53 example](#try-it-on-tp53) · [User guide](USAGE.md) · [Nextflow](#parallel-execution) · [Releases](https://github.com/IARCbioinfo/needlestack/releases)
 
-Needlestack development is support by the US National Cancer Institute (grant number R21CA175979) and the French Institut national du cancer.
+## Choosing a cohort
 
-![Workflow representation](needlestack.png)
+Aim for **at least 20–25 samples** prepared, sequenced and aligned in the same way. A tumour and its matched normal alone provide too little information about sequencing errors. Include them in a larger series, even if you only need results for that pair.
 
-## WARNING
-Since the last release, we have harmonized our [pipelines](https://github.com/IARCbioinfo/IARC-nf) and the following option names changed:
-- `bam_folder` is now `input_bams` and accepts text file  
-- `fasta_ref` is now `ref`
-- `max_DP` is now `max_dp`
-- `out_folder` is now `output_folder`
-- `out_vcf` is now `output_vcf` and is now a mandatory argument
-- `out_annotated_vcf` is now `output_annotated_vcf`
-- `pairs_file` is now `tn_pairs`
-- `no_plots` is now `plots` (see the Detailed description section)
+By default, the samples used to estimate the background must have a median depth of at least 30 reads, with at least ten samples above 30. A sample with lower coverage can still receive a call. For whole genomes sequenced at about 30×, see [how to choose a depth threshold](USAGE.md#operating-guidance).
 
-## Description
+Differences between batches can look like rare variants. Conversely, a recurrent mutation can resemble background error. Needlestack can [exclude likely carriers from the fit](USAGE.md#common-alleles) while still scoring them. With fewer than 25 samples, check how many controls remain.
 
-Needlestack is an ultra-sensitive multi-sample variant caller for Next Generation Sequencing (NGS) data. It is based on the idea that analysing several samples together can help estimate the distribution of sequencing errors to accurately identify variants. It has been initially developed for somatic variant calling using very deep NGS data from circulating free DNA, but is also applicable to lower coverage data like Whole Exome Sequencing (WES) or even Whole Genome Sequencing (WGS). It is a highly scalable and reproducible pipeline thanks to the use of [nextflow](http://www.nextflow.io/) and [Docker](https://www.docker.com)/[Singularity](http://singularity.lbl.gov) container technologies.
+## Quick start
 
-Here is a summary of the method:
+To build from source, use a C++17 compiler, CMake 3.18 or later, pkg-config, HTSlib ≥ 1.17 and Boost headers ≥ 1.71. On Ubuntu 24.04 the packages are `g++ make cmake pkg-config libhts-dev libboost-dev`. On macOS, install the command line tools and the Homebrew packages `cmake pkg-config boost htslib`.
 
-- At each position and for each candidate variant, we model sequencing errors using a negative binomial regression with a linear link and a zero intercept. The data is extracted from the BAM files using [samtools](http://www.htslib.org).
-- Genetic variants are detected as being outliers from the error model. To avoid these outliers biasing the regression we use a robust estimator for the negative binomial regression (published [here](http://www.ncbi.nlm.nih.gov/pubmed/25156188) with code available [here](https://github.com/williamaeberhard/glmrob.nb)).
-- We calculate for each sample a p-value for being a variant (outlier from the regression) that we further transform into q-values to account for multiple testing.
+Start in the root of this checkout or unpack a **v2** source archive from [GitHub Releases](https://github.com/IARCbioinfo/needlestack/releases). Use a fresh build directory when changing versions.
 
-Note that needlestack is not performing a re-assembly of reads to determine haplotypes as some other modern variant callers are doing ([Mutect2](https://gatkforums.broadinstitute.org/gatk/discussion/11076/local-re-assembly-and-haplotype-determination-haplotypecaller-mutect2), Strelka2 etc.). For this reason we recommend using [ABRA2](https://github.com/mozack/abra2), a realigner for NGS data, before running needlestack. We also host a [nextflow pipeline for ABRA2](https://github.com/IARCbioinfo/abra-nf).
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 4
+export PATH="$PWD/build:$PATH"
+needlestack --version
+needlestack --help
+```
 
-The detection of a variant can be visualized graphically. Here are two examples of a variant detected, one from a series of samples with a coverage of 120X (left) and one with a very high coverage (50000X, right). Each dot represents a sequenced sample colored according to its [Phred scale](https://en.wikipedia.org/wiki/Phred_quality_score) q-value. The black regression line shows the estimated sequencing-error rate along with the 99% confidence interval (black dotted lines) containing samples. Colored-dotted lines correspond to the limits of regions defined for different significance q-value thresholds. In both case one sample appears as outlier from the regression (in red), and is therefore classified as carrying the given mutation. Note that the position on the left has a high error rate, while the position on the right has a very low error rate, allowing the detection of a variant with a tiny allelic fraction (0.025%).
-![Example of an alignment plot](reg_ex.png "Example of an regression plot")
+For v2.0.0, check that the version line starts with `needlestack 2.0.0`. To install the executable, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. Alternatively, [run Needlestack in a container](USAGE.md#containers). Calling and annotation run without R, samtools or Nextflow.
 
-## Dependencies
+### Try it on TP53
 
-Needlestack works under most Linux distributions and Apple OS X.
+This example uses 93 public exome samples from the [1000 Genomes Project](https://github.com/mfoll/NGS_data_test/tree/dc302c0ba5757c0c712dd7f962b85cf2d44b6727/1000G_CEU_TP53). Install bcftools for the indexing and filtering steps. Start in a directory where `example-data` and the output files do not already exist.
 
-1. This pipeline is based on [nextflow](https://www.nextflow.io). As we host several nextflow pipelines, we have centralized the common information in the [IARC-nf](https://github.com/IARCbioinfo/IARC-nf) repository. Please read it carefully as it contains essential information for the installation, basic usage and configuration of nextflow and our pipelines.
+```sh
+git clone --depth 1 https://github.com/mfoll/NGS_data_test.git example-data
+d=example-data/1000G_CEU_TP53
+mkdir -p results
+needlestack call -t 4 -f "$d/17.fasta.gz" -L "$d/TP53_all.bed" \
+    -o results/tp53.vcf.gz "$d"/BAM/*.bam
+bcftools index results/tp53.vcf.gz
+bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%FILTER\t%INFO/WARN\n' results/tp53.vcf.gz
+```
 
-2. External software:
- - [bedtools](http://bedtools.readthedocs.org/en/latest/)
- - [samtools](http://www.htslib.org)
- - [R](https://www.r-project.org) with Rscript
- - Compile the file *`mpileup2readcounts.cc`* located [here](https://github.com/IARCbioinfo/mpileup2readcounts)
- - Add the previous tools to your path (executables are assumed to be respectively called `samtools`, `Rscript` and `mpileup2readcounts`)
- - Optionally, the bioconductor packages required for the alignments plots (see the Detailed description section)
+With the default settings you should see **11 PASS records**. The summary on stderr reports 7,148 positions and 65 fits. To see which samples carry the T>C substitution at position 7,578,210, run
 
-You can avoid installing all the external software by using [Docker](https://www.docker.com) or [Singularity](http://singularity.lbl.gov). See the [IARC-nf](https://github.com/IARCbioinfo/IARC-nf) repository for more information. Warning: the docker/singularity containers don't include the bioconductor packages needed to plot alignments.
+```sh
+bcftools query -r 17:7578210-7578210 -i 'GT="alt"' \
+    -f '[%SAMPLE\t%GT\t%FT\t%DP\t%AO\t%AF\t%QVAL\n]' results/tp53.vcf.gz
+```
 
-To use needlestack without nextflow, in addition to the previous tools, download the files in this [bin](https://github.com/IARCbioinfo/needlestack/tree/gabriela_cpp/bin) directory and add them to your path. See the Usage section to run needlestack without nextflow.
+You should see three samples. In NA07357, 18 of 41 reads support C. NA12413 has the highest sample score (`QVAL`), which sets the site `QUAL` to 339.
 
+| Sample | GT | FT | Depth | C reads | C fraction | QVAL (rounded) |
+|---|---|---|---:|---:|---:|---:|
+| NA07357 | 0/1 | PASS | 41 | 18 | 44% | 167 |
+| NA12413 | 0/1 | PASS | 207 | 94 | 45% | 339 |
+| NA12763 | 0/1 | PASS | 35 | 19 | 54% | 187 |
 
-## Input
-| Type      | Description     |
-|-----------|---------------|
-| [BAM files](https://samtools.github.io/hts-specs/)  | BAM files (called `*.bam`) grouped in a single folder or described in a text file (one BAM path per line) along with their [index files](http://www.htslib.org/doc/samtools.html) (called `*.bam.bai` or `*.bai`). A minimum of 20 BAM files is recommended. |
-| [fasta file](https://en.wikipedia.org/wiki/FASTA_format)  |A reference fasta file (eventually compressed with [bgzip](http://www.htslib.org/doc/tabix.html)) along with its [faidx index](http://www.htslib.org/doc/faidx.html) (and `*.gzi` faidx index if compressed). |
-| [bed file](https://genome.ucsc.edu/FAQ/FAQformat.html#format1) | Optional input file. Otherwise the variant calling is performed on the whole reference provided.|
+To plot this substitution, pipe the record to the [plotting script](examples/plot.R) from the source checkout. This step requires base R.
 
-A sample dataset is available [here](https://github.com/mfoll/NGS_data_test.git) for testing.
+```sh
+bcftools view -r 17:7578210-7578210 results/tp53.vcf.gz |
+    Rscript examples/plot.R results/tp53.pdf
+```
 
-## Parameters
+<p align="center">
+  <img src="assets/tp53.png" width="540" alt="TP53 at 17:7578210. Three samples have 18, 19 and 94 reads supporting C, well above the counts predicted by the error model.">
+</p>
 
-Type `--help` to get the full list of options. All parameters are prefixed with a double-dash like in `--help`.
-
-  * #### Mandatory
-
-| Name      | Example value | Description     |
-|-----------|---------------|-----------------|
-| `input_bams` |  `BAM/` or `bams.txt`| Folder containing the BAM files |
-| `ref`   |        `fasta_name.fa`   | Reference fasta file  |
-| `output_vcf`   | `vcf_name.vcf` | Name of the output VCF file generated by needlestack |
-
-  * #### Optional
-
-| Name      | Default value | Description     |
-|-----------|---------------|-----------------|
-| `min_dp` \*    |            `30` | Minimum median coverage to consider a site. In addition, at least 10 samples have to be covered by `min_dp`. |
-| `min_ao` \*| `3` | Minimum number of non-ref reads in at least one sample to consider a site |
-| `min_af` \* | `0` | Minimum allelic fraction in at least one sample to consider a site |
-| `nsplit` | `1` | Split the bed file in nsplit pieces and run in parallel |
-| `min_qval` | `50` | qvalue threshold in [Phred scale](https://en.wikipedia.org/wiki/Phred_quality_score) to consider a variant |
-| `sb_type` | `SOR` | Strand bias measure, either `SOR`, `RVSB` or `FS` |
-| `sb_snv` | `100` or `1000` | Strand bias threshold for SNVs. The default of 100 (1000 if `sb_type` is `FS`) means no filter |
-| `sb_indel` | `100` or `1000` | Strand bias threshold for indels. The default of 100 (1000 if `sb_type` is `FS`) means no filter|
-| `map_qual` | `0` | Min mapping quality (passed to `samtools`) |
-| `base_qual` | `13` | Min base quality (passed to `samtools`) |
-| `max_dp` | `50000` | Downsample coverage per sample (passed to `samtools`) |
-| `plots` | `SOMATIC` if `tn_pairs` provided, `ALL` if not | Creates pdf plots of regressions in the output. To remove plots set `--plots` to `NONE` (See *Plot options* paragraph).|
-| `genome_release` |  - | Reference genome for the annotions on the alignments plots. Examples: *`Hsapiens.UCSC.hg19`*, *`Hsapiens.UCSC.hg18`*, *`Hsapiens.UCSC.hg38`*, *`Mmusculus.UCSC.mm10`*. The right terminology is described below (*Plot options* paragraph). WARNING: this option is mandatory if the `--do_alignments` flag is used|
-| `output_folder` | --bam_folder | Output folder, by default equals to the input bam folder |
-| `bed` |  - | BED file containing a list of regions (or positions) where needlestack will perform variant calling |
-| `region` |  - | A region in format CHR:START-END where calling should be done |
-| `tn_pairs` | - | A tab-delimited file containing two columns (normal and tumor sample names) for each sample in line. This enables matched tumor/normal pair calling features (see below) |
-| `sigma_normal` | `0.1` | Sigma parameter for negative binomial modeling of expected germline allelic fraction. We strongly recommend not to change this parameter unless you really know what it means |
-| `min_af_extra_rob` | `0.2` | Minimum allelic fraction to exclude a sample at a position for extra-robust regression |
-| `min_prop_extra_rob` | `0.1` | Minimum proportion of samples having an allelic fraction to be excluded from extra-robust regression |
-| `max_prop_extra_rob` | `0.8` | Maximum proportion of samples having an allelic fraction to be excluded from extra-robust regression |
-| `power_min_af` | | Allelic fraction used to classify genotypes as 0/0 or ./. depending of the power to detect a variant at this fraction (see below) |
-| `input_vcf` | | A VCF file (from GATK) where calling should be done. Needlestack will extract DP and AO from this VCF (DP and AD fields) and annotate it with phred q-value score (`FORMAT/QVAL` field), error rate (`INFO/ERR`) and over-dispersion sigma parameter (`INFO/SIG`). WARNING: by default, only works with split (coreutils) version > 8.13 |
-
-\* Caution: `min_dp`, `min_ao` and `min_af` are position-based filters, which means that needlestack might still identify a variant with an allelic fraction lower than `min_af` in a sample if at the same position, another sample has an allelic fraction larger than `min_af`.
-
-By default, if neither `--bed` nor `--region` are provided, needlestack runs on the whole reference genome provided, building a bed file from fasta index.
-If `--bed` and `--region` are both provided, it runs on the region only.
-
-  * #### Flags
-
-Flags are parameters without value.
-
-| Name      | Description     |
-|-----------|-----------------|
-| `help`    | Display help |
-| `all_SNVs` | Output all SNVs, even when no variant is detected |
-| `extra_robust_gl` | Perform extra-robust regression (useful for common germline SNPs, see below) |
-| `no_labels` | No label for the outliers on regression plots |
-| `no_indels` | Do not perform variant calling for insertions and deletions |
-| `no_contours` | Do not plot q-values contours (for q-value threshold={10,30,50,70,100} by default) and do not plot minimum detectable allelic fraction as a function function of coverage |
-| `use_file_name` | Use the bam file names as sample names. By default the sample name is extracted from the bam file `SM` tag |
-| `do_alignments` | Add alignments plots to the pdf plots of regressions |
+Each point represents one sample. The three red points stand out above the fitted background. The sample at the upper right is `NA12413`, with 94 C reads out of 207. Add `--labels` before the PDF filename to show sample names. See [how to read the plot](USAGE.md#reading-a-regression-plot).
 
 ## Usage
 
-1. Optionally download a sample dataset.
+### Call variants from alignments
 
-	```bash
-	git clone --depth=1 https://github.com/IARCbioinfo/data_test
-	```
+Use coordinate-sorted, indexed alignments and the indexed FASTA used for alignment. The contig names and lengths must match. Needlestack counts the events in the alignments without local haplotype assembly. See [read filtering, realignment and BAQ](USAGE.md#read-counts).
 
-2. Run the pipeline using nextflow (here using docker).
+By default, each file supplies one unique sample name from the read group `SM` tag. Use `--use-file-name` to take the name from the filename instead.
 
-	```bash
-	cd data_test
-	nextflow run iarcbioinfo/needlestack -with-docker \
-                     --bed BED/TP53_all.bed \
-                     --input_bams BAM/BAM_multiple/ \
-                     --ref REF/17.fasta \
-                     --output_vcf all_variants.vcf 
-	```
+```sh
+mkdir -p results
+needlestack call -f reference.fa -L panel.bed -t 8 -o results/calls.vcf.gz cohort/*.bam
+bcftools index results/calls.vcf.gz
+```
 
-	You will find a [VCF file](https://samtools.github.io/hts-specs/) called `all_variants.vcf` in the `BAM_multiple/` folder once done.
+Use `-b samples.txt` for a list of paths, one per line. A relative path in this list starts in the **working directory**. Choose either a BED file (`-L`) or a region (`-r 17:7572815-7579962`). Omitting both scans the entire reference.
 
-	The first time it will take more time as the pipeline will be downloaded from github and the docker container from [dockerhub](https://hub.docker.com/r/iarcbioinfo/needlestack/).
+To classify tumour–normal pairs, add `--pairs pairs.tsv`. Use the same names as in the alignments. Include a shared normal only once among the input files, even if it appears in several rows.
 
-	Official releases can be found [here](https://github.com/iarcbioinfo/needlestack/releases/). There is a corresponding official [docker container](https://hub.docker.com/r/iarcbioinfo/needlestack/) for each release and one can run a particular version using (for example for v0.3):
-	```bash
-	nextflow run iarcbioinfo/needlestack -r v0.3 -with-docker \
-		        --bed BED/TP53_all.bed --bam_folder BAM/BAM_multiple/ --fasta_ref REF/17.fasta --out_vcf all_variants.vcf
-	```
-It is also possible to run the pipeline without nextflow (not recommended) using the `needlestack.sh`. Here on the example dataset downloaded above:
-	```bash
-	cd data_test/
-	needlestack.sh --region=17:7572814-7573814 --bam_folder=BAM/BAM_multiple --ref=REF/17.fasta --output_vcf=all_variants.vcf
-	```
+```text
+TUMOR        NORMAL
+P01_PRIMARY  P01_BLOOD
+P01_RELAPSE  P01_BLOOD
+P02_PRIMARY  NA
+```
 
-## Output
-  | Type      | Description     |
-  |-----------|---------------|
-  | [VCF file](https://samtools.github.io/hts-specs/)  | File containing all the variants detected. It contains a header of meta-information and data lines containing information about each variant position |
-  | PDF files    | For each variant detected a pdf is generated, this pdf file contains the regression plots and alignments plots if the --do_alignments flag is used |
+A tumour call can be `SOMATIC` if the matched normal is negative and has enough power to detect a germline variant. If the normal is missing, underpowered or fails a filter, the tumour status is `UNKNOWN`. See [paired results and contamination warnings](USAGE.md#tumour-and-normal-pairs).
 
+### Annotate an existing VCF or BCF
 
-## Detailed description
+```sh
+needlestack annotate -t 4 -o scored.bcf cohort.vcf.gz
+bcftools query -f '%CHROM\t%POS\t%ALT\t%INFO/FIT[\t%SAMPLE\t%QVAL\t%QVAL_INV]\n' scored.bcf
+```
 
-### Germline, somatic, matched Tumor-Normal pairs calling and contamination
+The query prints each sample’s name, QVAL and QVAL_INV. The input must contain integer `FORMAT/AD` counts in REF, ALT order. `FORMAT/DP` is optional. The model uses the larger of DP and the sum of AD, so depth from competing alleles is retained if you split a multiallelic site and keep DP. [See the worked example](USAGE.md#annotation-depth).
 
-When using matched tumor/normal, Needlestack can classify variants (VCF `FORMAT/STATUS` field) according to the following table:
-![Status Table](STATUS_TABLE.png)
+`annotate` adds scores in ALT order. The original caller's QUAL, FILTER, INFO/AF, genotypes and read counts stay unchanged. To select by Needlestack evidence, use the new sample scores. The QUAL filter below applies to **`call` output only**.
 
-For this, one need to provide a tab-delimited file containing two columns with normal and tumor sample names using the `--tn_pairs` option. The first line of this file is a header with `TUMOR` and `NORMAL` keywords. When one normal or one tumor is missing, one can write `NA`. In this mode, the parameter `power_min_af` defines the allelic fraction in the tumor one is trying to detect to classify genotypes as `./.` or `0/0` depending on the power to detect this allelic fraction. Variants found as somatic in a tumor, but germline in another sample of the series will be flagged as `POSSIBLE_CONTAMINATION`. We found this particularly important, as needlestack is very sensitive to low allelic fractions, to filter out contamination among samples, coming for example from pooled exome capture.
+### Filtering by QUAL
 
-In other cases (when there is no `--tn_pairs` parameter defined), genotypes are defined as `./.` or `0/0` assuming one is looking for allelic fractions expected for germline variants (negative binomial distribution centered at 0.5 with over-dispersion parameter sigma=`sigma_normal`, with `sigma_normal=0.1` by default). If you are looking for somatic variants without matched-normal and assuming you are interesting to correctly distinguish `./.` and `0/0`genotypes, you can set the `power_min_af` parameter to the lowest allelic fraction of somatic variants you are interested with (and your coverage allows you to find).  Note that this is by far not the most common situation, and that in most cases you don't have to worry about the `power_min_af` parameter.
+```sh
+bcftools view -f PASS -i 'QUAL>=80' results/tp53.vcf.gz
+```
 
-### Plot options
+This retains eight of the 11 TP53 records. **Filter on PASS and QUAL together.** On a PASS site, the strongest accepted call sets QUAL. A filtered site can retain a high score for diagnosis. QUAL ranks the evidence for a call. It does not give the probability that the allele is absent.
 
-#### Two options to consider:
+For each sample, check `GT` and `FT`. Even on a PASS site, some samples may have no usable genotype. `FT=PASS` can also describe a well-supported negative result.
 
-1. `--plots`:
-	* `SOMATIC`: produce pdf regression plots (like in the description above) only for somatic variants (option not available in the annotation mode). Default value when using matched tumor/normal.
-	* `ALL`: produce pdf regression plots for all variants. Default value when not using matched tumor/normal or when using annotation mode.
-	* `NONE`: remove pdf regression plots from the output.
+- `QVAL` scores excess ALT reads on a Phred scale. The default threshold is 65. At [inverted sites](USAGE.md#common-alleles) (`INV_REF`), check `QVAL_INV` for excess **REF** reads.
+- `FORMAT/AF` is the sample's ALT read fraction. `INFO/NS_CALL_FRAC` is the fraction of covered samples called for the tested allele. Neither estimates population allele frequency.
 
-2. `--do_alignments`: To add the alignments plots after the regression plots. If this flag is used, the name of the reference genome (`--genome_release` option) needs to be provided to choose the correct annotation (See *`--genome_release` option* below).
+See [scores and genotypes](USAGE.md#scores-and-genotypes) for the calculation and [the benchmarks](benchmarks/README.md#what-qual-measures) for the limits of this interpretation.
 
-The following [bioconductor](https://bioconductor.org/) packages need to be installed for plotting the alignments:
+### Fit diagnostics
 
-- The [Gviz](https://bioconductor.org/packages/release/bioc/html/Gviz.html) package
-- An [Annotation package for TxDb objects](http://bioconductor.org/packages/release/BiocViews.html#___TxDb).
-- A [Genome wide annotation](https://bioconductor.org/packages/release/BiocViews.html#___OrgDb), it contains mappings between Entrez Gene identifiers and GenBank accession numbers. Examples: the Genome wide annotation package for Human: *`org.Hs.eg.db`* and for the mouse: *`org.Mm.eg.db`*.
+Check `INFO/FIT` and `INFO/WARN` on calls you plan to follow up. For example, the TP53 call at `17:7577644` passes with a high score but carries `ZERO_BACKGROUND`. After excluding six likely carriers, the other 87 samples had no G reads. The data tell us little about how often errors at this position occur in clusters.
 
-Example: If the hg19 release of the human genome is used, the following packages should be installed: *`Gviz`*, *`TxDb.Hsapiens.UCSC.hg19.knownGene`* (hg18 and hg38 UCSC version can also be used) and *`org.Hs.eg.db`*
+Use the default `compat` solver for routine calling. To see how sensitive a call is to the estimated background, repeat the analysis on the same cohort with `--solver profile`. This can leave genuine variants uncalled. The [worked example](USAGE.md#checking-a-call-with-profile) shows how to distinguish a disagreement between fits from a lack of background evidence.
 
-These packages exist for other organisms than Human but have not been tested. One can for example generate the alignments plot for mouse data by installing *`TxDb.Mmusculus.UCSC.mm10.knownGene`* (mm9 UCSC version can also be used) and *`org.Mm.eg.db`*. For the other organisms the packages need to have the same nomenclature as the ones listed above.
+## Parallel execution
 
-The `--genome_release` option needs to be provided and corresponds to the TxDb annotation package name without its prefix and suffix. For the hg19 release of the human genome, one needs to set `--genome_release` to *`Hsapiens.UCSC.hg19`*.
-Note that the packages chosen for the annotations are compatible with the UCSC notations since most of the Gviz fonctionalities can handle these notations. The reference genome used for the BAM alignments can be based on GENCODE, UCSC or ENSEMBL genome varieties.
+**Split the genome, keep the cohort together.** Splitting samples changes the estimated background (and any per-site multiple-testing adjustment). For one machine, use `-t`. Separate jobs can each process a different `--shard I/N`.
 
-Warning: the docker/singularity containers don't include the bioconductor packages needed to plot alignments.
+With Nextflow and both `needlestack` and `bcftools` on the task PATH, run the [DSL2 workflow](examples/nextflow/main.nf) from the v2 checkout. Use a fresh output directory.
 
-![Example of an alignment plot](alignments.png "Example of an alignment plot")
+```sh
+nextflow run . --ref reference.fa --bams cohort --bed panel.bed \
+    --parts 8 --threads 4 --outdir nf-results
+```
 
-The alignment plot represents from top to bottom:
-- Chromosome representation: a red vertical line shows the position of the variant.
-- Genomic axis associated with the alignment.
-- BAM alignment(s) (50 bases on both sides of the variant): the variant position is highlighted in red. Note that insertions and deletions are [not currently supported](https://support.bioconductor.org/p/95750/) by Gviz.
-- The reference genome: the variant position is highlighted in red.
-- Genome annotation: the yellow blocks represent exons, the variant position is highlighted in red. The annotation is represented only if the variant is not in an intergenic region.
-- Zoom-out on the genome annotation: representation of the whole gene with its name on the left side. The annotation is represented only if the variant is not in an intergenic region. A red vertical line shows the position of the variant.
-- Genomic axis corresponding to the previous gene annotation. A red vertical line shows the position of the variant.
+This writes `nf-results/needlestack.vcf.gz` and its CSI index. [Running on a cluster](USAGE.md#parallel-execution) covers manifests, output order, memory and file limits.
 
-### Common variants
+## Moving from v1
 
-Needlestack is designed to identify rare variants (i.e. only a few samples in your set of samples have a particular variant), because of the robust regression used. Therefore, common SNPs (>10%) or strong somatic hotspots will be missed. The optional `extra_robust_gl` can overcome partially this issue for common germline mutations: it first discard high allelic fraction (>20%, assuming these are likely true variants) before fitting the regression model when between 10% and 50% of sample have such a high allelic fraction. A flag is written in the VCF `INFO/WARN` field when this happened (`EXTRA_ROBUST_GL`). Additionally, when an other allele than the reference allele is the most common, it is taken as the reference allele and a flag is also written in the VCF (`INFO/WARN=INV_REF`).
+| In the Nextflow v1.1 workflow | In v2 |
+|---|---|
+| `--input_bams cohort --ref reference.fa` | `needlestack call -f reference.fa cohort/*.bam` or use `-b samples.txt` |
+| `--output_folder results --output_vcf calls.vcf` | `-o results/calls.vcf`. Create the parent directory first. |
+| `--input_vcf` and `--output_annotated_vcf` | `needlestack annotate -o scored.bcf input.vcf.gz` |
+| `--bed` or `--region` | `-L` or `-r`. Choose one. |
+| `--tn_pairs` and `--nsplit` | `--pairs` and either `-t` or `--shard I/N` |
+| Automatic PDF reports | Select records and run `examples/plot.R` separately. |
 
-### Strand bias
+Before comparing results from the two versions, check three things.
 
-For conventional variant callers, GATK WES/WGS [recommended values](http://gatkforums.broadinstitute.org/discussion/5533/strandoddsratio-computation) for SOR strand bias are SOR < 4 for SNVs and < 10 for indels. We haven't found this particularly useful, but a more detailed evaluation is necessary. For amplicon based targeted sequencing, RVSB>0.85 seems to reduce some errors. There is no hard filter by default as this is easy to do afterward using [bcftools filter](http://samtools.github.io/bcftools/bcftools.html#filter) command.
+- **Scores and filters.** Version 2 uses unadjusted sample scores with a threshold of 65. Version 1.1 used a per-allele Benjamini–Hochberg adjustment and a threshold of 50. Version 2 also excludes likely carriers when estimating errors and applies stricter strand filters.
+- **Coordinates and depth.** BED `17 100 200` selects positions 101 through 200 in v2. The v1.1 splitter selected 100 through 199. The old 50,000-read cap is gone. Indel depth counts informative junctions.
+- **Genotypes and pairs.** Version 2 uses read-count likelihoods to distinguish heterozygous and homozygous calls. An underpowered or filtered normal can leave a tumour call `UNKNOWN`. For the fraction of samples called, replace the old `INFO/AF` with `INFO/NS_CALL_FRAC`.
 
-## Contributions
+Use `--legacy-model` to compare v1.1 statistical settings on the same v2 counts. `--solver legacy` alone changes only the numerical fit. For historical read counts and workflow behaviour, use the [original pipeline](LEGACY.md).
 
-  | Name      | Email | Description     |
-  |-----------|---------------|-----------------|
-  | Matthieu Foll*    |          follm@iarc.fr | Lead developer, contact for support |
-  | Tiffany Delhomme*    |            delhommet@students.iarc.fr | Main developer, contact for support |
-  | Nicolas Alcala  |   alcalan@fellows.iarc.fr | tumor/normal pair mode, power calculation |
-  | Aurelie Gabriel  |   gabriela@students.iarc.fr | Alignment plot, nextflow pipeline, mpileup2readcounts, bash version |
+See the [migration guide](USAGE.md#moving-from-v1), [changelog](CHANGELOG.md) and [comparisons on public sequencing data](benchmarks/README.md#biological-validation-and-v200-calibration).
 
-## References
+## Citation and support
 
-- Needlestack: an ultra-sensitive variant caller for multi-sample next generation sequencing data
-Tiffany M. Delhomme, Patrice H. Avogbe, Aurelie A.G. Gabriel, Nicolas Alcala, Noemie Leblay, Catherine Voegele, Maxime Vallee, Priscilia Chopard, Amelie Chabrier, Behnoush Abedi-Ardekani, Valerie Gaborieau, Ivana Holcatova, Vladimir Janout, Lenka Foretova, Sasa Milosavljevic, David Zaridze, Anush Mukeriya, Elisabeth Brambilla, Paul Brennan, Ghislaine Scelo, Lynnette Fernandez-Cuesta, Graham Byrnes, Florence Le Calvez-Kelm, James D D. McKay, Matthieu Foll
-bioRxiv 639377; doi: https://doi.org/10.1101/639377. https://www.biorxiv.org/content/10.1101/639377v1
+Delhomme TM et al. [Needlestack: an ultra-sensitive variant caller for multi-sample next generation sequencing data](https://doi.org/10.1093/nargab/lqaa021). *NAR Genomics and Bioinformatics* 2(2), lqaa021 (2020). The robust estimator derives from [Aeberhard, Cantoni and Heritier](https://doi.org/10.1111/biom.12212).
 
-Needlestack has been used in these papers:
-- Urinary TERT promoter mutations as non-invasive biomarkers for the comprehensive detection of urothelial cancer
-Avogbe et al. 2019 [EBioMedicine](https://www.ebiomedicine.com/article/S2352-3964(19)30305-6/fulltext).
-- Fernandez-Cuesta L, Perdomo S, Avogbe PH, Leblay N, Delhomme TM, Gaborieau V, Abedi-Ardekani B, Chanudet E, Olivier M, Zaridze D, Mukeria A, Vilensky M, Holcatova I, Polesel J, Simonato L, Canova C, Lagiou P, Brambilla C, Brambilla E, Byrnes G, Scelo G, Le Calvez-Kelm F, Foll M, McKay JD, Brennan P. Identification of Circulating Tumor DNA for the Early Detection of Small-cell Lung Cancer. [EBioMedicine](http://www.sciencedirect.com/science/article/pii/S2352396416302894). 2016 Aug;10:117-23. doi: [10.1016/j.ebiom.2016.06.032](http://dx.doi.org/10.1016/j.ebiom.2016.06.032). Epub 2016 Jun 25. PubMed PMID: [27377626](https://www.ncbi.nlm.nih.gov/pubmed/27377626); PubMed Central PMCID: [PMC5036515](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5036515/).
-- Le Calvez-Kelm F, Foll M, Wozniak MB, Delhomme TM, Durand G, Chopard P, Pertesi M, Fabianova E, Adamcakova Z, Holcatova I, Foretova L, Janout V, Vallee MP, Rinaldi S, Brennan P, McKay JD, Byrnes GB, Scelo G. KRAS mutations in blood circulating cell-free DNA: a pancreatic cancer case-control. [Oncotarget](http://www.impactjournals.com/oncotarget/index.php?journal=oncotarget&page=article&op=view&path%5b%5d=12386). 2016 Nov 29;7(48):78827-78840. doi: [10.18632/oncotarget.12386](https://doi.org/10.18632/oncotarget.12386). PubMed PMID: [27705932](https://www.ncbi.nlm.nih.gov/pubmed/27705932); PubMed Central PMCID: [PMC5346680](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5346680/).
+Studies using the original caller include analyses of [circulating tumour DNA in small-cell lung cancer](https://doi.org/10.1016/j.ebiom.2016.06.032), [KRAS mutations in plasma from a pancreatic cancer case-control study](https://doi.org/10.18632/oncotarget.12386) and [urinary TERT promoter mutations in urothelial cancer](https://doi.org/10.1016/j.ebiom.2019.05.004).
+
+The original work received support from the US National Cancer Institute (R21CA175979) and the French Institut national du cancer (TABAC 17-022). See [contributors](AUTHORS.txt) and the [GPL license](LICENSE.txt).
+
+For help, [open an issue](https://github.com/IARCbioinfo/needlestack/issues) with `needlestack --version`, the command, the error message and a minimal example without patient identifiers. Maintainers can follow the [release checklist](RELEASING.md).

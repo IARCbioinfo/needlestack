@@ -1,0 +1,4 @@
+sample	seqc2_library	sra_run	preparation	nominal_sample_a_fraction	empirical_median_vaf_multiplier	source_url
+SEQC2_SampleBf_0pct	SampleBf_ROC2_ST20_25ng_LIB3	SRR13209642	100% Sample B (negative background control, 0% Sample A)	0.00	0.00000	http://ftp.sra.ebi.ac.uk/vol1/run/SRR132/SRR13209642/SampleBf_ROC2_ST20_25ng_LIB3.position_deduplicated.bam
+SEQC2_SampleEp_lowVAF	SampleEp_ROC2_ST21_25ng_LIB1	SRR13209596	Sample E: 4% Sample A spiked into 96% Sample B (0.1%-0.5% somatic VAF)	0.04	0.04999	http://ftp.sra.ebi.ac.uk/vol1/run/SRR132/SRR13209596/SampleEp_ROC2_ST21_25ng_LIB1.position_deduplicated.bam
+SEQC2_SampleDf_ultralowVAF	SampleDf_ROC2_ST20_25ng_LIB1	SRR13209610	Sample D: 20% Sample A spiked into 80% Sample B (0.4%-2.5% somatic VAF; legacy filename retained for BAM path compatibility)	0.20	0.23459	http://ftp.sra.ebi.ac.uk/vol1/fastq/SRR132/010/SRR13209610/SRR13209610_1.fastq.gz;http://ftp.sra.ebi.ac.uk/vol1/fastq/SRR132/010/SRR13209610/SRR13209610_2.fastq.gz
