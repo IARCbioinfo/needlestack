@@ -6,12 +6,12 @@ The [v1.1 release](https://github.com/IARCbioinfo/needlestack/releases/tag/v1.1)
 
 1. Choose a version `X.Y.Z`. In [CMakeLists.txt](CMakeLists.txt) set `project(needlestack VERSION X.Y.Z ...)` and change the default of `NEEDLESTACK_DEV_BUILD` to `OFF` in the release commit. Fresh source builds and the native Docker build then use the same version. The executable and VCF `##source` line both use this setting. Keep it `ON` during development. Do not edit the historical scripts in `bin/` or `needlestack.nf`.
 2. Replace the Unreleased heading in [CHANGELOG.md](CHANGELOG.md) with the version and release date. Link to the previous tag comparison, describe any migration steps and update the status and installation instructions in [README.md](README.md). Check [USAGE.md](USAGE.md) against `needlestack --help`. Give the exact tested image name and tag once available.
-3. Review the [validation results](benchmarks/README.md), open [validation questions](https://github.com/IARCbioinfo/needlestack/issues/201) and known limitations with the maintainers. Record which assays and inputs were tested. A passing build alone cannot establish sensitivity or false-positive rates.
-4. Open a pull request against `master`. Check the [GitHub Actions workflow](.github/workflows/ci.yml) on the proposed revision. The required jobs are Release, ASan and UBSan, TSan and Container. They run tests and build a local image. They do not publish artifacts. No CircleCI deployment, beta branch deletion or change to branch protection is needed.
+3. Review the [validation results](benchmarks/README.md), [solver and genotype comparisons](https://github.com/IARCbioinfo/needlestack/issues/201#issuecomment-7788275152) and known limitations with the maintainers. Record which assays and inputs were tested. A passing build alone cannot establish sensitivity or false-positive rates.
+4. Open a pull request against `master`. Check the [GitHub Actions workflow](.github/workflows/ci.yml) on the proposed revision. Confirm the changelog date matches the intended publication date. If it changes, update it before tagging and rerun CI. The required jobs are Release, ASan and UBSan, TSan and Container. They run tests and build a local image. They do not publish artifacts. No CircleCI deployment, beta branch deletion or change to branch protection is needed.
 
 ## Test the exact revision
 
-Start in a clean checkout. Use a fresh build directory so an old CMake cache cannot hide the default version. Install the [build dependencies](README.md#quick-start), Python 3.10+, samtools and bcftools **before** configuring. Install R for the plot test and the separate comparisons.
+Start in a clean checkout. Use a fresh build directory so an old CMake cache cannot hide the default version. Install the [build dependencies](README.md#quick-start), Python 3.10+, samtools and bcftools **before** configuring. Install tabix and bedtools for the validation self-tests. Install R for the plot test and the separate comparisons.
 
 ```sh
 set -eu

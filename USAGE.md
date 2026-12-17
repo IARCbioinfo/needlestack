@@ -2,7 +2,7 @@
 
 See the [TP53 example](README.md#try-it-on-tp53) for a first run. `needlestack --help` lists all flags and defaults.
 
-[Moving from v1](#moving-from-v1) · [Read counts](#read-counts) · [Annotation](#annotation-depth) · [Scores](#scores-and-genotypes) · [Pairs](#tumour-and-normal-pairs) · [Warnings](#fit-diagnostics) · [Parallel runs](#parallel-execution) · [Containers](#containers) · [Files and streams](#files-and-streams)
+[Moving from v1](#moving-from-v1) · [Read counts](#read-counts) · [Annotation](#annotation-depth) · [Scores](#scores-and-genotypes) · [Pairs](#tumour-and-normal-pairs) · [Warnings](#fit-diagnostics) · [Choosing thresholds](#operating-guidance) · [Parallel runs](#parallel-execution) · [Containers](#containers) · [Files and streams](#files-and-streams)
 
 ## Moving from v1
 
@@ -91,16 +91,24 @@ For each candidate, Needlestack fits a robust negative binomial regression acros
 
 **Which alleles are tested?** By default, at least one sample must have three ALT reads (`--min-ao 3`). The maximum ALT fraction must meet `--min-af` (default 0). Different samples can satisfy the two criteria. These checks precede inversion or exclusion. The samples retained for fitting must have median depth ≥ 30 and at least ten depths **above** 30 (`--min-dp 30`). An individual at lower depth can still receive a call. A sample below a user-specified `--min-af` can also be called.
 
-**Which samples are positive?** By default (`--p-adjust none`), `QVAL` is the Phred-scaled unadjusted upper-tail probability of observing at least that many supporting reads under the fitted background. Increasing cohort size introduces no additional multiple-testing penalty, although scores still change as the fitted background changes. Passing `--p-adjust bh` restores the historical per-site Benjamini-Hochberg adjustment across all samples for that allele. Scores are capped at 1,000. `##needlestackModel` records `p_adjust="none"` or `p_adjust="bh"`. A positive call requires depth, `QVAL >= 65` by default (`--min-qval 65`; see [operating guidance](#operating-guidance)), and a strand score within the chosen limit. In profile mode all detected fits must support the call.
+**How do I read a sample score?** For each sample the model estimates the probability `p` of seeing at least the observed number of supporting reads from background error alone. By default, `QVAL = −10 log₁₀(p)`, capped at 1,000. Despite the historical field name, v2 reports **unadjusted** scores (`--p-adjust none`). Adding samples can change the fitted background without imposing a separate penalty for cohort size.
+
+With `--p-adjust bh`, Needlestack applies the Benjamini–Hochberg adjustment across samples for each allele. Neither setting controls the false discovery rate across your entire panel. Check `p_adjust` in the `##needlestackModel` header before comparing analyses.
+
+**What counts as a call?** `call` requires positive depth, a score of at least 65 (`--min-qval`) and a strand score within the chosen limit. With `--solver profile` all detected fits must support the call. At [inverted sites](#common-alleles) the tested allele is REF. `annotate` adds scores without changing the existing genotypes or filters.
 
 | Result in `call` | Ordinary site | Inverted site |
 |---|---|---|
-| Positive, binomial LLR favours heterozygous (`0.5` vs `1 - err`) | `0/1` | `0/1` |
-| Positive, binomial LLR favours homozygous (`1 - err` vs `0.5`) | `1/1` | `0/0` |
+| Positive, more consistent with a heterozygote | `0/1` | `0/1` |
+| Positive, more consistent with a homozygote | `1/1` | `0/0` |
 | Adequately powered negative | `0/0` | `1/1` |
 | Insufficient evidence to assign a genotype | `./.` | `./.` |
 
-Genotypes (`0/1` vs `1/1`, or `0/1` vs `0/0` at inverted sites) compare the binomial log-likelihoods of homozygous (`1 - clamp(ERR, 1e-3, 0.05)`) against heterozygous (`0.5`). Compared with the historical 75% cutoff, this rule reduces heterozygous-to-homozygous overcalls on SNVs across depths, while calling more homozygous indels heterozygous when observed allele fractions fall near `0.75` to `0.90` (likely reflecting residual reference-aligned reads near indel junctions). Inspect `FORMAT/AF` alongside `GT` when homozygous indel dosage matters, or pass `--legacy-gt` (`call` only) to restore the 75% allele-fraction cutoff. `FT=PASS` covers both positives and powered negatives. For a missing genotype, `FT` gives the reason (`NoDepth`, `LowPower`, `NoFit`, `StrandBias` or `ModelConflict`). A significant strand-rejected observation retains its score and counts.
+`FT=PASS` covers both positives and powered negatives. For a missing genotype, `FT` gives the reason (`NoDepth`, `LowPower`, `NoFit`, `StrandBias` or `ModelConflict`). A significant observation that fails the strand filter retains its score and counts.
+
+**How reliable is the genotype?** Needlestack compares binomial likelihoods for a tested allele fraction of 0.5 and a fraction of 1 minus the fitted error rate. For this calculation the error rate is bounded to 0.001–0.05. Treat `GT` as a summary of the read counts. In a tumour, a call of `0/1` can represent a low-frequency subclone. Use `FORMAT/AF` for the observed ALT fraction.
+
+In [39,182 carriers detected by both rules](benchmarks/README.md#biological-validation-and-v200-calibration), the number of incorrect genotypes fell from 159 with the historical 75% cutoff to 119. One exception matters for indels. At depth ≥20, the number of homozygous indels called heterozygous rose from 31 to 52. Inspect the junction reads and `FORMAT/AF` when the ALT fraction is 75–90% and the distinction matters. To compare the earlier rule on the same counts, use `--legacy-gt` with `call`.
 
 ### Reading a regression plot
 
@@ -112,7 +120,9 @@ Each dot is one sample. The solid line gives the fitted mean ALT count at that d
 
 When more than half the cohort has ALT fraction above 0.8, the model tests the rarer REF against ALT. Look for `INV_REF` in `INFO/WARN` and use `QVAL_INV`. The REF and ALT columns stay in their original order. Without extra-robust exclusion, the tested allele must have nonzero support and meet the peak count and fraction thresholds too.
 
-For recurrent high-fraction alleles, `--extra-robust` is enabled by default with `--extra-min 0` (use `--no-extra-robust` to disable it, and pass `--extra-min 0.1` for the historical lower cutoff). By default, any site with at least one sample above `--extra-af` (`0.2`) and fewer than `--extra-max` (`0.5`) of samples above `0.2`, leaving more than ten samples (`n - excluded > 10`), excludes those high-AF samples from background fitting (`EXTRA_ROBUST_GL`). All samples are then scored. Common variants can still escape detection. In small cohorts (`N < 25`), excluding 10%–50% of samples can leave too few controls and hurt sensitivity, so consider `--no-extra-robust`.
+By default, Needlestack leaves samples with more than 20% support for the tested allele out of the background fit if they make up less than half the cohort and more than ten samples remain. It then scores all samples, including those left out. `EXTRA_ROBUST_GL` identifies sites where this happened. At an inverted site the fraction used for exclusion is RO/DP, even though `FORMAT/AF` still reports AO/DP.
+
+The options are `--extra-af 0.2`, `--extra-min 0` and `--extra-max 0.5`. The fraction of excluded samples must fall strictly between the last two limits. In a small cohort, compare results with `--no-extra-robust` if the remaining samples have too little coverage. A recurrent hotspot at low allele fraction can still resemble background.
 
 ### Strand bias
 
@@ -132,7 +142,7 @@ Use [FILTER and QUAL together](README.md#filtering-by-qual). The `##needlestackQ
 
 By default `call` reports positive sites, unresolved fits, fits without background and sites with conflicting sample scores. `--all-snvs` adds all three substitutions at each covered canonical base. It can reveal `LowQVAL`, `StrandBias`, `ModelConflict` or a combination of the latter two. A skipped model has `FIT=SKIPPED` and `FILTER=NoFit`. Use `--no-indels` as well to restrict output to SNVs.
 
-`INFO/DP` sums sample depths. `INFO/NS` counts samples with positive depth. `INFO/NS_CALL_FRAC` divides positive calls by NS, including REF outliers at inverted sites. It is missing without coverage or a fit. `FORMAT/AF` is always AO/DP, missing at zero depth. The caller omits `INFO/AF`. If you tested a development build with `INFO/NS_QVAL`, use QUAL instead.
+`INFO/DP` sums sample depths. `INFO/NS` counts samples with positive depth. `INFO/NS_CALL_FRAC` divides positive calls by NS, including REF outliers at inverted sites. It is missing without coverage or a fit. `FORMAT/AF` is always AO/DP, missing at zero depth. The caller omits `INFO/AF`.
 
 ## Tumour and normal pairs
 
@@ -146,9 +156,11 @@ Use a two-column `TUMOR NORMAL` table as in the [paired example](README.md#call-
 | Powered negative | Positive | `GERMLINE_UNCONFIRMED` |
 | Filtered, underpowered or absent | Positive | `GERMLINE_UNCONFIRMABLE` |
 
+Changing `--min-qval` changes the decision in both members of a pair. Raising it can increase the number of somatic calls if evidence in a normal falls below the threshold while that normal still has enough power. Check both partners before interpreting a change.
+
 If neither sample is positive, `STATUS` is missing. Each tumour keeps its own result. For a shared normal the priority is confirmed germline, unconfirmed germline, unconfirmable germline, unknown, then missing.
 
-**Can this sample support a negative call?** `QVAL_minAF` scores a hypothetical observation at the first percentile of the expected count distribution. By default (`--p-adjust none`), `QVAL_minAF` is the unadjusted Phred tail (adding no multiple-testing penalty as cohort size grows, though dependent on the fitted background); under `--p-adjust bh`, it uses the historical Holm insertion rank across cohort samples. A score below `--min-qval` gives `LowPower` for an otherwise negative sample. The [calculation](benchmarks/README.md#implementation-and-compatibility) depends on the sample's role.
+**Can this sample support a negative call?** `QVAL_minAF` is the score a sample would receive for a low but plausible read count if the variant were present. Needlestack uses the first percentile of the expected count distribution. If this score falls below `--min-qval`, an otherwise negative sample gets `LowPower`. The default score is unadjusted. With `--p-adjust bh`, the [historical power calculation](benchmarks/README.md#implementation-and-compatibility) uses a Holm adjustment. The expected count depends on the sample's role.
 
 - A germline model applies to normals, to a tumour whose own normal is positive and by default to samples outside the pairs table. Its mean is half the depth and its negative binomial dispersion is `--sigma-normal` (0.1).
 - Other listed tumours use a binomial model with an allele fraction of 0.01 by default. `--power-min-af` changes that fraction and also selects the binomial model for unlisted samples. Use it when you want to distinguish a negative result from insufficient power at a specified fraction. It does not impose a minimum observed allele fraction on positives.
@@ -157,15 +169,23 @@ If neither sample is positive, `STATUS` is missing. Each tumour keeps its own re
 
 ## Fit diagnostics
 
-Check `INFO/FIT` for the result of fitting and `INFO/WARN` for cautions. Warnings are separated by `/` within an allele and by commas across ALT alleles. They can overlap. The summary on stderr includes candidate fits omitted from the output.
+Use `INFO/FIT` to see whether Needlestack could estimate a background. Look at `INFO/WARN` even if the site passed. Multiple warnings for one allele are separated by `/` and different ALT alleles by commas. The summary on stderr also includes candidates omitted from the output.
 
 | Solver | When to use it |
 |---|---|
-| `compat` (default) | Keep the historical iteration, scan a bounded 24-point grid or clamp to `max_sigma = 10` when both dispersion bounds have negative `1/sigma` score, and evaluate both discrete estimating equations. Warnings alone leave scores and decisions unchanged. |
-| `profile` (experimental) | Check whether other plausible solutions change a decision. Can cost sensitivity. |
-| `legacy` (also `--legacy-model`) | Compare the historical numerical fit without the default residual checks (preserving the historical `0.001` fallback when endpoint dispersion scores share the same sign). Use `--legacy-model` to also restore `--p-adjust bh`, `--min-qval 50`, `--no-extra-robust`, `--extra-min 0.1`, `--legacy-gt` and permissive strand limits (`--legacy-model` cannot be combined with `--solver`). |
+| `compat` (default) | Routine analysis. Estimates the error rate and dispersion in turn, reports one fit and flags numerical problems. Warnings alone do not reject a call. |
+| `profile` (experimental) | Check whether a call depends on the choice of fit. It searches for other solutions and can withhold real variants. |
+| `legacy` | Compare the original numerical fit. Use `--legacy-model` instead to restore all v1.1 statistical defaults together. |
 
-`FIT=COMPAT` or `LEGACY` identifies a successful fit in the corresponding mode. `SKIPPED` means that the allele did not meet the fitting criteria. `UNRESOLVED` means no usable estimate was found. `NO_BACKGROUND` means the profile solver could not score the allele after exclusion left only zeros. Failed models retain counts and have missing scores. `annotate` always preserves the input genotypes.
+`FIT=COMPAT` or `LEGACY` identifies a fit under the corresponding solver. A missing score can have several causes.
+
+| FIT | What to check |
+|---|---|
+| `SKIPPED` | The allele failed a [count, fraction or depth requirement](#scores-and-genotypes) before fitting. Check the samples retained after exclusion. |
+| `NO_BACKGROUND` | After excluding likely carriers, no reads supported the tested allele in the remaining samples. `profile` withheld the score. |
+| `UNRESOLVED` | The solver could not find a usable estimate. Examine counts, depth and consistency across samples. |
+
+None of these outcomes establishes that the variant is absent. Emitted records retain the counts. `annotate` preserves the input genotypes.
 
 | Warning | Interpretation |
 |---|---|
@@ -179,30 +199,47 @@ Check `INFO/FIT` for the result of fitting and `INFO/WARN` for cautions. Warning
 | `NO_FIT` | No score is available. See `FIT` for the reason. |
 | `INV_REF`, `EXTRA_ROBUST_GL` | The tested allele or the samples used to estimate the background changed. See [common alleles](#common-alleles). |
 
-**When SIG is 0.001**, check for `DISPERSION_RESIDUAL`. Under `--solver legacy`, if the dispersion scores at 0.001 and 10 have the same nonzero sign, the historical procedure falls back to 0.001. Under default `--solver compat`, strictly sub-dispersed sites (`S_{1/sigma} > 0` at both bounds) clamp to `0.001`, whereas negative-endpoint sites (`S_{1/sigma} < 0` at both bounds) scan a bounded 24-point interior grid for a negative-to-positive crossing and otherwise clamp to `max_sigma = 10`. Because the interior scan is heuristic and conditional on the current rate step, it does not guarantee finding every admissible root or producing zero residuals. Underestimating variability at `SIG=0.001` on sparse or depth-mismatched cohorts can still inflate `QVAL` even on a `PASS` record; a small residual alone cannot establish uniqueness or calibration.
+A small `SIG` implies little variation beyond sampling noise. If `SIG=0.001`, the lower limit, check the controls for differences in depth or library preparation. Underestimating variability can produce an extreme score. A small numerical residual cannot establish that the estimate is unique. The [fitting details](benchmarks/README.md#default-compatibility-checks) describe how v2 handles the dispersion limits.
+
+### Checking a call with profile
+
+Keep the cohort, read filters and targets fixed. For example, rerun the [TP53 example](README.md#try-it-on-tp53) and compare the same sample at the same position.
+
+```sh
+d=example-data/1000G_CEU_TP53
+needlestack call -t 4 -f "$d/17.fasta.gz" -L "$d/TP53_all.bed" \
+    --solver profile -o results/profile.bcf "$d"/BAM/*.bam
+for file in results/tp53.vcf.gz results/profile.bcf
+do
+    bcftools query -t 17:7577644-7577644 -s NA07000 \
+        -f '%POS\t%FILTER\t%INFO/FIT\t%INFO/WARN[\t%GT\t%FT\t%AO\t%DP\t%QVAL]\n' "$file"
+done
+```
+
+Both runs count 27 G reads among 56 in NA07000. Six samples carry most of the evidence for G. Once they are excluded, the remaining 87 have no G reads. `compat` reports `0/1` with `ZERO_BACKGROUND` and QVAL about 591. `profile` reports `NO_BACKGROUND`, `FT=NoFit` and `GT=./.`. Requiring a positive result from both solvers would remove this [panel-supported variant](benchmarks/README.md#tp53-cross-check).
+
+A different outcome, `FT=ModelConflict`, means the solver found several fits that give different decisions. With very few errors, the same data can be consistent with occasional isolated errors or with rarer bursts of errors. `profile` estimates the error rate at a range of dispersions and checks which combinations satisfy the model.
+
+- `QVAL` (or `QVAL_INV`), `ERR` and `SIG` describe the fit with the lowest dispersion, then the lower error rate in a tie. `FIT` gives its location (`INTERIOR`, `SIG_MIN` at 0.001, or `SIG_MAX` at 10). `OTHER_FITS` lists additional rate and dispersion pairs.
+- `QVAL_LO` and `QVAL_HI` span the scores across the fits found. This range is **not a confidence interval**. The search can miss solutions.
+- If the scores straddle the threshold, `call` leaves the genotype missing. Other samples at the site can still pass. A powered negative also requires enough power under every fit.
+
+For example, in a synthetic cohort of 40 samples at 500× with 39 showing no ALT reads, seven ALT reads in the remaining sample scored 141 with `compat`. The `profile` scores ranged from 62 to 149, crossing the default threshold of 65. With eight ALT reads the range was 69 to 174 and both solvers called the variant.
 
 ### Operating guidance
 
-In the tested [biological validation cohorts](benchmarks/validation/README.md), the following adjustments were useful starting points (calibrate thresholds on controls from your own assay):
+Start with the defaults and check a representative set of positive and negative controls. The following settings are starting points from the [validation cohorts](benchmarks/validation/README.md). **`-Q` filters individual bases. `--min-qval` filters the evidence for a sample call.**
 
-- **Small targeted panels (`< 100 kb`)**: With `--p-adjust none`, smaller genomic targets face lower multiple-testing burden than exome scans; `--min-qval 45` to `55` recovered additional low-VAF true positives at moderate false-positive cost.
-- **Heterogeneous-depth WGS (e.g. `200×` tumour against `30×` controls)**: Matching control sequencing protocol and depth is preferable; when depths differ substantially, `--min-qval 65` to `80` helped suppress `SIG = 0.001` boundary noise.
-- **Standard `~30×` WGS**: Informative indel junction depths often sit near `28–30×`, where lowering `--min-dp` from `30` to `15–20` avoided dropping covered indels.
-- **Small cohorts (`N < 25`)**: Passing `--no-extra-robust` avoided removing too large a share of background controls.
-- **Ultra-deep non-UMI cfDNA (`3,000×–50,000×+`)**: Keeping extended BAQ enabled with `-Q 25` to `30` reduced recurring background calls on the tested AVENIO cohort; `-B` (`--no-baq`) ran ~3.3× faster with more strand-filtered candidates.
-- **UMI-collapsed or molecular-consensus cfDNA (`ERR < 10⁻⁵`)**: When deduplication leaves zero alternate reads in nearly all background donors, site-wise dispersion frequently clamps to `SIG = 0.001`, inflating `QVAL` on 3–4 molecule artifacts and cross-batch differences. In our UMI-background experiments (where clinical background donors were UMI-collapsed while the reference spike-in and negative control remained position-deduplicated), `-Q 25` reduced false positives ~4–5× relative to `-Q 13`, though substantial false-positive inflation persisted; process every sample and control with the same consensus pipeline within one batch, and consider stricter `--min-qval` or `--min-ao` thresholds.
+| Data | What to try | What to check |
+|---|---|---|
+| Targeted panel under 100 kb | Compare `--min-qval 45` to `55` with the default 65 | A lower cutoff recovered additional low-frequency variants and also admitted false positives. |
+| Whole genomes at about 30× | Try `--min-dp 15` or `20` | Informative indel depth often fell just below 30. Check the number of loci that now qualify for fitting. |
+| Deep tumour with much shallower controls | Match protocol and depth where possible. Compare `--min-qval 65` to `80` | With a 200× tumour and 30× controls, check high scores at `SIG=0.001`. |
+| Fewer than 25 samples | Compare with `--no-extra-robust` | Check how many covered controls remain after excluding likely carriers. |
+| Deep cfDNA without molecular consensus | Keep BAQ enabled and compare `-Q 25` and `-Q 30` with the default 13 | On the AVENIO panel, fewer background calls recurred across donors. Disabling BAQ reduced runtime but increased the number of strand-filtered candidates. |
+| UMI consensus reads | Process samples and controls consistently. Check `-Q 25` and review calls supported by only three or four molecules. | Sparse background errors can inflate scores. Consider increasing `--min-ao` or `--min-qval` if negative controls show excess calls. |
 
-To investigate, list the warnings and rerun the **same cohort and targets** with `--solver profile`.
-
-```sh
-bcftools query -i 'INFO/WARN!="."' \
-    -f '%CHROM\t%POS\t%REF\t%ALT\t%INFO/WARN\t%SLOPE_RES\t%DISP_RES\n' results/calls.vcf.gz
-needlestack call -f reference.fa -L panel.bed -t 8 --solver profile -o profile.bcf cohort/*.bam
-```
-
-In profile mode, `INTERIOR`, `SIG_MIN` (0.001) and `SIG_MAX` (10) identify the primary solution. The fit with lowest dispersion supplies ERR, SIG and QVAL or QVAL_INV. At equal dispersion, the lower rate comes first. `OTHER_FITS` lists additional rate and dispersion pairs.
-
-When there are multiple fits, `QVAL_LO` and `QVAL_HI` span the scores found for that sample. The range has no confidence level. The search may miss solutions. If scores straddle the threshold, `call` reports `FT=ModelConflict` and a missing genotype. Other samples can still be positive. Power also uses the minimum across fits.
+In the UMI comparison, only the background donors underwent consensus processing. The spike-in and negative control remained position-deduplicated. Raising `-Q` from 13 to 25 reduced negative-control calls about four- to fivefold in those runs. A cohort in which every sample undergoes consensus processing may behave differently.
 
 ## Parallel execution
 
@@ -244,9 +281,9 @@ nextflow run . --annotate cohort.bcf --threads 4 --outdir scores
 
 ### Containers
 
-For a published v2 release, use the exact Linux AMD64 image tag listed in the [release notes](https://github.com/IARCbioinfo/needlestack/releases) or pin the digest for reproducibility. The [Docker Hub repository](https://hub.docker.com/r/iarcbioinfo/needlestack/tags) also hosts the original pipeline's dependencies. Its `latest` tag does not track v2.
+For a published v2 release, check the [release notes](https://github.com/IARCbioinfo/needlestack/releases) for the Linux AMD64 image. Use the matching version tag (`iarcbioinfo/needlestack:v2.0.0` for v2.0.0) or pin the digest for reproducibility. The [Docker Hub repository](https://hub.docker.com/r/iarcbioinfo/needlestack/tags) also hosts the original pipeline's dependencies. Its `latest` tag does not track v2.
 
-To try the development version, build the [native image](docker/native.Dockerfile) from the source root. It includes Needlestack and bcftools. R and Nextflow run outside the image. This example assumes all inputs, including the paths in `files.txt`, are accessible relative to the mounted working directory.
+To build locally, use the [native image](docker/native.Dockerfile) from the source root. It includes Needlestack and bcftools. R and Nextflow run outside the image. This example assumes all inputs, including the paths in `files.txt`, are accessible relative to the mounted working directory.
 
 ```sh
 docker build -f docker/native.Dockerfile -t needlestack:local .

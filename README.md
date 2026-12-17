@@ -2,16 +2,14 @@
   <img src="assets/needlestack-logo.png" alt="Needlestack" width="60%"><img src="assets/needles.jpg" alt="A pile of sewing needles" width="11%">
 </p>
 
-# Multi-sample variant calling
+# Needlestack 2
+
+Needlestack detects rare SNVs and short indels by comparing samples sequenced with the same assay. We developed it to detect somatic mutations in deeply sequenced cell-free DNA. You can also use it with exome or whole-genome data and classify variants in tumour–normal pairs.
 
 > [!NOTE]
-> **The original Nextflow pipeline described in the [2020 paper](https://doi.org/10.1093/nargab/lqaa021) remains available.** The Supplementary Methods specify [v1.0](https://github.com/IARCbioinfo/needlestack/tree/v1.0) for somatic variant calling. The subsequent [v1.1 release](https://github.com/IARCbioinfo/needlestack/tree/v1.1) is also available.
->
-> **Needlestack 2** is a complete rewrite of the original implementation. It retains the published statistical model by default and introduces several corrections that can affect individual calls. See [Moving from v1](#moving-from-v1) and the [benchmark results](benchmarks/README.md).
+> **Reproducing a published analysis?** The original Nextflow pipeline is still available. The [2020 paper](https://doi.org/10.1093/nargab/lqaa021) specifies [v1.0](https://github.com/IARCbioinfo/needlestack/tree/v1.0) in the supplementary methods for somatic calling. The later [v1.1 release](https://github.com/IARCbioinfo/needlestack/tree/v1.1) is also available. Version 2 keeps the robust negative binomial model but changes read counting, scoring and filtering. See [Moving from v1](#moving-from-v1) before comparing results.
 
-Needlestack detects rare variants in samples sequenced under similar conditions. We originally developed it to detect somatic mutations in deeply sequenced cell-free DNA. It also works with exome and whole-genome data. With matched normals, Needlestack can classify calls as somatic or germline.
-
-For each candidate allele at each position, Needlestack fits a [robust negative binomial regression](USAGE.md#scores-and-genotypes) across samples. The model estimates how many reads would support the allele through sequencing error alone at a given depth. By default (`--p-adjust none`), it reports the Phred-scaled upper-tail probability under that fitted background (`--p-adjust bh` restores the historical per-site Benjamini-Hochberg adjustment).
+For each candidate allele, Needlestack [estimates the background error rate and its variability](USAGE.md#scores-and-genotypes) across the cohort. It then asks how often sequencing errors alone would produce at least as many supporting reads as you observed in each sample, given its depth.
 
 | Starting material | Command | Result |
 |---|---|---|
@@ -22,22 +20,17 @@ For each candidate allele at each position, Needlestack fits a [robust negative 
 
 ## Choosing a cohort
 
-We recommend at least **20–25 samples** from the same assay. By default, fitting an allele requires a median depth of at least 30 reads and at least ten samples with more than 30 reads each (`--min-dp 30`). A tumour and its matched normal alone are too few to estimate the background. Include them in a larger series processed together.
+Aim for **at least 20–25 samples** prepared, sequenced and aligned in the same way. A tumour and its matched normal alone provide too little information about sequencing errors. Include them in a larger series, even if you only need results for that pair.
 
-Differences in library preparation, alignment or sequencing chemistry can look like variants. Conversely, a variant present in many samples, such as a recurrent tumour hotspot, may look like background. [Common alleles](USAGE.md#common-alleles) are excluded from background fitting by default (`--extra-robust`); in smaller cohorts (`N < 25`), consider `--no-extra-robust` to avoid leaving too few controls. See [operating guidance](USAGE.md#operating-guidance) for assay-specific settings observed in validation.
+By default, the samples used to estimate the background must have a median depth of at least 30 reads, with at least ten samples above 30. A sample with lower coverage can still receive a call. For whole genomes sequenced at about 30×, see [how to choose a depth threshold](USAGE.md#operating-guidance).
+
+Differences between batches can look like rare variants. Conversely, a recurrent mutation can resemble background error. Needlestack can [exclude likely carriers from the fit](USAGE.md#common-alleles) while still scoring them. With fewer than 25 samples, check how many controls remain.
 
 ## Quick start
 
 To build from source, use a C++17 compiler, CMake 3.18 or later, pkg-config, HTSlib ≥ 1.17 and Boost headers ≥ 1.71. On Ubuntu 24.04 the packages are `g++ make cmake pkg-config libhts-dev libboost-dev`. On macOS, install the command line tools and the Homebrew packages `cmake pkg-config boost htslib`.
 
-For the development version, clone the v2 branch. For a published v2 release, replace `codex/native-cli` with the corresponding Git tag.
-
-```sh
-git clone --branch codex/native-cli https://github.com/IARCbioinfo/needlestack.git
-cd needlestack
-```
-
-Build from the repository root.
+Start in the root of this checkout or unpack a **v2** source archive from [GitHub Releases](https://github.com/IARCbioinfo/needlestack/releases). Use a fresh build directory when changing versions.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -47,7 +40,7 @@ needlestack --version
 needlestack --help
 ```
 
-For a local installation, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. You can also [build a container](USAGE.md#containers). Neither command requires R, samtools or Nextflow.
+For v2.0.0, check that the version line starts with `needlestack 2.0.0`. To install the executable, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. Alternatively, [run Needlestack in a container](USAGE.md#containers). Calling and annotation run without R, samtools or Nextflow.
 
 ### Try it on TP53
 
@@ -63,14 +56,20 @@ bcftools index results/tp53.vcf.gz
 bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%FILTER\t%INFO/WARN\n' results/tp53.vcf.gz
 ```
 
-Needlestack fits 65 alleles across 7,148 bases and reports 11 PASS records (66 fits and 11 PASS records under `--legacy-model`). All 11 exclude high-AF carriers from background fitting (`EXTRA_ROBUST_GL`), and five carry additional [fit warnings](#fit-diagnostics). Querying `17:7578210` shows three called samples:
+With the default settings you should see **11 PASS records**. The summary on stderr reports 7,148 positions and 65 fits. To see which samples carry the T>C substitution at position 7,578,210, run
 
 ```sh
 bcftools query -r 17:7578210-7578210 -i 'GT="alt"' \
     -f '[%SAMPLE\t%GT\t%FT\t%DP\t%AO\t%AF\t%QVAL\n]' results/tp53.vcf.gz
 ```
 
-Needlestack calls the C allele in those three samples. In `NA07357`, 18 of 41 reads (44%) support C, with genotype `0/1` and `QVAL` 167 (`138` under `--legacy-model`). The highest `QVAL` among accepted calls is 339 in `NA12413` (`274` under `--legacy-model`), which sets the site `QUAL`. A PASS site can still have missing genotypes, so check each sample's `GT` and `FT`.
+You should see three samples. In NA07357, 18 of 41 reads support C. NA12413 has the highest sample score (`QVAL`), which sets the site `QUAL` to 339.
+
+| Sample | GT | FT | Depth | C reads | C fraction | QVAL (rounded) |
+|---|---|---|---:|---:|---:|---:|
+| NA07357 | 0/1 | PASS | 41 | 18 | 44% | 167 |
+| NA12413 | 0/1 | PASS | 207 | 94 | 45% | 339 |
+| NA12763 | 0/1 | PASS | 35 | 19 | 54% | 187 |
 
 To plot this substitution, pipe the record to the [plotting script](examples/plot.R) from the source checkout. This step requires base R.
 
@@ -129,18 +128,20 @@ The query prints each sample’s name, QVAL and QVAL_INV. The input must contain
 bcftools view -f PASS -i 'QUAL>=80' results/tp53.vcf.gz
 ```
 
-This retains eight of the 11 TP53 records (`nine` under `--legacy-model`). Use **FILTER and QUAL together**. On PASS sites, QUAL is the highest score among accepted calls. A rejected sample scoring 1,000 cannot raise a passing call from 52 to 1,000. A filtered record can still have a high diagnostic score.
+This retains eight of the 11 TP53 records. **Filter on PASS and QUAL together.** On a PASS site, the strongest accepted call sets QUAL. A filtered site can retain a high score for diagnosis. QUAL ranks the evidence for a call. It does not give the probability that the allele is absent.
 
-- `QVAL` measures evidence for an excess of ALT reads via the Phred-scaled unadjusted upper-tail probability under the fitted background (`--p-adjust none`, default), or after per-site Benjamini-Hochberg adjustment (`--p-adjust bh`). Increasing cohort size adds no multiple-testing penalty by default, although scores still change as the fitted background changes. The default threshold is `--min-qval 65` (see [operating guidance](USAGE.md#operating-guidance)). [At inverted sites](USAGE.md#common-alleles), check `QVAL_INV` for excess **REF** reads.
+For each sample, check `GT` and `FT`. Even on a PASS site, some samples may have no usable genotype. `FT=PASS` can also describe a well-supported negative result.
+
+- `QVAL` scores excess ALT reads on a Phred scale. The default threshold is 65. At [inverted sites](USAGE.md#common-alleles) (`INV_REF`), check `QVAL_INV` for excess **REF** reads.
 - `FORMAT/AF` is the sample's ALT read fraction. `INFO/NS_CALL_FRAC` is the fraction of covered samples called for the tested allele. Neither estimates population allele frequency.
-- Positive genotypes (`0/1` vs `1/1`, or `0/1` vs `0/0` at inverted sites) compare heterozygous and homozygous binomial likelihoods using the fitted error rate (`--legacy-gt` restores the 75% allele-fraction cutoff).
-- QUAL ranks evidence. Interpreting a score of 80 as a probability of 10⁻⁸ that ALT is absent would overstate what the model can tell you. See [what QUAL measures](benchmarks/README.md#what-qual-measures).
+
+See [scores and genotypes](USAGE.md#scores-and-genotypes) for the calculation and [the benchmarks](benchmarks/README.md#what-qual-measures) for the limits of this interpretation.
 
 ### Fit diagnostics
 
-Check `INFO/FIT` and `INFO/WARN` even on PASS sites. The default `--solver compat` retains the v1 fitting procedure, avoids collapsing strictly overdispersed boundary fits onto the lower dispersion bound, and flags large equation residuals. If `SIG=0.001` or `WARN` reports `DISPERSION_RESIDUAL`, the model may underestimate variability and give a high score to sequencing noise.
+Check `INFO/FIT` and `INFO/WARN` on calls you plan to follow up. For example, the TP53 call at `17:7577644` passes with a high score but carries `ZERO_BACKGROUND`. After excluding six likely carriers, the other 87 samples had no G reads. The data tell us little about how often errors at this position occur in clusters.
 
-Use the experimental `--solver profile` for a sensitivity analysis. It can withhold real variants when alternative fits disagree. In the [TP53 comparison](benchmarks/README.md#tp53-cross-check), the default detected 38 of 43 panel-supported carriers (`42` under `--legacy-model`), compared with 33 for `profile`. See the [warning and filter reference](USAGE.md#fit-diagnostics) and [biological validation](benchmarks/validation/README.md) before interpreting differences.
+Use the default `compat` solver for routine calling. To see how sensitive a call is to the estimated background, repeat the analysis on the same cohort with `--solver profile`. This can leave genuine variants uncalled. The [worked example](USAGE.md#checking-a-call-with-profile) shows how to distinguish a disagreement between fits from a lack of background evidence.
 
 ## Parallel execution
 
@@ -166,9 +167,15 @@ This writes `nf-results/needlestack.vcf.gz` and its CSI index. [Running on a clu
 | `--tn_pairs` and `--nsplit` | `--pairs` and either `-t` or `--shard I/N` |
 | Automatic PDF reports | Select records and run `examples/plot.R` separately. |
 
-**Before comparing call counts**, check BED endpoints, high-depth samples, indel depths, paired classifications, scoring defaults (`--p-adjust none`, `--min-qval 65`, `--extra-robust`, `SOR` `4`/`10`, binomial LLR genotype dosage) and filters. For example, BED `17 100 200` selects positions 101 through 200 in v2. The v1.1 BED splitter requested 100 through 199. The old 50,000-read cap is gone, and indel depth now counts informative junctions. Replace filters on the old `INFO/AF` with `INFO/NS_CALL_FRAC` if you meant the fraction of samples called.
+Before comparing results from the two versions, check three things.
 
-See the [full option mapping and result changes](USAGE.md#moving-from-v1), [changelog](CHANGELOG.md) and [v1.1 reproduction notes](LEGACY.md). Use `--legacy-model` for one-flag reproduction of the v1.1 statistical defaults; `--solver legacy` alone changes only the fitting routine (`--legacy-model` and `--solver` cannot be combined).
+- **Scores and filters.** Version 2 uses unadjusted sample scores with a threshold of 65. Version 1.1 used a per-allele Benjamini–Hochberg adjustment and a threshold of 50. Version 2 also excludes likely carriers when estimating errors and applies stricter strand filters.
+- **Coordinates and depth.** BED `17 100 200` selects positions 101 through 200 in v2. The v1.1 splitter selected 100 through 199. The old 50,000-read cap is gone. Indel depth counts informative junctions.
+- **Genotypes and pairs.** Version 2 uses read-count likelihoods to distinguish heterozygous and homozygous calls. An underpowered or filtered normal can leave a tumour call `UNKNOWN`. For the fraction of samples called, replace the old `INFO/AF` with `INFO/NS_CALL_FRAC`.
+
+Use `--legacy-model` to compare v1.1 statistical settings on the same v2 counts. `--solver legacy` alone changes only the numerical fit. For historical read counts and workflow behaviour, use the [original pipeline](LEGACY.md).
+
+See the [migration guide](USAGE.md#moving-from-v1), [changelog](CHANGELOG.md) and [comparisons on public sequencing data](benchmarks/README.md#biological-validation-and-v200-calibration).
 
 ## Citation and support
 

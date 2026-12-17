@@ -27,6 +27,14 @@ Unmodified `v1.1` hits two upstream incompatibilities on modern Linux distributi
 
 The [R scripts](bin/) still support the [comparisons](benchmarks/README.md#run-locally) and the [regression plot](examples/plot.R). The old workflow and shell launcher retain their original options.
 
-Inside v2, **`--legacy-model`** provides one-flag reproduction of the historical v1.1 statistical model defaults (`--solver legacy`, `--p-adjust bh`, `--min-qval 50`, `--no-extra-robust`, `--extra-min 0.1`, `--legacy-gt`, and permissive strand limits `100` for `SOR`/`RVSB` or `1000` for `FS`). Any explicit non-solver flag overrides those defaults regardless of argument order; `--legacy-model` and `--solver` cannot be combined. Passing `--solver legacy` alone changes only the fitting routine and keeps v2 defaults (`--p-adjust none`, `--min-qval 65`, `--extra-robust`, `--extra-min 0`, `SOR 4/10`, binomial LLR dosage). Both modes still use v2 BED coordinates, disjoint indel junction counting, per-BAM `@SQ` contig lookup and paired classification rules. Pass `--legacy-gt` (`call` only) to isolate the historical 75% allele-fraction homozygous dosage rule.
+To compare results using the same v2 counts, choose the option that matches your question.
+
+| What do you want to compare? | Option |
+|---|---|
+| All v1.1 statistical defaults | `--legacy-model` restores the historical fit, per-allele BH adjustment, threshold of 50, no carrier exclusion, `--extra-min 0.1`, the 75% genotype cutoff and permissive strand limits (100 for SOR or RVSB, 1,000 for FS). |
+| Only the fitting routine | `--solver legacy` keeps v2 scoring, filtering and genotype settings. |
+| Only the genotype rule | `--legacy-gt` restores the 75% cutoff in `call`. |
+
+Explicit non-solver options override `--legacy-model` regardless of argument order. You cannot combine it with `--solver`. All three options retain v2 BED coordinates, indel junction counts, contig lookup and pair classification. Use the tagged workflow if any of these differences matter for reproduction.
 
 The [archived build files](legacy/) preserve the earlier [Nextflow configuration](legacy/nextflow.config), [Docker recipes](legacy/docker/), [alternative Dockerfile](legacy/bin/Dockerfile), [Singularity definition](legacy/Singularity) and [Vagrantfile](legacy/Vagrantfile). These files refer to old operating systems, external installers and v1 dependencies. They are historical records. Use the [native image](USAGE.md#containers) for v2.
