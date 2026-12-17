@@ -1,32 +1,33 @@
 # Changelog
 
-## Unreleased · Needlestack 2
+## v2.0.0 (2026-12-17)
 
-See [Moving from v1](USAGE.md#moving-from-v1) for the option mapping and an analysis checklist. Existing studies can still use the [v1.1 tag](LEGACY.md).
+[Changes since v1.1](https://github.com/IARCbioinfo/needlestack/compare/v1.1...v2.0.0) · [Migration guide](USAGE.md#moving-from-v1) · [TP53 example](README.md#try-it-on-tp53) · [Validation results](benchmarks/README.md)
 
-### Running Needlestack
+Needlestack now runs as a standalone program. It retains the robust negative binomial model from the original publication. Several changes to read counts, scoring and filters can change which variants you detect.
 
-- `needlestack call` reads indexed BAM or CRAM directly. `needlestack annotate` adds scores to a multi-sample VCF or BCF. Both accept `-t` for threads and `-o` for a relative or absolute output path. Use `--force` to replace a regular file. [Output formats and streams](USAGE.md#files-and-streams) include compressed VCF, binary BCF and stdin for annotation.
-- [Nextflow is optional](USAGE.md#nextflow). The project now launches DSL2 with `--bams` or `--annotate`. Calling distributes intervals across tasks, keeps every sample in each task and produces an indexed VCF. [The native image](USAGE.md#containers) contains Needlestack and bcftools. When maintainers publish a stable GitHub release, [GitHub Actions](RELEASING.md#publish-after-approval) publishes the Linux AMD64 image to Docker Hub under the same version tag.
-- Generate a PDF for selected calls with [plot.R](examples/plot.R). Alignment plots and automatic per-variant reports remain part of v1.1.
+### Running an analysis
 
-### Changes that can affect results
+- Use `needlestack call` with indexed BAM or CRAM files and a reference FASTA. Use `needlestack annotate` to score the allele depths in a multi-sample VCF or BCF without changing the original caller's genotypes, QUAL or FILTER.
+- Set the number of threads with `-t` and choose a [file or stream](USAGE.md#files-and-streams) with `-o`. Use `--force` to replace a regular file. Both commands support compressed VCF and BCF.
+- [Nextflow is optional](USAGE.md#nextflow). The DSL2 workflow accepts `--bams` or `--annotate`. For calling, split the targets across jobs and include all samples in every job. The output is an indexed VCF. The [native container](USAGE.md#containers) includes Needlestack and bcftools.
+- Use [plot.R](examples/plot.R) to plot individual variants. The [v1.1 workflow](LEGACY.md) remains available for alignment plots and automatic reports.
 
-- [BED](https://github.com/IARCbioinfo/needlestack/issues/200) intervals now use zero-based, half-open coordinates. Depth is unlimited by default. `-d` caps usable bases after filtering. Overlapping mates count once even at base quality zero. BAQ stays enabled, with `-E` to recompute or `-B` to disable it. Per-BAM `@SQ` contig resolution (`sam_hdr_name2tid`) prevents silent data loss on mixed-contig-order BAM cohorts.
-- [Indel counts](https://github.com/IARCbioinfo/needlestack/issues/198) distinguish uninterrupted junctions from competing indels. Ambiguous inserted bases cannot produce an ALT allele. Strand filters now use the appropriate SNV or indel limit, detect complete strand separation and test REF at inverted sites. Default `SOR` limits are now `--sb-snv 4` and `--sb-indel 10` (`100` for `RVSB` and `1000` for `FS`; restored to `100`/`1000` under `--legacy-model`).
-- [Tumour–normal classification](https://github.com/IARCbioinfo/needlestack/issues/197) uses each tumour's own normal to assess power. Rejected normal evidence can lead to `UNKNOWN`. Multiple tumours can share one normal without implicating each other in a contamination warning.
-- [Annotation](USAGE.md#annotation-depth) uses AD[0] for REF support and the larger of DP and summed AD for depth. DP is optional. Completely missing AD contributes zero observations. For unsplit records, `--ad-depth` uses assigned counts alone.
-- **Unadjusted default scores (`--p-adjust none|bh`, `--min-qval 65`)**: `FORMAT/QVAL` and `Power::score` (`QVAL_minAF`) now default to the Phred-scaled unadjusted upper-tail probability (`--p-adjust none`) with `--min-qval 65`. Increasing cohort size adds no extra multiple-testing penalty, although scores still change with the fitted background. Pass `--p-adjust bh` to restore per-site Benjamini-Hochberg adjustment and Holm power insertion. `##needlestackModel` records `p_adjust="none"` or `"bh"`.
-- **`compat` overdispersed boundary handling**: When both dispersion bounds have negative `1/sigma` scores, `--solver compat` checks a bounded interior grid or clamps to `max_sigma = 10` rather than falling back to `min_sigma = 0.001` (the historical `0.001` fallback remains under `--solver legacy`).
-- **Extra-robust exclusion enabled by default (`--extra-robust`, `--extra-min 0`, `--no-extra-robust`)**: High-AF carrier exclusion (`AF > 0.20`, at least one excluded sample, below 50% of the cohort, leaving more than ten controls) is on by default (`--no-extra-robust` disables it; consider disabling for `N < 25`).
-- **Binomial likelihood genotype dosage ([#130](https://github.com/IARCbioinfo/needlestack/issues/130))**: `needlestack call` compares heterozygous (`0.5`) and homozygous (`1 - err`) binomial likelihoods instead of a fixed 75% allele-fraction cutoff; `--legacy-gt` (`call` only) restores the 75% rule.
-- **One-flag `--legacy-model`**: Reproduces historical `v1.1` statistical defaults (`--solver legacy`, `--p-adjust bh`, `--min-qval 50`, `--no-extra-robust`, `--extra-min 0.1`, `--legacy-gt`, permissive strand limits). Explicit non-solver flags override those defaults; `--legacy-model` and `--solver` cannot be combined.
-- **Bounded alignment caches and 2D multi-tile threading**: A `64 MiB` process-wide HTSlib block-cache budget (`<= 4 MiB` per handle), CRAM reference descriptor budgeting, and two-dimensional `(tile, sample)` alignment counting accelerate multi-sample regional BAM/CRAM reading while keeping output deterministic across thread counts.
+### Changes that can affect calls
 
-### Reading the output
+- **Scores.** The default `QVAL` is now an unadjusted Phred score with a cutoff of 65. Version 1.1 used a per-allele Benjamini–Hochberg adjustment and a cutoff of 50. See [scores and genotypes](USAGE.md#scores-and-genotypes) before reusing a threshold. Neither option controls false discoveries across the whole panel.
+- **Background estimation.** Likely carriers can now be [excluded from fitting](USAGE.md#common-alleles) even if just one sample exceeds 20% support. All samples are still scored when a fit is available. The default `compat` solver corrects a [numerical problem](https://github.com/IARCbioinfo/needlestack/issues/199) that could assign minimal variability to highly variable sites. Use `--solver profile` to [check sensitivity to competing fits](USAGE.md#checking-a-call-with-profile).
+- **Read counts.** [BED coordinates](https://github.com/IARCbioinfo/needlestack/issues/200) are zero-based and half-open. Contig order may differ between alignment files. Depth is unlimited unless you set `-d`, which caps usable bases after filtering. Overlapping mates count once, including at `-Q 0`. BAQ stays enabled. Use `-E` to recompute or `-B` to disable it.
+- **Indels and strand bias.** [Indel counts](https://github.com/IARCbioinfo/needlestack/issues/198) distinguish uninterrupted junctions from competing indels. Ambiguous inserted bases cannot produce an ALT allele. The default strand odds ratio limits are 4 for SNVs and 10 for indels. Strand tests use the tested allele, including REF at inverted sites.
+- **Genotypes.** [Binomial likelihoods](https://github.com/IARCbioinfo/needlestack/issues/130) replace the 75% cutoff. This reduced errors overall in the exome comparison but missed more homozygous indels at ALT fractions of 75–90%. Use `--legacy-gt` to compare the old rule on the same calls.
+- **[Tumour–normal pairs](https://github.com/IARCbioinfo/needlestack/issues/197).** Each tumour uses its own matched normal to assess power. If the normal fails a filter, the tumour status can be `UNKNOWN`. Several tumours can share one normal without implicating each other in contamination warnings.
+- **[VCF annotation](USAGE.md#annotation-depth).** REF support comes from AD[0]. Depth is the larger of DP and summed AD, or the sum alone if DP is missing. A wholly missing AD vector contributes no observations. For unsplit records, `--ad-depth` uses assigned counts alone.
 
-- [Filter sites on PASS before QUAL](README.md#filtering-by-qual). Only accepted calls set PASS quality. Filtered records may retain a diagnostic score. Check sample `FT` for missing genotypes. `INFO/NS_CALL_FRAC` replaces the historical use of `INFO/AF`. `FORMAT/AF` remains AO/DP. Annotation preserves the original caller's fields.
-- [Fit diagnostics](USAGE.md#fit-diagnostics) flag unreliable estimates, including `ZERO_BACKGROUND` after exclusion. The default `compat` retains historical fitting with improved upper-boundary dispersion handling. The experimental `profile` solver withholds calls when solutions disagree, which can reduce sensitivity. See the [numerical and local benchmarks](benchmarks/README.md) and [multi-cohort biological validation](benchmarks/validation/README.md).
+### Updating downstream filters
+
+[Select PASS sites before applying a QUAL threshold](README.md#filtering-by-qual). Only accepted calls contribute to PASS quality. Check sample `FT` for missing genotypes and `INFO/WARN` for unreliable estimates. Replace filters on the old `INFO/AF` with `INFO/NS_CALL_FRAC` if you want the fraction of samples called. `FORMAT/AF` remains AO/DP.
+
+For a comparison with the old statistical defaults use `--legacy-model`. This keeps v2 read counting and pair classification. To reproduce a historical analysis, use the [original workflow](LEGACY.md).
 
 ## [v1.1](https://github.com/IARCbioinfo/needlestack/tree/v1.1) (2019-05-21)
 [Full Changelog](https://github.com/IARCbioinfo/needlestack/compare/v1.0...v1.1)
