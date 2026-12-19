@@ -360,6 +360,53 @@ double predictive_pgq(int y_obs, double u_test, int64_t Y_bg, double U_bg, doubl
     return phred_from_logp(predictive_logp(y_obs, u_test, Y_bg, U_bg, a_c, b_c));
 }
 
+string format_prior_pair(double a, double b) {
+    char buf[96];
+    std::snprintf(buf, sizeof(buf), "%.8g|%.8g", a, b);
+    return string(buf);
+}
+
+int discrete_alt_p01_count(int dp, double af, double normal_sigma) {
+    if (dp <= 0) return 0;
+    if (af >= 1.0) return dp;
+    int lower = 0, upper = dp;
+    while (lower < upper) {
+        int mid = lower + (upper - lower) / 2;
+        double cdf =
+            af < 0.0 ? boost::math::ibeta(1.0 / normal_sigma, double(mid + 1),
+                                          1.0 / (1.0 + normal_sigma * 0.5 * double(dp)))
+                     : boost::math::ibetac(double(mid + 1), double(dp - mid), af);
+        if (cdf < 0.01)
+            lower = mid + 1;
+        else
+            upper = mid;
+    }
+    return lower;
+}
+
+double sample_pg_power(int dp, double af, double normal_sigma, const Options& opt,
+                       const AlleleSampleScore& sc) {
+    if (dp <= 0 || dp < opt.min_dp || sc.insufficient_bg || !(sc.post_beta > 0.0) ||
+        !(sc.post_alpha > 0.0)) {
+        return 0.0;
+    }
+    int y01 = discrete_alt_p01_count(dp, af, normal_sigma);
+    int req_ao = std::max(1, opt.min_ao);
+    if (y01 < req_ao || (double(y01) / double(dp)) < opt.min_af) return 0.0;
+    double u_test = double(dp) * sc.s_mult;
+    return phred_from_logp(predictive_logp(y01, u_test, 0, sc.post_beta, sc.post_alpha, 0.0));
+}
+
+double sample_pg_power(int dp, double af, double normal_sigma, const Options& opt,
+                       const AlleleSampleScore* scores, size_t n_alts) {
+    if (!scores || n_alts == 0) return 0.0;
+    double best = std::numeric_limits<double>::infinity();
+    for (size_t a = 0; a < n_alts; ++a) {
+        best = std::min(best, sample_pg_power(dp, af, normal_sigma, opt, scores[a]));
+    }
+    return std::isfinite(best) ? best : 0.0;
+}
+
 constexpr int MAX_TAIL_Y = 64;
 
 inline uint32_t u_bin_key(double u) {
@@ -1203,6 +1250,8 @@ CohortGrouping build_cohort_grouping(
         std::ifstream f(donor_map_path);
         if (!f) throw runtime_error("cannot open donor map: " + donor_map_path);
         std::unordered_map<string, string> seen_map;
+        std::set<string> mapped_donor_ids;
+        vector<uint8_t> has_explicit_donor(n, 0);
         string line;
         bool first_nonempty = true;
         size_t n_rows = 0, n_matched = 0;
@@ -1223,9 +1272,11 @@ CohortGrouping build_cohort_grouping(
             auto [it, inserted] = seen_map.emplace(s_col, d_col);
             if (!inserted && it->second != d_col)
                 throw runtime_error("conflicting donor mappings for sample " + s_col);
+            mapped_donor_ids.insert(d_col);
             auto hit = name_to_idx.find(s_col);
             if (hit != name_to_idx.end()) {
                 cg.donor_names[hit->second] = d_col;
+                has_explicit_donor[hit->second] = 1;
                 ++n_matched;
             }
             ++n_rows;
@@ -1235,11 +1286,46 @@ CohortGrouping build_cohort_grouping(
         if (n > 0 && n_matched == 0)
             throw runtime_error("no input samples matched --donor-map: " + donor_map_path);
 
-        for (auto [t, norm] : tumor_normal_pairs) {
-            if (t >= 0 && norm >= 0 && cg.donor_names[size_t(t)] != cg.donor_names[size_t(norm)]) {
-                throw runtime_error("conflicting donor assignment between --donor-map and --pairs "
-                                    "for " +
-                                    sample_names[size_t(t)] + " and " + sample_names[size_t(norm)]);
+        for (size_t i = 0; i < n; ++i) {
+            if (!has_explicit_donor[i] && mapped_donor_ids.count(sample_names[i]))
+                has_explicit_donor[i] = 1;
+        }
+        if (!tumor_normal_pairs.empty()) {
+            vector<size_t> parent(n);
+            std::iota(parent.begin(), parent.end(), 0);
+            auto find_p = [&](size_t x) {
+                while (parent[x] != x) {
+                    parent[x] = parent[parent[x]];
+                    x = parent[x];
+                }
+                return x;
+            };
+            vector<uint8_t> is_norm(n, 0);
+            for (auto [t, norm] : tumor_normal_pairs) {
+                if (norm >= 0) is_norm[size_t(norm)] = 1;
+                if (t >= 0 && norm >= 0) {
+                    size_t rt = find_p(size_t(t)), rn = find_p(size_t(norm));
+                    if (rt != rn) parent[rt] = rn;
+                }
+            }
+            std::unordered_map<size_t, string> comp_explicit, comp_default;
+            for (size_t i = 0; i < n; ++i) {
+                size_t r = find_p(i);
+                if (has_explicit_donor[i]) {
+                    auto [it, ins] = comp_explicit.emplace(r, cg.donor_names[i]);
+                    if (!ins && it->second != cg.donor_names[i]) {
+                        throw runtime_error(
+                            "conflicting donor assignment between --donor-map and --pairs for " +
+                            sample_names[i]);
+                    }
+                }
+                if (!comp_default.count(r) || is_norm[i]) comp_default[r] = sample_names[i];
+            }
+            for (size_t i = 0; i < n; ++i) {
+                size_t r = find_p(i);
+                auto eit = comp_explicit.find(r);
+                cg.donor_names[i] =
+                    (eit != comp_explicit.end()) ? eit->second : comp_default[r];
             }
         }
     } else if (!tumor_normal_pairs.empty()) {
@@ -2420,16 +2506,22 @@ void score_snv_allele(
     const TrainedPgModel& model, const Options& opt, int block_id, int ref_nt, int alt_nt,
     int ctx192, const int32_t* bg_lib_dp, const int32_t* bg_lib_ao, size_t n_target_samples,
     const int32_t* target_dp, const int32_t* target_ao, const int* target_excl_unit,
-    const double* target_s_mult, vector<AlleleSampleScore>& out_scores, string& out_ctx_label) {
+    const double* target_s_mult, vector<AlleleSampleScore>& out_scores, string& out_ctx_label,
+    string* out_prior_label) {
     out_scores.assign(n_target_samples, {});
     const int n_bg_units = int(model.cohort.bg_unit_names.size());
     const int sub6 = encode_subst6(ref_nt, alt_nt);
     const int sub12 = encode_subst12(ref_nt, alt_nt);
 
-    // Site-level context label from EXTERNAL fold
+    // Site-level cohort reference context and prior from EXTERNAL fold
     const auto& ext_fp = model.fold(n_bg_units, block_id);
     uint8_t site_tier = (ctx192 >= 0) ? ext_fp.tier192[size_t(ctx192)] : ext_fp.tier6[size_t(sub6)];
     out_ctx_label = format_ctx_key(ref_nt, alt_nt, ctx192, site_tier);
+    if (out_prior_label) {
+        double ext_a = (ctx192 >= 0) ? ext_fp.a192[size_t(ctx192)] : ext_fp.a6[size_t(sub6)];
+        double ext_b = (ctx192 >= 0) ? ext_fp.b192[size_t(ctx192)] : ext_fp.b6[size_t(sub6)];
+        *out_prior_label = format_prior_pair(ext_a, ext_b);
+    }
 
     // Precompute per-background-unit usable depth D_u and AO Y_u (both are independent of u_excl)
     vector<int64_t> unit_D(size_t(n_bg_units), 0);
@@ -2531,6 +2623,8 @@ void score_snv_allele(
         double a_c = (ctx192 >= 0) ? fp.a192[size_t(ctx192)] : fp.a6[size_t(sub6)];
         double b_c = (ctx192 >= 0) ? fp.b192[size_t(ctx192)] : fp.b6[size_t(sub6)];
         double u_bg = get_U_bg(u_excl, fp);
+        sc.post_alpha = a_c + double(y_bg);
+        sc.post_beta = b_c + u_bg;
         double u_test = double(dp) * sc.s_mult;
         sc.pgq = (ao > 0) ? predictive_pgq(ao, u_test, y_bg, u_bg, a_c, b_c) : 0.0;
     }
@@ -3278,6 +3372,7 @@ void export_bg_model(const Options& opt, const TrainedPgModel& model, const Pane
                     int s = model.cohort.bg_lib_to_sample[size_t(k)];
                     bg_write_i32(fp, row[size_t(s)].dp);
                 }
+                std::sort(nz_bg_alts.begin(), nz_bg_alts.end());
                 if (nz_bg_alts.size() > 65535)
                     throw runtime_error("exceeded 65535 nonzero background entries at one locus");
                 bg_write_u16(fp, uint16_t(nz_bg_alts.size()));
@@ -3404,7 +3499,8 @@ void export_bg_model(const Options& opt, const TrainedPgModel& model, const Pane
 }
 
 LoadedBgArtifact load_bg_model_metadata(
-    const Options& opt, const vector<std::pair<string, int64_t>>& contigs, PgTimings* timings) {
+    const Options& opt, const vector<std::pair<string, int64_t>>& contigs, PgTimings* timings,
+    bool check_pileup_options) {
     auto t0 = std::chrono::steady_clock::now();
     auto resolved_paths = resolve_bg_model_paths(opt.bg_model);
     const string& json_path = resolved_paths.first;
@@ -3494,9 +3590,7 @@ LoadedBgArtifact load_bg_model_metadata(
         throw runtime_error("--max-bg-af does not match --bg-model");
     if (art_unit != opt.bg_unit)
         throw runtime_error("--bg-unit does not match --bg-model");
-    // Note: in `annotate` mode pileup options keep their default values unless mismatched;
-    // `call` enforces exact pileup option agreement.
-    if (!opt.reference.empty() &&
+    if (check_pileup_options && !opt.reference.empty() &&
         (art_mapq != opt.mapq || art_baseq != opt.baseq || art_max_depth != opt.max_depth ||
          art_baq != opt.baq || art_redo_baq != opt.redo_baq || art_ov != opt.overlap)) {
         throw runtime_error(

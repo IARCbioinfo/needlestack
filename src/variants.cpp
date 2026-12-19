@@ -186,6 +186,71 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
         if (!others.empty()) s[t].status = "POSSIBLE_CONTAMINATION_FROM" + others;
     }
 }
+
+void pg_classify(const Options& o, const Pairs& pairs, const vector<string>& sample_donors,
+                 const vector<Evidence>& counts,
+                 const vector<pg::AlleleSampleScore>& pg_scores, const bcf_hdr_t* h,
+                 vector<Sample>& s) {
+    vector<double> af(s.size(), o.power_af);
+    vector<int> matched(s.size(), -1);
+    for (auto [t, n] : pairs) {
+        if (n >= 0) af[n] = -1.0;
+        if (t >= 0) {
+            matched[t] = n;
+            af[t] =
+                (n >= 0 && s[n].state == State::Positive) ? -1.0 : (o.power_af < 0 ? .01 : o.power_af);
+        }
+    }
+    for (size_t i = 0; i < s.size(); ++i) {
+        s[i].power =
+            pg::sample_pg_power(counts[i].depth, af[i], o.normal_sigma, o, pg_scores[i]);
+        if (s[i].state == State::Negative && s[i].power < o.min_pgq) s[i].state = State::LowPower;
+    }
+    for (auto [t, n] : pairs) {
+        bool tumor = t >= 0 && s[t].state == State::Positive;
+        bool normal = n >= 0 && s[n].state == State::Positive;
+        if (!tumor && !normal) continue;
+        if (normal) {
+            bool negative = t >= 0 && s[t].state == State::Negative;
+            const char* status = tumor      ? "GERMLINE_CONFIRMED"
+                                 : negative ? "GERMLINE_UNCONFIRMED"
+                                            : "GERMLINE_UNCONFIRMABLE";
+            if (t >= 0) s[t].status = status;
+            if (tumor || s[n].status == "." || (negative && s[n].status == "GERMLINE_UNCONFIRMABLE"))
+                s[n].status = status;
+        } else if (n >= 0 && s[n].state == State::Negative) {
+            s[t].status = "SOMATIC";
+        } else {
+            s[t].status = "UNKNOWN";
+            if (n >= 0 && s[n].status == ".") s[n].status = "UNKNOWN";
+        }
+    }
+    vector<size_t> donors;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i].state == State::StrandBias ||
+            (s[i].state == State::Positive && s[i].status != "SOMATIC"))
+            donors.push_back(i);
+    }
+    for (auto [t, n] : pairs) {
+        if (t < 0 || s[t].status != "SOMATIC") continue;
+        string others;
+        for (auto i : donors) {
+            if (n >= 0 && matched[i] == n) continue;
+            if (sample_donors.size() == s.size() && sample_donors[i] == sample_donors[size_t(t)])
+                continue;
+            others += '_';
+            for (char c : std::string_view(h->samples[i])) {
+                if (c == '%')
+                    others += "%25";
+                else if (c == '=')
+                    others += "%3D";
+                else
+                    others += c;
+            }
+        }
+        if (!others.empty()) s[t].status = "POSSIBLE_CONTAMINATION_FROM" + others;
+    }
+}
 // Descriptor paths denote inherited streams, independent of the filesystem's
 // representation of /dev/fd (and even when /proc is unavailable).
 int descriptor(const string& path) {
@@ -430,6 +495,44 @@ void model_header(bcf_hdr_t* h, const Options& opt) {
     }
 }
 
+void pg_model_header(bcf_hdr_t* hdr, const Options& o, bool for_annotate) {
+    const char* mname = o.model == CallingModel::PgLodo ? "pg-lodo" : "pg-lodo-m2";
+    const char* bunit = o.bg_unit == BgUnit::Donor ? "donor" : "library";
+    std::ostringstream pg_args;
+    pg_args.precision(15);
+    pg_args << "##needlestackPGModel=<ID=needlestack,model=\"" << mname << "\",minPGQ=\""
+            << o.min_pgq << "\",bgUnit=\"" << bunit << "\",maxBgAF=\"" << o.max_bg_af
+            << "\",minBgDonors=\"" << o.min_bg_donors << "\"";
+    if (for_annotate)
+        pg_args << ",allSites=\"" << o.all_sites << "\"";
+    else
+        pg_args << ",ampliconSingleEnd=\"" << o.amplicon_single_end << "\"";
+    pg_args << ",frozenBgModel=\"" << !o.bg_model.empty() << "\">";
+    line(hdr, pg_args.str());
+    if (o.bg_unit == BgUnit::Library)
+        line(hdr, "##needlestackWarning=LIBRARY_BG_UNIT_NO_INTER_DONOR_CALIBRATION");
+    field(hdr, "INFO", "MODEL", "A", "String",
+          "Statistical calling model per alternate allele: COMPAT, PG_LODO or PG_LODO_M2");
+    field(hdr, "INFO", "PG_CTX", "A", "String",
+          "Cohort reference directed SNV context key and prior hierarchy tier per alternate allele "
+          "(EXTERNAL fold; per-sample scoring uses donor-excluded LODO fits)");
+    field(hdr, "INFO", "PG_PRIOR", "A", "String",
+          "Cohort reference Gamma prior shape|rate (a|b) per alternate allele from EXTERNAL fold "
+          "(per-sample scoring uses donor-excluded LODO priors)");
+    field(hdr, "FORMAT", "PGQ", "A", "Float",
+          "Unadjusted Phred Poisson-Gamma LODO upper-tail predictive score");
+    field(hdr, "FORMAT", "S_MULT", "A", "Float",
+          "Cross-fitted sample error multiplier per alternate allele");
+    field(hdr, "FORMAT", "BG_DON", "A", "Integer",
+          "Distinct usable LODO background units per alternate allele");
+    field(hdr, "FORMAT", "BG_DP", "A", "Integer",
+          "Total usable LODO background depth per alternate allele");
+    field(hdr, "FORMAT", "BG_AO", "A", "Integer",
+          "Total usable LODO background alternate count per alternate allele");
+    field(hdr, "FORMAT", "BG_STAT", "A", "String",
+          "LODO background status flags per alternate allele separated by /");
+}
+
 Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& contigs,
                    const vector<string>& names) {
     Header h(bcf_hdr_init("w"), bcf_hdr_destroy);
@@ -453,35 +556,7 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
          << "\",normalSigma=\"" << o.normal_sigma << "\",paired=\"" << !o.pairs.empty()
          << "\",legacyGT=\"" << o.legacy_gt << "\">";
     line(hdr, args.str());
-    if (o.model != CallingModel::Compat) {
-        const char* mname = o.model == CallingModel::PgLodo ? "pg-lodo" : "pg-lodo-m2";
-        const char* bunit = o.bg_unit == BgUnit::Donor ? "donor" : "library";
-        std::ostringstream pg_args;
-        pg_args.precision(15);
-        pg_args << "##needlestackPGModel=<ID=needlestack,model=\"" << mname << "\",minPGQ=\""
-                << o.min_pgq << "\",bgUnit=\"" << bunit << "\",maxBgAF=\"" << o.max_bg_af
-                << "\",minBgDonors=\"" << o.min_bg_donors << "\",ampliconSingleEnd=\""
-                << o.amplicon_single_end << "\",frozenBgModel=\"" << !o.bg_model.empty() << "\">";
-        line(hdr, pg_args.str());
-        if (o.bg_unit == BgUnit::Library)
-            line(hdr, "##needlestackWarning=LIBRARY_BG_UNIT_NO_INTER_DONOR_CALIBRATION");
-        field(hdr, "INFO", "MODEL", "A", "String",
-              "Statistical calling model per alternate allele: COMPAT, PG_LODO or PG_LODO_M2");
-        field(hdr, "INFO", "PG_CTX", "A", "String",
-              "Directed SNV context key and prior hierarchy tier per alternate allele");
-        field(hdr, "FORMAT", "PGQ", "A", "Float",
-              "Unadjusted Phred Poisson-Gamma LODO upper-tail predictive score");
-        field(hdr, "FORMAT", "S_MULT", "A", "Float",
-              "Cross-fitted sample error multiplier per alternate allele");
-        field(hdr, "FORMAT", "BG_DON", "A", "Integer",
-              "Distinct usable LODO background units per alternate allele");
-        field(hdr, "FORMAT", "BG_DP", "A", "Integer",
-              "Total usable LODO background depth per alternate allele");
-        field(hdr, "FORMAT", "BG_AO", "A", "Integer",
-              "Total usable LODO background alternate count per alternate allele");
-        field(hdr, "FORMAT", "BG_STAT", "A", "String",
-              "LODO background status flags per alternate allele separated by /");
-    }
+    if (o.model != CallingModel::Compat) pg_model_header(hdr, o, false);
     field(hdr, "INFO", "TYPE", "1", "String", "Allele type: snv, ins or del");
     field(hdr, "INFO", "CONT", "1", "String", "Three flanking bases on each side of the event");
     field(hdr, "INFO", "NS", "1", "Integer", "Samples with positive FORMAT/DP");
@@ -489,10 +564,10 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
           "Positive calls divided by NS after all filters (tested ALT, or REF for INV_REF)");
     if (o.model != CallingModel::Compat) {
         line(hdr, "##needlestackQUAL=Unadjusted Phred Poisson-Gamma LODO predictive upper-tail "
-                  "score (PGQ) for ALT. PASS uses the highest accepted PGQ across called samples; "
-                  "filtered sites report the highest observed PGQ or . when usable background is "
-                  "absent. PGQ is a background-null tail score, not a posterior false-positive "
-                  "probability.");
+                  "score (PGQ) for PG-scored SNVs (or QVAL for compat-scored indels). PASS uses "
+                  "the highest accepted score across called samples; filtered sites report the "
+                  "highest observed score or . when usable background or fit is absent. PGQ is a "
+                  "background-null tail score, not a posterior false-positive probability.");
     } else {
         line(hdr,
              string("##needlestackQUAL=") +
@@ -527,14 +602,21 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
                   "units or depth\">");
     }
     field(hdr, "FORMAT", "FT", "1", "String",
-          "Sample filter: PASS, StrandBias, ModelConflict, LowPower, NoDepth or NoFit");
+          o.model != CallingModel::Compat
+              ? "Sample filter: PASS, StrandBias, ModelConflict, LowPower, NoDepth, NoFit or "
+                "InsufficientBg"
+              : "Sample filter: PASS, StrandBias, ModelConflict, LowPower, NoDepth or NoFit");
     field(hdr, "FORMAT", "AF", "A", "Float", "Alternate observations divided by depth");
     field(hdr, "FORMAT", "SB", "4", "Integer", "Strand counts SRF,SRR,SAF,SAR");
     field(hdr, "FORMAT", "QVAL_minAF", "1", "Float",
-          o.p_adjust == PAdjust::None
-              ? "Lowest Phred power score across fits at the first percentile of the alternative"
-              : "Lowest Holm-adjusted Phred power score across fits at the first percentile of the "
-                "alternative");
+          o.model != CallingModel::Compat
+              ? "Lowest Phred detection-power score across alternate alleles at the discrete first "
+                "percentile of the alternative"
+              : (o.p_adjust == PAdjust::None
+                     ? "Lowest Phred power score across fits at the first percentile of the "
+                       "alternative"
+                     : "Lowest Holm-adjusted Phred power score across fits at the first percentile "
+                       "of the alternative"));
     field(hdr, "FORMAT", "STATUS", "1", "String", "Tumor-normal classification");
     for (const auto& name : names)
         check(bcf_hdr_add_sample(hdr, name.c_str()), "cannot add sample " + name);
@@ -746,6 +828,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     number("RVSB", bias.rvsb);
     number("FS", bias.fs);
     // Promoting HTSlib's missing float to double can change its reserved NaN bits.
+    if (o.model != CallingModel::Compat) info("MODEL", "COMPAT");
     number("ERR", m ? float(m.error) : missing());
     number("SIG", m ? float(m.sigma) : missing());
     info("FIT", fit_status(m));
@@ -830,9 +913,10 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
     return rec;
 }
 
-Record pg_variant(const Options& o, const bcf_hdr_t* h, const Allele& a,
-                  const vector<Evidence>& counts, const vector<pg::AlleleSampleScore>& pg_scores,
-                  const string& ctx_label, Stats& stats) {
+Record pg_variant(const Options& o, const Pairs& pairs, const vector<string>& sample_donors,
+                  const bcf_hdr_t* h, const Allele& a, const vector<Evidence>& counts,
+                  const vector<pg::AlleleSampleScore>& pg_scores, const string& ctx_label,
+                  const string& prior_label, Stats& stats) {
     Record empty(nullptr, bcf_destroy);
     const bool all = a.snv() && o.all;
     const size_t n = counts.size();
@@ -891,6 +975,8 @@ Record pg_variant(const Options& o, const bcf_hdr_t* h, const Allele& a,
     if (any_insuff) ++stats.insufficient_bg;
     if (!called && !all && !strand_rejected && !any_cand_insuff) return empty;
 
+    pg_classify(o, pairs, sample_donors, counts, pg_scores, h, samples);
+
     auto rec = record();
     auto r = rec.get();
     r->rid = a.rid;
@@ -924,6 +1010,7 @@ Record pg_variant(const Options& o, const bcf_hdr_t* h, const Allele& a,
     info("TYPE", "snv");
     info("MODEL", o.model == CallingModel::PgLodo ? "PG_LODO" : "PG_LODO_M2");
     info("PG_CTX", ctx_label);
+    if (!prior_label.empty()) info("PG_PRIOR", prior_label);
     integer("NS", covered);
     number("NS_CALL_FRAC", covered ? float(called) / float(covered) : missing());
     integer("DP", int32_t(total));
@@ -940,7 +1027,7 @@ Record pg_variant(const Options& o, const bcf_hdr_t* h, const Allele& a,
     info("CONT", a.context);
 
     vector<int32_t> gt(2 * n), dp(n), ro(n), ao(n), sb(4 * n), bg_don(n), bg_dp(n), bg_ao(n);
-    vector<float> pgq(n), s_mult(n), af(n), sor(n), rvsb(n), fs(n);
+    vector<float> pgq(n), s_mult(n), af(n), sor(n), rvsb(n), fs(n), power(n);
     vector<string> bg_stat_buf(n);
     vector<const char*> bg_stat_ptrs(n), status(n), filters(n);
 
@@ -954,6 +1041,7 @@ Record pg_variant(const Options& o, const bcf_hdr_t* h, const Allele& a,
         af[i] = dp[i] ? float(ao[i]) / float(dp[i]) : missing();
         pgq[i] = std::isfinite(sc.pgq) ? float(sc.pgq) : missing();
         s_mult[i] = dp[i] > 0 ? float(sc.s_mult) : missing();
+        power[i] = float(s.power);
         bg_don[i] = sc.bg_don;
         bg_dp[i] = sc.bg_dp;
         bg_ao[i] = sc.bg_ao;
@@ -974,7 +1062,10 @@ Record pg_variant(const Options& o, const bcf_hdr_t* h, const Allele& a,
             if (o.legacy_gt) {
                 copies = ao[i] < .75 * dp[i] ? 1 : 2;
             } else {
-                double bg_rate = sc.bg_dp > 0 ? double(sc.bg_ao) / double(sc.bg_dp) : 1e-3;
+                double bg_rate =
+                    sc.post_beta > 0.0
+                        ? (sc.post_alpha / sc.post_beta)
+                        : (sc.bg_dp > 0 ? double(sc.bg_ao) / double(sc.bg_dp) : 1e-3);
                 const double err = std::clamp(bg_rate, 1e-3, 0.05);
                 const double llr =
                     ao[i] * std::log(2.0 * (1.0 - err)) + (dp[i] - ao[i]) * std::log(2.0 * err);
@@ -1010,6 +1101,7 @@ Record pg_variant(const Options& o, const bcf_hdr_t* h, const Allele& a,
     floats("SOR", sor);
     floats("RVSB", rvsb);
     floats("FS", fs);
+    floats("QVAL_minAF", power);
     check(bcf_update_format_string(h, r, "FT", filters.data(), int(n)), "FT");
     check(bcf_update_format_string(h, r, "STATUS", status.data(), int(n)), "STATUS");
     return rec;

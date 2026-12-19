@@ -25,7 +25,8 @@ struct Options : ModelOptions {
     CallingModel model = CallingModel::Compat;
     BgUnit bg_unit = BgUnit::Donor;
     bool filenames = false, baq = true, redo_baq = false, indels = true, all = false, quiet = false,
-         force = false, ad_depth = false, legacy_gt = false, amplicon_single_end = false;
+         force = false, ad_depth = false, legacy_gt = false, amplicon_single_end = false,
+         all_sites = false;
 };
 struct Stats {
     uint64_t positions = 0, fitted = 0, limited = 0, capped = 0, written = 0;

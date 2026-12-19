@@ -1110,11 +1110,27 @@ void run_tile_batches(
     }
 }
 
+struct CandIndel {
+    int32_t rid = 0;
+    int64_t pos0 = 0;
+    Allele allele;
+    vector<Evidence> counts;
+};
+
 template <class StateAt>
-void append_tile_to_panel(const Tile& t, const pg::BlockPlan& bplan, size_t n_samp,
-                          StateAt state_at, pg::PanelCounts& panel, Stats& stats) {
+void append_tile_to_panel(const Tile& t, const Options& opt, const pg::BlockPlan& bplan,
+                          size_t n_samp, StateAt state_at, pg::PanelCounts& panel,
+                          vector<CandIndel>& indels, Stats& stats) {
     const size_t len = t.bases.size();
     for (size_t off = 0; off < len; ++off) {
+        bool any_cov = false;
+        for (size_t si = 0; si < n_samp; ++si) {
+            if (state_at(si).rows[off].depth > 0) {
+                any_cov = true;
+                break;
+            }
+        }
+        if (any_cov) ++stats.positions;
         uint8_t rnt = t.bases[off];
         if (rnt >= 4) continue;
         Pos pos = t.begin + Pos(off);
@@ -1125,12 +1141,10 @@ void append_tile_to_panel(const Tile& t, const pg::BlockPlan& bplan, size_t n_sa
                                 std::to_string(pos + 1));
         pg::PosMeta pm = build_pos_meta(t, pos, uint16_t(blk));
         pm.alt_begin = uint32_t(panel.alt_cells.size());
-        bool any_cov = false;
         size_t base_off = panel.positions.size() * n_samp;
         panel.base_cells.resize(base_off + n_samp);
         for (size_t si = 0; si < n_samp; ++si) {
             const auto& row = state_at(si).rows[off];
-            if (row.depth > 0) any_cov = true;
             panel.base_cells[base_off + si] = {row.depth, row.bases[rnt].plus,
                                                row.bases[rnt].minus};
             for (int ant = 0; ant < 4; ++ant) {
@@ -1144,13 +1158,40 @@ void append_tile_to_panel(const Tile& t, const pg::BlockPlan& bplan, size_t n_sa
         }
         pm.alt_end = uint32_t(panel.alt_cells.size());
         panel.positions.push_back(pm);
-        if (any_cov) ++stats.positions;
+    }
+
+    if (opt.indels) {
+        std::set<Indel> events;
+        for (size_t si = 0; si < n_samp; ++si) {
+            const auto& s = state_at(si);
+            for (const auto& [key, v] : s.indels) {
+                if (v.total() >= opt.min_ao) events.insert(key);
+            }
+        }
+        for (const auto& ev : events) {
+            size_t off = size_t(ev.pos - t.begin);
+            CandIndel ci;
+            ci.rid = t.rid;
+            ci.pos0 = ev.pos;
+            ci.allele = t.allele(ev.pos, ev.deletion, ev.insertion);
+            ci.counts.resize(n_samp);
+            for (size_t si = 0; si < n_samp; ++si) {
+                const auto& s = state_at(si);
+                auto hit = s.indels.find(ev);
+                const auto& row = s.rows[off];
+                ci.counts[si] = {row.junction_depth(), row.uninterrupted,
+                                 hit == s.indels.end() ? Strand{} : hit->second};
+            }
+            indels.push_back(std::move(ci));
+        }
     }
 }
 
 void score_panel_positions(
-    const Options& o, const Reference& ref, const pg::TrainedPgModel& trained,
-    const pg::PanelCounts& panel, const vector<int>& target_excl_unit,
+    const Options& o, const Reference& ref, const Pairs& pairs,
+    const vector<string>& sample_donors, const pg::TrainedPgModel& trained,
+    const pg::PanelCounts& panel, const vector<CandIndel>& indels,
+    const vector<int>& target_excl_unit,
     const vector<double>& target_mult_bm, // [sample * n_blocks * 12 + b * 12 + m]
     bool use_artifact_bg, const pg::LoadedBgArtifact* art, const bcf_hdr_t* hdr, Writer& out,
     Workers& workers, Stats& stats) {
@@ -1158,7 +1199,7 @@ void score_panel_positions(
     const size_t n_pos = panel.positions.size();
     const size_t n_bg_libs = trained.cohort.bg_lib_to_sample.size();
 
-    // Collect candidate position indices (covered positions with >= 1 candidate alt or --all-snvs)
+    // Collect candidate SNV position indices (covered positions with >= 1 candidate alt or --all-snvs)
     vector<size_t> cand_pos;
     for (size_t p = 0; p < n_pos; ++p) {
         const auto& pm = panel.positions[p];
@@ -1186,7 +1227,7 @@ void score_panel_positions(
         if (has_alt) cand_pos.push_back(p);
     }
 
-    // If use_artifact_bg, load indexed background locus records for the candidate ranges per contig
+    // If use_artifact_bg, load indexed background locus records for the candidate SNV ranges per contig
     std::unordered_map<uint64_t, pg::BgLocusRecord> bg_lookup;
     auto make_key = [](int32_t rid, int64_t pos0) -> uint64_t {
         return (uint64_t(uint32_t(rid)) << 40) | (uint64_t(pos0) & ((1ULL << 40) - 1));
@@ -1205,111 +1246,186 @@ void score_panel_positions(
         }
     }
 
+    // Merge SNV candidate positions and candidate indels in strict coordinate order
+    constexpr size_t NO_SNV_POS = std::numeric_limits<size_t>::max();
+    struct SiteWork {
+        int32_t rid = 0;
+        int64_t pos0 = 0;
+        size_t snv_pos_idx = NO_SNV_POS;
+        size_t indel_begin = 0;
+        size_t indel_end = 0;
+    };
+    vector<SiteWork> works;
+    works.reserve(cand_pos.size() + indels.size());
+    size_t si_cur = 0, ii_cur = 0;
+    while (si_cur < cand_pos.size() || ii_cur < indels.size()) {
+        bool take_snv = false, take_ind = false;
+        int32_t rid = 0;
+        int64_t pos0 = 0;
+        if (si_cur < cand_pos.size() && ii_cur < indels.size()) {
+            const auto& pm = panel.positions[cand_pos[si_cur]];
+            const auto& ci = indels[ii_cur];
+            if (pm.rid < ci.rid || (pm.rid == ci.rid && pm.pos0 < ci.pos0)) {
+                take_snv = true;
+                rid = pm.rid;
+                pos0 = pm.pos0;
+            } else if (ci.rid < pm.rid || (ci.rid == pm.rid && ci.pos0 < pm.pos0)) {
+                take_ind = true;
+                rid = ci.rid;
+                pos0 = ci.pos0;
+            } else {
+                take_snv = true;
+                take_ind = true;
+                rid = pm.rid;
+                pos0 = pm.pos0;
+            }
+        } else if (si_cur < cand_pos.size()) {
+            const auto& pm = panel.positions[cand_pos[si_cur]];
+            take_snv = true;
+            rid = pm.rid;
+            pos0 = pm.pos0;
+        } else {
+            const auto& ci = indels[ii_cur];
+            take_ind = true;
+            rid = ci.rid;
+            pos0 = ci.pos0;
+        }
+        SiteWork sw;
+        sw.rid = rid;
+        sw.pos0 = pos0;
+        if (take_snv) sw.snv_pos_idx = cand_pos[si_cur++];
+        if (take_ind) {
+            sw.indel_begin = ii_cur;
+            while (ii_cur < indels.size() && indels[ii_cur].rid == rid &&
+                   indels[ii_cur].pos0 == pos0) {
+                ++ii_cur;
+            }
+            sw.indel_end = ii_cur;
+        }
+        works.push_back(sw);
+    }
+
     struct Result {
         Stats stats;
         vector<Record> records;
     };
     const size_t batch = std::clamp<size_t>(32768 / std::max<size_t>(1, n_samp), 1, 1024);
-    for (size_t start = 0; start < cand_pos.size(); start += batch) {
-        vector<Result> results(std::min(batch, cand_pos.size() - start));
+    for (size_t start = 0; start < works.size(); start += batch) {
+        vector<Result> results(std::min(batch, works.size() - start));
         workers.each(results.size(), [&](size_t idx) {
             auto& result = results[idx];
-            size_t p = cand_pos[start + idx];
-            const auto& pm = panel.positions[p];
-            const auto* row = &panel.base_cells[p * n_samp];
+            const auto& sw = works[start + idx];
 
-            uint8_t alt_mask = 0;
-            std::array<vector<Strand>, 4> sample_alts;
-            if (o.all) {
-                for (int k = 0; k < 4; ++k)
-                    if (k != int(pm.ref_nt)) alt_mask |= uint8_t(1u << k);
-            }
-            for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
-                const auto& ac = panel.alt_cells[ai];
-                if (ac.alt_nt >= 4) continue;
-                if (sample_alts[ac.alt_nt].empty()) sample_alts[ac.alt_nt].assign(n_samp, {});
-                sample_alts[ac.alt_nt][ac.sample] = {ac.plus, ac.minus};
-                if (ac.plus + ac.minus >= o.min_ao) alt_mask |= uint8_t(1u << ac.alt_nt);
-            }
-            if (!alt_mask) return;
+            if (sw.snv_pos_idx != NO_SNV_POS) {
+                size_t p = sw.snv_pos_idx;
+                const auto& pm = panel.positions[p];
+                const auto* row = &panel.base_cells[p * n_samp];
 
-            vector<int32_t> bg_dp(n_bg_libs, 0), bg_ao(n_bg_libs, 0);
-            const pg::BgLocusRecord* bg_rec = nullptr;
-            if (use_artifact_bg) {
-                auto it = bg_lookup.find(make_key(pm.rid, pm.pos0));
-                if (it == bg_lookup.end()) {
-                    throw runtime_error("target coordinate " +
-                                        ref.contigs[size_t(pm.rid)].first + ":" +
-                                        std::to_string(pm.pos0 + 1) +
-                                        " is not covered by --bg-model");
+                uint8_t alt_mask = 0;
+                std::array<vector<Strand>, 4> sample_alts;
+                if (o.all) {
+                    for (int k = 0; k < 4; ++k)
+                        if (k != int(pm.ref_nt)) alt_mask |= uint8_t(1u << k);
                 }
-                bg_rec = &it->second;
-                bg_dp = bg_rec->bg_dp;
-            } else {
-                for (size_t k = 0; k < n_bg_libs; ++k)
-                    bg_dp[k] = row[size_t(trained.cohort.bg_lib_to_sample[k])].dp;
-            }
+                for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
+                    const auto& ac = panel.alt_cells[ai];
+                    if (ac.alt_nt >= 4) continue;
+                    if (sample_alts[ac.alt_nt].empty()) sample_alts[ac.alt_nt].assign(n_samp, {});
+                    sample_alts[ac.alt_nt][ac.sample] = {ac.plus, ac.minus};
+                    if (ac.plus + ac.minus >= o.min_ao) alt_mask |= uint8_t(1u << ac.alt_nt);
+                }
+                if (alt_mask) {
+                    vector<int32_t> bg_dp(n_bg_libs, 0), bg_ao(n_bg_libs, 0);
+                    const pg::BgLocusRecord* bg_rec = nullptr;
+                    if (use_artifact_bg) {
+                        auto it = bg_lookup.find(make_key(pm.rid, pm.pos0));
+                        if (it == bg_lookup.end()) {
+                            throw runtime_error("target coordinate " +
+                                                ref.contigs[size_t(pm.rid)].first + ":" +
+                                                std::to_string(pm.pos0 + 1) +
+                                                " is not covered by --bg-model");
+                        }
+                        bg_rec = &it->second;
+                        bg_dp = bg_rec->bg_dp;
+                    } else {
+                        for (size_t k = 0; k < n_bg_libs; ++k)
+                            bg_dp[k] = row[size_t(trained.cohort.bg_lib_to_sample[k])].dp;
+                    }
 
-            vector<Evidence> counts(n_samp);
-            vector<int32_t> t_dp(n_samp), t_ao(n_samp);
-            vector<double> t_smult(n_samp, 1.0);
-            for (size_t s = 0; s < n_samp; ++s) {
-                counts[s] = {row[s].dp, {row[s].ref_plus, row[s].ref_minus}, {}};
-                t_dp[s] = row[s].dp;
-            }
+                    vector<Evidence> counts(n_samp);
+                    vector<int32_t> t_dp(n_samp), t_ao(n_samp);
+                    vector<double> t_smult(n_samp, 1.0);
+                    for (size_t s = 0; s < n_samp; ++s) {
+                        counts[s] = {row[s].dp, {row[s].ref_plus, row[s].ref_minus}, {}};
+                        t_dp[s] = row[s].dp;
+                    }
 
-            char left_ch = (pm.flank_l < 4) ? "ACGT"[pm.flank_l] : 'N';
-            char right_ch = (pm.flank_r < 4) ? "ACGT"[pm.flank_r] : 'N';
-            int hp_ref = (pm.hp_mask & (1u << pm.ref_nt)) ? 4 : 1;
-            string ref_s(1, "ACGT"[pm.ref_nt]);
-            string cont_s(pm.cont7);
+                    char left_ch = (pm.flank_l < 4) ? "ACGT"[pm.flank_l] : 'N';
+                    char right_ch = (pm.flank_r < 4) ? "ACGT"[pm.flank_r] : 'N';
+                    int hp_ref = (pm.hp_mask & (1u << pm.ref_nt)) ? 4 : 1;
+                    string ref_s(1, "ACGT"[pm.ref_nt]);
+                    string cont_s(pm.cont7);
 
-            vector<pg::AlleleSampleScore> pg_scores;
-            string ctx_label;
-            for (int k : {0, 3, 1, 2}) {
-                if (!(alt_mask & (1u << k))) continue;
-                std::fill(bg_ao.begin(), bg_ao.end(), 0);
-                if (use_artifact_bg) {
-                    for (auto [k_idx, ao_val] : bg_rec->bg_alt[size_t(k)]) bg_ao[k_idx] = ao_val;
-                } else {
-                    if (!sample_alts[size_t(k)].empty()) {
-                        for (size_t bl = 0; bl < n_bg_libs; ++bl) {
-                            int s_idx = trained.cohort.bg_lib_to_sample[bl];
-                            bg_ao[bl] = sample_alts[size_t(k)][size_t(s_idx)].total();
+                    vector<pg::AlleleSampleScore> pg_scores;
+                    string ctx_label, prior_label;
+                    for (int k : {0, 3, 1, 2}) {
+                        if (!(alt_mask & (1u << k))) continue;
+                        std::fill(bg_ao.begin(), bg_ao.end(), 0);
+                        if (use_artifact_bg) {
+                            for (auto [k_idx, ao_val] : bg_rec->bg_alt[size_t(k)])
+                                bg_ao[k_idx] = ao_val;
+                        } else if (!sample_alts[size_t(k)].empty()) {
+                            for (size_t bl = 0; bl < n_bg_libs; ++bl) {
+                                int s_idx = trained.cohort.bg_lib_to_sample[bl];
+                                bg_ao[bl] = sample_alts[size_t(k)][size_t(s_idx)].total();
+                            }
+                        }
+                        for (size_t s = 0; s < n_samp; ++s) {
+                            Strand as = sample_alts[size_t(k)].empty() ? Strand{}
+                                                                       : sample_alts[size_t(k)][s];
+                            counts[s].alt = as;
+                            t_ao[s] = as.total();
+                        }
+                        int hp_alt = (pm.hp_mask & (1u << k)) ? 4 : 0;
+                        int sub6 = 0;
+                        int ctx = pg::encode_snv_ctx192(left_ch, pm.ref_nt, k, right_ch,
+                                                        std::max(hp_ref, hp_alt), sub6);
+                        int sub12 = pg::encode_subst12(pm.ref_nt, k);
+                        for (size_t s = 0; s < n_samp; ++s) {
+                            t_smult[s] = target_mult_bm[(s * size_t(trained.n_blocks) +
+                                                         size_t(pm.block_id)) *
+                                                            pg::N_SUB12 +
+                                                        size_t(sub12)];
+                        }
+
+                        pg::score_snv_allele(trained, o, pm.block_id, pm.ref_nt, k, ctx,
+                                             bg_dp.data(), bg_ao.data(), n_samp, t_dp.data(),
+                                             t_ao.data(), target_excl_unit.data(), t_smult.data(),
+                                             pg_scores, ctx_label, &prior_label);
+
+                        Allele al{pm.rid, pm.pos0, ref_s, string(1, "ACGT"[k]), cont_s};
+                        try {
+                            auto rec = pg_variant(o, pairs, sample_donors, hdr, al, counts,
+                                                  pg_scores, ctx_label, prior_label, result.stats);
+                            if (rec) result.records.push_back(std::move(rec));
+                        } catch (const std::exception& e) {
+                            throw runtime_error(ref.contigs[size_t(al.rid)].first + ":" +
+                                                std::to_string(pm.pos0 + 1) + " " + al.ref + ">" +
+                                                al.alt + ": " + e.what());
                         }
                     }
                 }
-                for (size_t s = 0; s < n_samp; ++s) {
-                    Strand as = sample_alts[size_t(k)].empty() ? Strand{}
-                                                               : sample_alts[size_t(k)][s];
-                    counts[s].alt = as;
-                    t_ao[s] = as.total();
-                }
-                int hp_alt = (pm.hp_mask & (1u << k)) ? 4 : 0;
-                int sub6 = 0;
-                int ctx = pg::encode_snv_ctx192(left_ch, pm.ref_nt, k, right_ch,
-                                                std::max(hp_ref, hp_alt), sub6);
-                int sub12 = pg::encode_subst12(pm.ref_nt, k);
-                for (size_t s = 0; s < n_samp; ++s) {
-                    t_smult[s] = target_mult_bm[(s * size_t(trained.n_blocks) +
-                                                 size_t(pm.block_id)) *
-                                                    pg::N_SUB12 +
-                                                size_t(sub12)];
-                }
+            }
 
-                pg::score_snv_allele(trained, o, pm.block_id, pm.ref_nt, k, ctx, bg_dp.data(),
-                                     bg_ao.data(), n_samp, t_dp.data(), t_ao.data(),
-                                     target_excl_unit.data(), t_smult.data(), pg_scores,
-                                     ctx_label);
-
-                Allele al{pm.rid, pm.pos0, ref_s, string(1, "ACGT"[k]), cont_s};
+            for (size_t ii = sw.indel_begin; ii < sw.indel_end; ++ii) {
+                const auto& ci = indels[ii];
                 try {
-                    auto rec = pg_variant(o, hdr, al, counts, pg_scores, ctx_label, result.stats);
+                    auto rec = variant(o, pairs, hdr, ci.allele, ci.counts, result.stats);
                     if (rec) result.records.push_back(std::move(rec));
                 } catch (const std::exception& e) {
-                    throw runtime_error(ref.contigs[size_t(al.rid)].first + ":" +
-                                        std::to_string(pm.pos0 + 1) + " " + al.ref + ">" +
-                                        al.alt + ": " + e.what());
+                    throw runtime_error(ref.contigs[size_t(ci.rid)].first + ":" +
+                                        std::to_string(ci.pos0 + 1) + " " + ci.allele.ref + ">" +
+                                        ci.allele.alt + ": " + e.what());
                 }
             }
         });
@@ -1328,12 +1444,6 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
               vector<Sample>& samples, const vector<string>& names, const Pairs& pairs) {
     const size_t n_samp = samples.size();
     Options count_opt = o;
-    if (o.indels && !o.quiet) {
-        std::cerr << "needlestack: note: --model "
-                  << (o.model == CallingModel::PgLodo ? "pg-lodo" : "pg-lodo-m2")
-                  << " evaluates SNVs only; skipping indel junctions\n";
-    }
-    count_opt.indels = false;
 
     vector<std::pair<int, int>> raw_pairs;
     raw_pairs.reserve(pairs.size());
@@ -1362,9 +1472,11 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
 
         pg::PanelCounts panel;
         panel.n_samples = n_samp;
+        vector<CandIndel> indels;
         run_tile_batches(count_opt, ref, intervals, samples, n_handles, cache_bytes, workers,
                          [&](const Tile& t, auto state_at) {
-                             append_tile_to_panel(t, bplan, n_samp, state_at, panel, stats);
+                             append_tile_to_panel(t, count_opt, bplan, n_samp, state_at, panel,
+                                                  indels, stats);
                          });
 
         auto trained = pg::fit_panel_model(o, ref.contigs, tseq_sha, pg_targets, bplan, cohort,
@@ -1373,9 +1485,9 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
 
         auto hdr = call_header(o, ref.contigs, names);
         Writer out(o, hdr.get(), io);
-        score_panel_positions(o, ref, trained, panel, trained.cohort.sample_excl_unit,
-                              trained.cohort_sample_mult, false, nullptr, hdr.get(), out, workers,
-                              stats);
+        score_panel_positions(o, ref, pairs, trained.cohort.donor_names, trained, panel, indels,
+                              trained.cohort.sample_excl_unit, trained.cohort_sample_mult, false,
+                              nullptr, hdr.get(), out, workers, stats);
         for (const auto& s : samples) {
             stats.capped += s.capped;
             stats.ambiguous_overlaps += s.ambiguous;
@@ -1401,8 +1513,11 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
             [&](const Tile& t, auto state_at) {
                 pg::PanelCounts tile_panel;
                 tile_panel.n_samples = n_samp;
-                append_tile_to_panel(t, trained.block_plan, n_samp, state_at, tile_panel, stats);
-                score_panel_positions(o, ref, trained, tile_panel, fplan.target_excl_unit,
+                vector<CandIndel> tile_indels;
+                append_tile_to_panel(t, count_opt, trained.block_plan, n_samp, state_at, tile_panel,
+                                     tile_indels, stats);
+                score_panel_positions(o, ref, pairs, fplan.donor_names, trained, tile_panel,
+                                      tile_indels, fplan.target_excl_unit,
                                       trained.cohort_sample_mult, false, nullptr, hdr.get(), out,
                                       workers, stats);
             });
@@ -1442,17 +1557,19 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
         }
         pg::PanelCounts panel;
         panel.n_samples = n_samp;
+        vector<CandIndel> indels;
         run_tile_batches(count_opt, ref, intervals, samples, n_handles, cache_bytes, workers,
                          [&](const Tile& t, auto state_at) {
-                             append_tile_to_panel(t, trained.block_plan, n_samp, state_at, panel,
-                                                  stats);
+                             append_tile_to_panel(t, count_opt, trained.block_plan, n_samp,
+                                                  state_at, panel, indels, stats);
                          });
         pg::fit_frozen_external_multipliers(art, panel, fplan, target_mult, compute_threads);
 
         auto hdr = call_header(o, ref.contigs, names);
         Writer out(o, hdr.get(), io);
-        score_panel_positions(o, ref, trained, panel, fplan.target_excl_unit, target_mult, true,
-                              &art, hdr.get(), out, workers, stats);
+        score_panel_positions(o, ref, pairs, fplan.donor_names, trained, panel, indels,
+                              fplan.target_excl_unit, target_mult, true, &art, hdr.get(), out,
+                              workers, stats);
         for (const auto& s : samples) {
             stats.capped += s.capped;
             stats.ambiguous_overlaps += s.ambiguous;
@@ -1469,9 +1586,12 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
         [&](const Tile& t, auto state_at) {
             pg::PanelCounts tile_panel;
             tile_panel.n_samples = n_samp;
-            append_tile_to_panel(t, trained.block_plan, n_samp, state_at, tile_panel, stats);
-            score_panel_positions(o, ref, trained, tile_panel, fplan.target_excl_unit, target_mult,
-                                  true, &art, hdr.get(), out, workers, stats);
+            vector<CandIndel> tile_indels;
+            append_tile_to_panel(t, count_opt, trained.block_plan, n_samp, state_at, tile_panel,
+                                 tile_indels, stats);
+            score_panel_positions(o, ref, pairs, fplan.donor_names, trained, tile_panel,
+                                  tile_indels, fplan.target_excl_unit, target_mult, true, &art,
+                                  hdr.get(), out, workers, stats);
         });
     for (const auto& s : samples) {
         stats.capped += s.capped;

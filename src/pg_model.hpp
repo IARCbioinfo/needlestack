@@ -78,11 +78,16 @@ int encode_snv_ctx192(char left_base, int ref_nt, int alt_nt, char right_base, i
                       int& out_sub6);
 
 std::string format_ctx_key(int ref_nt, int alt_nt, int ctx192, uint8_t tier);
+std::string format_prior_pair(double a, double b);
 
 // Exact conjugate Poisson-Gamma / Negative-Binomial upper-tail log P(Y >= y_obs) and Phred PGQ.
 double phred_from_logp(double log_p);
 double predictive_logp(int y_obs, double u_test, int64_t Y_bg, double U_bg, double a_c, double b_c);
 double predictive_pgq(int y_obs, double u_test, int64_t Y_bg, double U_bg, double a_c, double b_c);
+
+// Exact discrete 1st-percentile alternative count y_0.01 = min { y in [0, dp] : F_alt(y) >= 0.01 },
+// using Beta-Binomial(dp, mean=0.5, normal_sigma) when af < 0 and Binomial(dp, af) when af > 0.
+int discrete_alt_p01_count(int dp, double af, double normal_sigma);
 
 // Empirical-Bayes marginal Poisson-Gamma MLE of Gamma(a_c, b_c) over locus totals (Y_j, U_j).
 std::pair<double, double> fit_gamma_prior_mle(
@@ -273,6 +278,8 @@ TrainedPgModel fit_panel_model(
 struct AlleleSampleScore {
     double pgq = std::numeric_limits<double>::quiet_NaN();
     double s_mult = 1.0;
+    double post_alpha = 0.0;
+    double post_beta = 0.0;
     int32_t bg_don = 0;
     int32_t bg_dp = 0;
     int32_t bg_ao = 0;
@@ -283,6 +290,12 @@ struct AlleleSampleScore {
     bool s_extrap = false;
     std::string bg_stat_str() const;
 };
+
+// Evaluate discrete LODO Negative-Binomial detection power (FORMAT/QVAL_minAF) at y_0.01.
+double sample_pg_power(int dp, double af, double normal_sigma, const Options& opt,
+                       const AlleleSampleScore& sc);
+double sample_pg_power(int dp, double af, double normal_sigma, const Options& opt,
+                       const AlleleSampleScore* scores, size_t n_alts);
 
 struct BgLocusRecord {
     int32_t rid = 0;
@@ -305,7 +318,7 @@ void score_snv_allele(
     int ctx192, const int32_t* bg_lib_dp, const int32_t* bg_lib_ao, size_t n_target_samples,
     const int32_t* target_dp, const int32_t* target_ao, const int* target_excl_unit,
     const double* target_s_mult, std::vector<AlleleSampleScore>& out_scores,
-    std::string& out_ctx_label);
+    std::string& out_ctx_label, std::string* out_prior_label = nullptr);
 
 struct BgChunkIndexEntry {
     int32_t rid = 0;
@@ -329,7 +342,7 @@ struct LoadedBgArtifact {
 
 LoadedBgArtifact load_bg_model_metadata(
     const Options& opt, const std::vector<std::pair<std::string, int64_t>>& contigs,
-    PgTimings* timings = nullptr);
+    PgTimings* timings = nullptr, bool check_pileup_options = true);
 
 // Query indexed background locus records overlapping [begin_pos0, end_pos0) on rid.
 std::vector<BgLocusRecord> read_bg_locus_slice(const LoadedBgArtifact& art, int32_t rid,

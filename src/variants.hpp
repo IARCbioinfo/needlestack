@@ -55,13 +55,16 @@ inline Record record() {
     return r;
 }
 void model_header(bcf_hdr_t*, const Options&);
+void pg_model_header(bcf_hdr_t*, const Options&, bool for_annotate);
 Header call_header(const Options&, const std::vector<std::pair<std::string, int64_t>>&,
                    const std::vector<std::string>&);
 Pairs read_pairs(const std::string&, const std::vector<std::string>&);
 Record variant(const Options&, const Pairs&, const bcf_hdr_t*, const Allele&,
                const std::vector<Evidence>&, Stats&);
-Record pg_variant(const Options&, const bcf_hdr_t*, const Allele&, const std::vector<Evidence>&,
-                  const std::vector<pg::AlleleSampleScore>&, const std::string& ctx_label, Stats&);
+Record pg_variant(const Options&, const Pairs&, const std::vector<std::string>& sample_donors,
+                  const bcf_hdr_t*, const Allele&, const std::vector<Evidence>&,
+                  const std::vector<pg::AlleleSampleScore>&, const std::string& ctx_label,
+                  const std::string& prior_label, Stats&);
 std::string warning(const Fit&);
 const char* fit_status(const Fit&);
 std::string other_fits(const Fit&);

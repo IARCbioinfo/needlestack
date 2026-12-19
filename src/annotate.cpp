@@ -1,10 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "variants.hpp"
 
+#include <htslib/faidx.h>
+
 #include <algorithm>
+#include <array>
+#include <cctype>
+#include <charconv>
 #include <climits>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <mutex>
 #include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace ns {
 namespace {
@@ -21,19 +36,139 @@ struct Integers {
         return bcf_get_format_int32(h, r, tag, &data, &capacity);
     }
 };
-void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats) {
-    ++stats.positions;
+
+struct FaiReference {
+    std::unique_ptr<faidx_t, decltype(&fai_destroy)> fai;
+    vector<std::pair<string, int64_t>> contigs;
+    std::unordered_map<string, int32_t> ids;
+    std::mutex mutex;
+
+    explicit FaiReference(const string& path)
+        : fai(fai_load3(path.c_str(), nullptr, nullptr, 0), fai_destroy) {
+        if (!fai) throw runtime_error("cannot read indexed reference " + path);
+        constexpr auto allowed = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                                 "!#$%&*+./:;=?@^_|~-";
+        for (int i = 0; i < faidx_nseq(fai.get()); ++i) {
+            string name = faidx_iseq(fai.get(), i);
+            hts_pos_t size = faidx_seq_len64(fai.get(), name.c_str());
+            if (size <= 0 || name.empty() || name.front() == '*' || name.front() == '=' ||
+                name.find_first_not_of(allowed) != string::npos) {
+                throw runtime_error("invalid reference contig " + name);
+            }
+            ids.emplace(name, int32_t(contigs.size()));
+            contigs.emplace_back(std::move(name), int64_t(size));
+        }
+        if (contigs.empty()) throw runtime_error("empty FASTA index");
+    }
+
+    int32_t id(const string& name) const {
+        auto it = ids.find(name);
+        if (it == ids.end()) throw runtime_error("unknown contig in reference: " + name);
+        return it->second;
+    }
+
+    string get(int32_t rid, int64_t begin, int64_t end) {
+        const auto& [name, size] = contigs[size_t(rid)];
+        if (begin < 0 || end > size || end <= begin)
+            throw runtime_error("out of range reference request on " + name);
+        hts_pos_t len = 0;
+        std::lock_guard<std::mutex> lk(mutex);
+        std::unique_ptr<char, decltype(&std::free)> raw(
+            faidx_fetch_seq64(fai.get(), name.c_str(), begin, end - 1, &len), std::free);
+        if (!raw || len != end - begin)
+            throw runtime_error("cannot read reference sequence: " + name);
+        string s(raw.get(), size_t(len));
+        for (char& c : s) c = char(std::toupper(static_cast<unsigned char>(c)));
+        return s;
+    }
+};
+
+string hash_pg_target_sequence(FaiReference& ref, const vector<pg::GenomicInterval>& ivs) {
+    pg::Sha256 h;
+    for (const auto& iv : ivs) {
+        int64_t clen = ref.contigs[size_t(iv.rid)].second;
+        int64_t pad_beg = std::max<int64_t>(0, iv.begin - 3);
+        int64_t pad_end = std::min<int64_t>(clen, iv.end + 3);
+        string seq = ref.get(iv.rid, pad_beg, pad_end);
+        h.update_str(ref.contigs[size_t(iv.rid)].first);
+        h.update_str(":");
+        h.update_str(std::to_string(iv.begin));
+        h.update_str("-");
+        h.update_str(std::to_string(iv.end));
+        h.update_str("@");
+        h.update_str(std::to_string(pad_beg));
+        h.update_str("-");
+        h.update_str(std::to_string(pad_end));
+        h.update_str("=");
+        h.update_str(seq);
+        h.update_str("\n");
+    }
+    return h.hex();
+}
+
+enum class AltKind { Symbolic, Snv, Compat };
+
+struct ClassifiedAlt {
+    AltKind kind = AltKind::Compat;
+    int64_t snv_pos0 = 0;
+    int ref_nt = -1;
+    int alt_nt = -1;
+};
+
+ClassifiedAlt classify_alt_allele(std::string_view ref_s, std::string_view alt_s, int64_t pos0) {
+    if (alt_s.empty() || alt_s == "." || alt_s == "*" || alt_s.front() == '<') {
+        return {AltKind::Symbolic, pos0, -1, -1};
+    }
+    size_t r_end = ref_s.size(), a_end = alt_s.size();
+    while (r_end > 1 && a_end > 1 &&
+           std::toupper(static_cast<unsigned char>(ref_s[r_end - 1])) ==
+               std::toupper(static_cast<unsigned char>(alt_s[a_end - 1]))) {
+        --r_end;
+        --a_end;
+    }
+    size_t lead = 0;
+    while (r_end - lead > 1 && a_end - lead > 1 &&
+           std::toupper(static_cast<unsigned char>(ref_s[lead])) ==
+               std::toupper(static_cast<unsigned char>(alt_s[lead]))) {
+        ++lead;
+    }
+    if (r_end - lead == 1 && a_end - lead == 1) {
+        int rnt = pg::base_to_nt(ref_s[lead]);
+        int ant = pg::base_to_nt(alt_s[lead]);
+        if (rnt >= 0 && ant >= 0 && rnt != ant) {
+            return {AltKind::Snv, pos0 + int64_t(lead), rnt, ant};
+        }
+    }
+    return {AltKind::Compat, pos0, -1, -1};
+}
+
+void extract_record_observations(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Integers& dp,
+                                 Integers& ad, int& out_width, vector<Observation>& obs,
+                                 Stats& stats) {
     int n = bcf_hdr_nsamples(h), k = r->n_allele - 1;
-    if (k <= 0) return;
-    if (int(r->n_sample) != n || n > INT_MAX / (k + 1))
+    if (int(r->n_sample) != n || n > INT_MAX / std::max(1, k + 1))
         throw runtime_error("invalid sample or allele count");
-    Integers dp, ad;
-    int nad = ad.get(h, r, "AD");
+    int nad = bcf_get_fmt(h, r, "AD") ? ad.get(h, r, "AD") : 0;
     int ndp = bcf_get_fmt(h, r, "DP") ? dp.get(h, r, "DP") : 0;
-    if ((ndp && ndp != n) || nad <= 0 || nad % n || nad > n * (k + 1))
+    int req_alleles = std::max(1, k + 1);
+    if (k == 0 && nad <= 0) {
+        if (ndp && ndp != n) throw runtime_error("expected scalar DP");
+        out_width = 0;
+        obs.assign(static_cast<size_t>(n), {});
+        if (ndp == n) {
+            for (int i = 0; i < n; ++i) {
+                if (dp.data[i] == bcf_int32_missing) continue;
+                if (dp.data[i] < 0) throw runtime_error("negative DP");
+                obs[static_cast<size_t>(i)] = {o.ad_depth ? 0 : dp.data[i], 0, dp.data[i]};
+            }
+        }
+        return;
+    }
+    if ((ndp && ndp != n) || nad <= 0 || nad % n || nad > n * req_alleles)
         throw runtime_error("expected scalar DP and one AD count per allele");
     int width = nad / n;
-    vector<Observation> obs(n);
+    out_width = width;
+    obs.assign(size_t(n), {});
     for (int i = 0; i < n; ++i) {
         bool has_dp = ndp && dp.data[i] != bcf_int32_missing;
         int depth = has_dp ? dp.data[i] : 0;
@@ -47,17 +182,26 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
             ++present;
             sum += counts[j];
         }
-        // A no-call can have raw depth but no allele observations, even in compact BCF.
         if (!present) continue;
-        if (present != k + 1) throw runtime_error("incomplete AD");
+        if (present != req_alleles) throw runtime_error("incomplete AD");
         if (sum > INT_MAX) throw runtime_error("sum of AD exceeds integer range");
         if (has_dp) {
             stats.ad_above += sum > depth;
             stats.ad_below += sum < depth;
         }
-        // Splitting multiallelic records can drop competing alleles from AD.
-        obs[i] = {o.ad_depth ? int(sum) : std::max(depth, int(sum)), 0, counts[0]};
+        obs[size_t(i)] = {o.ad_depth ? int(sum) : std::max(depth, int(sum)), 0, counts[0]};
     }
+}
+
+void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats) {
+    ++stats.positions;
+    int n = bcf_hdr_nsamples(h), k = r->n_allele - 1;
+    if (k <= 0) return;
+    Integers dp, ad;
+    int width = 0;
+    vector<Observation> obs;
+    extract_record_observations(o, h, r, dp, ad, width, obs, stats);
+
     vector<float> err(k, missing()), sigma(k, missing()), q(n * k, missing()), inv(n * k, missing());
     vector<float> lo, hi;
     vector<float> slope, dispersion;
@@ -117,8 +261,902 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
         check(bcf_update_format_float(h, r, "QVAL_HI", hi.data(), n * k), "QVAL_HI");
     }
 }
+
+uint64_t locus_key(int32_t rid, int64_t pos0) {
+    return (uint64_t(uint32_t(rid)) << 40) | (uint64_t(pos0) & ((1ULL << 40) - 1));
+}
+
+struct PreparedSnvLocus {
+    int block_id = 0;
+    uint8_t ref_nt = 0;
+    uint8_t flank_l = 4;
+    uint8_t flank_r = 4;
+    uint8_t hp_mask = 0;
+    vector<int32_t> bg_dp;
+    std::array<vector<int32_t>, 4> bg_ao;
+};
+
+pg::PosMeta fetch_verified_pos_meta(FaiReference& ref, int32_t fai_rid, int64_t pos0,
+                                    char expected_ref_base) {
+    int64_t clen = ref.contigs[size_t(fai_rid)].second;
+    if (pos0 < 0 || pos0 >= clen) {
+        throw runtime_error("coordinate out of reference bounds on " +
+                            ref.contigs[size_t(fai_rid)].first + ":" + std::to_string(pos0 + 1));
+    }
+    int64_t pad_beg = std::max<int64_t>(0, pos0 - 3);
+    int64_t pad_end = std::min<int64_t>(clen, pos0 + 4);
+    string seq = ref.get(fai_rid, pad_beg, pad_end);
+    int64_t s_idx = pos0 - pad_beg;
+    char ref_ch = seq[size_t(s_idx)];
+    if (expected_ref_base != '\0') {
+        char exp_u = char(std::toupper(static_cast<unsigned char>(expected_ref_base)));
+        if (exp_u != ref_ch) {
+            throw runtime_error("VCF REF base '" + string(1, exp_u) +
+                                "' does not match reference FASTA base '" + string(1, ref_ch) +
+                                "' at " + ref.contigs[size_t(fai_rid)].first + ":" +
+                                std::to_string(pos0 + 1));
+        }
+    }
+    int rnt = pg::base_to_nt(ref_ch);
+    pg::PosMeta pm;
+    pm.rid = fai_rid;
+    pm.pos0 = pos0;
+    pm.ref_nt = rnt >= 0 ? uint8_t(rnt) : 4;
+    int fl = (pos0 >= 1) ? pg::base_to_nt(seq[size_t(s_idx - 1)]) : -1;
+    int fr = (pos0 + 1 < clen) ? pg::base_to_nt(seq[size_t(s_idx + 1)]) : -1;
+    pm.flank_l = fl >= 0 ? uint8_t(fl) : 4;
+    pm.flank_r = fr >= 0 ? uint8_t(fr) : 4;
+    uint8_t hpm = 0;
+    for (int b = 0; b < 4; ++b) {
+        if (pg::homopolymer_run(seq, s_idx, "ACGT"[b]) >= 4) hpm |= uint8_t(1u << b);
+    }
+    pm.hp_mask = hpm;
+    return pm;
+}
+
+void verify_record_ref_bases(FaiReference& ref, int32_t fai_rid, int64_t pos0,
+                             std::string_view ref_allele) {
+    int64_t clen = ref.contigs[size_t(fai_rid)].second;
+    if (ref_allele.empty() || pos0 < 0 || pos0 + int64_t(ref_allele.size()) > clen) {
+        throw runtime_error("VCF REF span exceeds reference contig bounds at " +
+                            ref.contigs[size_t(fai_rid)].first + ":" + std::to_string(pos0 + 1));
+    }
+    string seq = ref.get(fai_rid, pos0, pos0 + int64_t(ref_allele.size()));
+    for (size_t i = 0; i < ref_allele.size(); ++i) {
+        char vc = char(std::toupper(static_cast<unsigned char>(ref_allele[i])));
+        char fc = seq[i];
+        if (vc != fc) {
+            throw runtime_error("VCF REF allele '" + string(ref_allele) +
+                                "' does not match reference FASTA '" + seq + "' at " +
+                                ref.contigs[size_t(fai_rid)].first + ":" +
+                                std::to_string(pos0 + 1));
+        }
+    }
+}
+
+void annotate_pg_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, int32_t fai_rid,
+                      const pg::TrainedPgModel& trained, const vector<int>& target_excl_unit,
+                      const vector<double>& target_mult_bm,
+                      const std::unordered_map<uint64_t, PreparedSnvLocus>& locus_map,
+                      Stats& stats) {
+    ++stats.positions;
+    bcf_unpack(r, BCF_UN_ALL);
+    int n = bcf_hdr_nsamples(h), k = r->n_allele - 1;
+    if (k <= 0) return;
+
+    Integers dp, ad;
+    int width = 0;
+    vector<Observation> obs;
+    extract_record_observations(o, h, r, dp, ad, width, obs, stats);
+
+    std::string_view ref_s(r->d.allele[0]);
+    bool any_pg = false, any_compat = false;
+
+    string models_str, fits_str, pg_ctx_str, pg_prior_str, warnings_str, others_str;
+
+    vector<float> err(k, missing()), sigma(k, missing()), q(size_t(n * k), missing()),
+        inv(size_t(n * k), missing());
+    vector<float> lo, hi, slope, dispersion;
+    if (o.solver == Solver::Compat) {
+        slope.assign(size_t(k), missing());
+        dispersion.assign(size_t(k), missing());
+    }
+
+    vector<float> pgq(size_t(n * k), missing()), s_mult(size_t(n * k), missing());
+    vector<int32_t> bg_don(size_t(n * k), bcf_int32_missing),
+        bg_dp(size_t(n * k), bcf_int32_missing), bg_ao(size_t(n * k), bcf_int32_missing);
+    vector<vector<string>> bg_stat_parts(size_t(n), vector<string>(size_t(k), "."));
+
+    vector<int32_t> t_dp(static_cast<size_t>(n)), t_ao(static_cast<size_t>(n));
+    vector<double> t_smult(static_cast<size_t>(n), 1.0);
+    for (int i = 0; i < n; ++i) t_dp[size_t(i)] = obs[size_t(i)].dp;
+
+    const char* pg_model_lbl = (o.model == CallingModel::PgLodo) ? "PG_LODO" : "PG_LODO_M2";
+
+    for (int j = 0; j < k; ++j) {
+        if (j > 0) {
+            models_str += ',';
+            fits_str += ',';
+            pg_ctx_str += ',';
+            pg_prior_str += ',';
+            warnings_str += ',';
+            others_str += ',';
+        }
+        ClassifiedAlt ca = classify_alt_allele(ref_s, r->d.allele[j + 1], r->pos);
+        if (ca.kind == AltKind::Symbolic) {
+            models_str += '.';
+            fits_str += '.';
+            pg_ctx_str += '.';
+            pg_prior_str += '.';
+            warnings_str += '.';
+            others_str += '.';
+            continue;
+        }
+        if (ca.kind == AltKind::Snv) {
+            any_pg = true;
+            auto lit = locus_map.find(locus_key(fai_rid, ca.snv_pos0));
+            if (lit == locus_map.end()) {
+                throw runtime_error("SNV coordinate is missing from prepared background panel");
+            }
+            const auto& loc = lit->second;
+            for (int i = 0; i < n; ++i) {
+                t_ao[size_t(i)] = obs[size_t(i)].dp ? ad.data[i * width + j + 1] : 0;
+            }
+            char left_ch = (loc.flank_l < 4) ? "ACGT"[loc.flank_l] : 'N';
+            char right_ch = (loc.flank_r < 4) ? "ACGT"[loc.flank_r] : 'N';
+            int hp_ref = (loc.hp_mask & (1u << loc.ref_nt)) ? 4 : 1;
+            int hp_alt = (loc.hp_mask & (1u << ca.alt_nt)) ? 4 : 0;
+            int sub6 = 0;
+            int ctx = pg::encode_snv_ctx192(left_ch, loc.ref_nt, ca.alt_nt, right_ch,
+                                            std::max(hp_ref, hp_alt), sub6);
+            int sub12 = pg::encode_subst12(loc.ref_nt, ca.alt_nt);
+            for (int i = 0; i < n; ++i) {
+                t_smult[size_t(i)] = target_mult_bm[(size_t(i) * size_t(trained.n_blocks) +
+                                                     size_t(loc.block_id)) *
+                                                        pg::N_SUB12 +
+                                                    size_t(sub12)];
+            }
+            vector<pg::AlleleSampleScore> sc_vec;
+            string ctx_lbl, prior_lbl;
+            pg::score_snv_allele(trained, o, loc.block_id, loc.ref_nt, ca.alt_nt, ctx,
+                                 loc.bg_dp.data(), loc.bg_ao[size_t(ca.alt_nt)].data(), size_t(n),
+                                 t_dp.data(), t_ao.data(), target_excl_unit.data(), t_smult.data(),
+                                 sc_vec, ctx_lbl, &prior_lbl);
+            ++stats.fitted;
+            bool any_insuff = false;
+            for (int i = 0; i < n; ++i) {
+                const auto& sc = sc_vec[size_t(i)];
+                if (sc.insufficient_bg) any_insuff = true;
+                size_t slot = size_t(i * k + j);
+                pgq[slot] = std::isfinite(sc.pgq) ? float(sc.pgq) : missing();
+                s_mult[slot] = t_dp[size_t(i)] > 0 ? float(sc.s_mult) : missing();
+                bg_don[slot] = sc.bg_don;
+                bg_dp[slot] = sc.bg_dp;
+                bg_ao[slot] = sc.bg_ao;
+                bg_stat_parts[size_t(i)][size_t(j)] = sc.bg_stat_str();
+            }
+            if (any_insuff) ++stats.insufficient_bg;
+
+            models_str += pg_model_lbl;
+            fits_str += '.';
+            pg_ctx_str += ctx_lbl;
+            pg_prior_str += prior_lbl;
+            warnings_str += '.';
+            others_str += '.';
+        } else {
+            any_compat = true;
+            for (int i = 0; i < n; ++i)
+                if (obs[size_t(i)].dp) obs[size_t(i)].ao = ad.data[i * width + j + 1];
+            auto m = fit(obs, o);
+            stats.observe(m);
+            models_str += "COMPAT";
+            fits_str += fit_status(m);
+            pg_ctx_str += '.';
+            pg_prior_str += '.';
+            warnings_str += warning(m);
+            others_str += other_fits(m);
+            if (m) {
+                err[size_t(j)] = float(m.error);
+                sigma[size_t(j)] = float(m.sigma);
+                if (m.status == FitStatus::Compat && !slope.empty()) {
+                    slope[size_t(j)] = float(m.slope_residual);
+                    dispersion[size_t(j)] = float(m.dispersion_residual);
+                }
+                auto& dst = m.inverted ? inv : q;
+                for (int i = 0; i < n; ++i) dst[size_t(i * k + j)] = float(m.q[size_t(i)]);
+                if (!m.alternatives.empty()) {
+                    if (lo.empty()) {
+                        lo.assign(size_t(n * k), missing());
+                        hi.assign(size_t(n * k), missing());
+                    }
+                    for (int i = 0; i < n; ++i) {
+                        auto range = m.range(size_t(i));
+                        lo[size_t(i * k + j)] = float(range.first);
+                        hi[size_t(i * k + j)] = float(range.second);
+                    }
+                }
+            }
+        }
+    }
+
+    if (!any_pg && !any_compat) return;
+
+    check(bcf_update_info_string(h, r, "MODEL", models_str.c_str()), "MODEL");
+    if (any_pg) {
+        check(bcf_update_info_string(h, r, "PG_CTX", pg_ctx_str.c_str()), "PG_CTX");
+        check(bcf_update_info_string(h, r, "PG_PRIOR", pg_prior_str.c_str()), "PG_PRIOR");
+        check(bcf_update_format_float(h, r, "PGQ", pgq.data(), n * k), "PGQ");
+        check(bcf_update_format_float(h, r, "S_MULT", s_mult.data(), n * k), "S_MULT");
+        check(bcf_update_format_int32(h, r, "BG_DON", bg_don.data(), n * k), "BG_DON");
+        check(bcf_update_format_int32(h, r, "BG_DP", bg_dp.data(), n * k), "BG_DP");
+        check(bcf_update_format_int32(h, r, "BG_AO", bg_ao.data(), n * k), "BG_AO");
+        vector<string> joined_bg_stat(static_cast<size_t>(n));
+        vector<const char*> bg_stat_ptrs(static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            string& js = joined_bg_stat[size_t(i)];
+            for (int j = 0; j < k; ++j) {
+                if (j > 0) js += ',';
+                js += bg_stat_parts[size_t(i)][size_t(j)];
+            }
+            bg_stat_ptrs[size_t(i)] = js.c_str();
+        }
+        check(bcf_update_format_string(h, r, "BG_STAT", bg_stat_ptrs.data(), n), "BG_STAT");
+    }
+    if (any_compat) {
+        check(bcf_update_info_float(h, r, "ERR", err.data(), k), "ERR");
+        check(bcf_update_info_float(h, r, "SIG", sigma.data(), k), "SIG");
+        check(bcf_update_info_string(h, r, "FIT", fits_str.c_str()), "FIT");
+        if (!slope.empty()) {
+            check(bcf_update_info_float(h, r, "SLOPE_RES", slope.data(), k), "SLOPE_RES");
+            check(bcf_update_info_float(h, r, "DISP_RES", dispersion.data(), k), "DISP_RES");
+        }
+        if (warnings_str.find_first_not_of(".,") != string::npos)
+            check(bcf_update_info_string(h, r, "WARN", warnings_str.c_str()), "WARN");
+        check(bcf_update_format_float(h, r, "QVAL", q.data(), n * k), "QVAL");
+        check(bcf_update_format_float(h, r, "QVAL_INV", inv.data(), n * k), "QVAL_INV");
+        if (!lo.empty()) {
+            check(bcf_update_info_string(h, r, "OTHER_FITS", others_str.c_str()), "OTHER_FITS");
+            check(bcf_update_format_float(h, r, "QVAL_LO", lo.data(), n * k), "QVAL_LO");
+            check(bcf_update_format_float(h, r, "QVAL_HI", hi.data(), n * k), "QVAL_HI");
+        }
+    }
+}
+
+void verify_header_contigs_against_fasta(const bcf_hdr_t* h, const FaiReference& ref) {
+    for (int i = 0; i < h->nhrec; ++i) {
+        const bcf_hrec_t* hr = h->hrec[i];
+        if (!hr || hr->type != BCF_HL_CTG) continue;
+        int id_idx = bcf_hrec_find_key(const_cast<bcf_hrec_t*>(hr), "ID");
+        int len_idx = bcf_hrec_find_key(const_cast<bcf_hrec_t*>(hr), "length");
+        if (id_idx < 0 || !hr->vals[id_idx]) continue;
+        string cname = hr->vals[id_idx];
+        auto it = ref.ids.find(cname);
+        if (it == ref.ids.end()) continue;
+        if (len_idx >= 0 && hr->vals[len_idx]) {
+            int64_t vlen = 0;
+            std::string_view ls = hr->vals[len_idx];
+            auto r = std::from_chars(ls.data(), ls.data() + ls.size(), vlen);
+            if (r.ec == std::errc{} && r.ptr == ls.end() &&
+                vlen != ref.contigs[size_t(it->second)].second) {
+                throw runtime_error("VCF header contig '" + cname + "' length (" +
+                                    std::to_string(vlen) + ") does not match reference FASTA (" +
+                                    std::to_string(ref.contigs[size_t(it->second)].second) + ")");
+            }
+        }
+    }
+}
+
+Stats annotate_pg(const Options& opt) {
+    pg::validate_output_destinations(opt);
+    FaiReference ref(opt.reference);
+
+    BgzfPool io;
+    File input(bcf_open(opt.files.front().c_str(), "r"), hts_close);
+    if (!input) throw runtime_error("cannot open " + opt.files.front());
+    if (hts_check_EOF(input.get()) < 1) throw runtime_error("missing BGZF EOF marker");
+    int compute_threads = io.configure(opt, input.get());
+    Workers workers(compute_threads);
+
+    Header h(bcf_hdr_read(input.get()), bcf_hdr_destroy);
+    if (!h) throw runtime_error("cannot read VCF/BCF header");
+    int n = bcf_hdr_nsamples(h.get());
+    if (n < 1) throw runtime_error("annotate requires at least one sample column");
+
+    verify_header_contigs_against_fasta(h.get(), ref);
+
+    int ad_id = bcf_hdr_id2int(h.get(), BCF_DT_ID, "AD");
+    int dp_id = bcf_hdr_id2int(h.get(), BCF_DT_ID, "DP");
+    if (!bcf_hdr_idinfo_exists(h.get(), BCF_HL_FMT, ad_id) ||
+        bcf_hdr_id2type(h.get(), BCF_HL_FMT, ad_id) != BCF_HT_INT)
+        throw runtime_error("missing integer FORMAT/AD");
+    if (bcf_hdr_idinfo_exists(h.get(), BCF_HL_FMT, dp_id) &&
+        bcf_hdr_id2type(h.get(), BCF_HL_FMT, dp_id) != BCF_HT_INT)
+        throw runtime_error("expected integer FORMAT/DP");
+
+    for (auto tag : {"ERR", "SIG", "WARN", "FIT", "OTHER_FITS", "SLOPE_RES", "DISP_RES", "MODEL",
+                     "PG_CTX", "PG_PRIOR"}) {
+        int id = bcf_hdr_id2int(h.get(), BCF_DT_ID, tag);
+        if (bcf_hdr_idinfo_exists(h.get(), BCF_HL_INFO, id))
+            throw runtime_error("annotation field already defined: " + string(tag));
+    }
+    for (auto tag : {"QVAL", "QVAL_INV", "QVAL_LO", "QVAL_HI", "PGQ", "S_MULT", "BG_DON", "BG_DP",
+                     "BG_AO", "BG_STAT"}) {
+        int id = bcf_hdr_id2int(h.get(), BCF_DT_ID, tag);
+        if (bcf_hdr_idinfo_exists(h.get(), BCF_HL_FMT, id))
+            throw runtime_error("annotation field already defined: " + string(tag));
+    }
+    for (auto key : {"needlestackModel", "needlestackPGModel", "needlestackAnnotation"})
+        if (bcf_hdr_get_hrec(h.get(), BCF_HL_STR, "ID", "needlestack", key))
+            throw runtime_error("annotation settings already defined: " + string(key));
+
+    vector<string> names;
+    names.reserve(size_t(n));
+    for (int i = 0; i < n; ++i) names.emplace_back(h->samples[i]);
+    auto pairs = read_pairs(opt.pairs, names);
+    vector<std::pair<int, int>> raw_pairs;
+    raw_pairs.reserve(pairs.size());
+    for (auto p : pairs) raw_pairs.push_back({p.tumor, p.normal});
+
+    // Helper to collect all records & build a verified all-sites PanelCounts when opt.all_sites is set
+    auto read_all_sites_panel = [&](vector<Record>& out_recs, pg::PanelCounts& out_panel,
+                                    vector<int32_t>& out_fai_rids) {
+        out_panel.n_samples = size_t(n);
+        Integers dp_buf, ad_buf;
+        struct DeferredAlt {
+            int32_t rid = 0;
+            int64_t pos0 = 0;
+            uint16_t sample = 0;
+            uint8_t alt_nt = 0;
+            int32_t ao = 0;
+        };
+        std::unordered_map<uint64_t, size_t> pos_idx_map;
+        vector<DeferredAlt> deferred_alts;
+        auto upsert_alt = [&](size_t pidx, uint16_t samp, uint8_t alt_nt, int32_t ao) {
+            auto& cur_pm = out_panel.positions[pidx];
+            for (uint32_t ai = cur_pm.alt_begin; ai < cur_pm.alt_end; ++ai) {
+                auto& ac = out_panel.alt_cells[ai];
+                if (ac.sample == samp && ac.alt_nt == alt_nt) {
+                    ac.plus = std::max(ac.plus, ao);
+                    return;
+                }
+            }
+            if (cur_pm.alt_end == out_panel.alt_cells.size()) {
+                out_panel.alt_cells.push_back({samp, alt_nt, 0, ao, 0});
+                cur_pm.alt_end = uint32_t(out_panel.alt_cells.size());
+            } else {
+                out_panel.alt_cells.insert(out_panel.alt_cells.begin() + ptrdiff_t(cur_pm.alt_end),
+                                           {samp, alt_nt, 0, ao, 0});
+                ++cur_pm.alt_end;
+                for (size_t q = pidx + 1; q < out_panel.positions.size(); ++q) {
+                    ++out_panel.positions[q].alt_begin;
+                    ++out_panel.positions[q].alt_end;
+                }
+            }
+        };
+        int32_t prev_rid = -1;
+        int64_t prev_pos0 = -1;
+
+        for (;;) {
+            Record rec = record();
+            int rc = bcf_read(input.get(), h.get(), rec.get());
+            if (rc == -1) break;
+            if (rc < 0 || rec->errcode) throw runtime_error("invalid record or undeclared VCF tag");
+            bcf_unpack(rec.get(), BCF_UN_ALL);
+            const char* cname = bcf_hdr_id2name(h.get(), rec->rid);
+            if (!cname) throw runtime_error("invalid VCF contig ID");
+            int32_t frid = ref.id(cname);
+            int64_t pos0 = rec->pos;
+            if (frid < prev_rid || (frid == prev_rid && pos0 < prev_pos0)) {
+                throw runtime_error("--all-sites input must be sorted in reference contig order");
+            }
+            prev_rid = frid;
+            prev_pos0 = pos0;
+
+            std::string_view ref_sv(rec->d.allele[0]);
+            verify_record_ref_bases(ref, frid, pos0, ref_sv);
+
+            int width = 0;
+            vector<Observation> obs;
+            Stats dummy_stats;
+            extract_record_observations(opt, h.get(), rec.get(), dp_buf, ad_buf, width, obs,
+                                        dummy_stats);
+
+            // Populate or merge into PanelCounts at rec->pos when the anchor base is A/C/G/T
+            pg::PosMeta pm = fetch_verified_pos_meta(ref, frid, pos0, ref_sv[0]);
+            size_t cur_pidx = std::numeric_limits<size_t>::max();
+            if (pm.ref_nt < 4) {
+                bool same_as_last = !out_panel.positions.empty() &&
+                                    out_panel.positions.back().rid == frid &&
+                                    out_panel.positions.back().pos0 == pos0;
+                if (!same_as_last) {
+                    cur_pidx = out_panel.positions.size();
+                    pm.alt_begin = uint32_t(out_panel.alt_cells.size());
+                    pm.alt_end = pm.alt_begin;
+                    out_panel.positions.push_back(pm);
+                    pos_idx_map.emplace(locus_key(frid, pos0), cur_pidx);
+                    out_panel.base_cells.resize((cur_pidx + 1) * static_cast<size_t>(n));
+                    for (int i = 0; i < n; ++i) {
+                        out_panel.base_cells[cur_pidx * static_cast<size_t>(n) +
+                                             static_cast<size_t>(i)] = {obs[static_cast<size_t>(i)].dp,
+                                                                        obs[static_cast<size_t>(i)].ro,
+                                                                        0};
+                    }
+                } else {
+                    cur_pidx = out_panel.positions.size() - 1;
+                    for (int i = 0; i < n; ++i) {
+                        auto& bc = out_panel.base_cells[cur_pidx * static_cast<size_t>(n) +
+                                                        static_cast<size_t>(i)];
+                        bc.dp = std::max(bc.dp, obs[static_cast<size_t>(i)].dp);
+                    }
+                }
+            }
+            if (width > 0) {
+                int k = rec->n_allele - 1;
+                for (int j = 0; j < k; ++j) {
+                    ClassifiedAlt ca = classify_alt_allele(ref_sv, rec->d.allele[j + 1], pos0);
+                    if (ca.kind != AltKind::Snv) continue;
+                    for (int i = 0; i < n; ++i) {
+                        if (!obs[static_cast<size_t>(i)].dp) continue;
+                        int32_t ao = ad_buf.data[i * width + j + 1];
+                        if (ao <= 0) continue;
+                        if (ca.snv_pos0 == pos0 && cur_pidx != std::numeric_limits<size_t>::max()) {
+                            upsert_alt(cur_pidx, uint16_t(i), uint8_t(ca.alt_nt), ao);
+                        } else {
+                            deferred_alts.push_back(
+                                {frid, ca.snv_pos0, uint16_t(i), uint8_t(ca.alt_nt), ao});
+                        }
+                    }
+                }
+            }
+
+            out_fai_rids.push_back(frid);
+            out_recs.push_back(std::move(rec));
+        }
+        for (const auto& da : deferred_alts) {
+            auto pit = pos_idx_map.find(locus_key(da.rid, da.pos0));
+            if (pit != pos_idx_map.end()) upsert_alt(pit->second, da.sample, da.alt_nt, da.ao);
+        }
+        for (const auto& pm : out_panel.positions) {
+            std::sort(out_panel.alt_cells.begin() + ptrdiff_t(pm.alt_begin),
+                      out_panel.alt_cells.begin() + ptrdiff_t(pm.alt_end),
+                      [](const pg::AltCell& a, const pg::AltCell& b) {
+                          return a.sample != b.sample ? a.sample < b.sample : a.alt_nt < b.alt_nt;
+                      });
+        }
+    };
+
+    // Subpath B: Live multi-donor --all-sites VCF/BCF without --bg-model
+    if (opt.bg_model.empty()) {
+        vector<Record> all_recs;
+        pg::PanelCounts panel;
+        vector<int32_t> rec_fai_rids;
+        read_all_sites_panel(all_recs, panel, rec_fai_rids);
+
+        const size_t n_pos = panel.positions.size();
+        if (n_pos < 500) {
+            throw runtime_error("--all-sites input has only " + std::to_string(n_pos) +
+                                " callable A/C/G/T sites (need at least 500 callable positions "
+                                "including zero-ALT sites; variant-only VCFs require --bg-model)");
+        }
+        // Merge adjacent covered sites (allowing <= 4 bp N gaps) into target intervals
+        vector<pg::GenomicInterval> merged_targets;
+        for (const auto& pm : panel.positions) {
+            if (merged_targets.empty() || merged_targets.back().rid != pm.rid ||
+                pm.pos0 > merged_targets.back().end + 4) {
+                merged_targets.push_back({pm.rid, pm.pos0, pm.pos0 + 1});
+            } else {
+                merged_targets.back().end = std::max(merged_targets.back().end, pm.pos0 + 1);
+            }
+        }
+        int64_t total_span = 0;
+        for (const auto& iv : merged_targets) total_span += (iv.end - iv.begin);
+        if (double(n_pos) < 0.5 * double(std::max<int64_t>(1, total_span))) {
+            throw runtime_error(
+                "--all-sites input is sparse relative to its interval span; variant-only VCFs "
+                "cannot train Poisson-Gamma priors or multipliers (provide --bg-model)");
+        }
+
+        auto bplan = pg::partition_blocks(merged_targets, false);
+        for (auto& pm : panel.positions) {
+            int blk = bplan.block_of(pm.rid, pm.pos0);
+            if (blk < 0) throw runtime_error("all-sites position outside partitioned PG blocks");
+            pm.block_id = uint16_t(blk);
+        }
+
+        auto cohort = pg::build_cohort_grouping(names, opt.bg_unit, opt.donor_map, raw_pairs,
+                                                opt.bg_samples, nullptr);
+        const int n_bg_units = int(cohort.bg_unit_names.size());
+        if (n_bg_units < opt.min_bg_donors) {
+            throw runtime_error("need at least " + std::to_string(opt.min_bg_donors) +
+                                " distinct background " +
+                                (opt.bg_unit == BgUnit::Donor ? "donors" : "libraries") +
+                                ", found " + std::to_string(n_bg_units));
+        }
+
+        size_t n_in_20bp_iv = 0;
+        for (const auto& pm : panel.positions) {
+            auto it = std::upper_bound(
+                merged_targets.begin(), merged_targets.end(),
+                pg::GenomicInterval{pm.rid, pm.pos0, std::numeric_limits<int64_t>::max()},
+                [](const pg::GenomicInterval& a, const pg::GenomicInterval& x) {
+                    return a.rid != x.rid ? a.rid < x.rid : a.begin < x.begin;
+                });
+            if (it != merged_targets.begin()) {
+                --it;
+                if (it->rid == pm.rid && (it->end - it->begin) >= 20) ++n_in_20bp_iv;
+            }
+        }
+        if (n_in_20bp_iv * 5 < n_pos * 4) {
+            throw runtime_error(
+                "--all-sites input consists of isolated positions rather than contiguous covered "
+                "targets; variant-only VCFs require --bg-model");
+        }
+
+        // Verify callable background coverage and non-variant background cell density
+        const size_t n_bg_libs_chk = cohort.bg_lib_to_sample.size();
+        size_t n_cov_bg = 0;
+        uint64_t total_bg_allele_cells = 0, nonzero_bg_allele_cells = 0;
+        for (size_t p = 0; p < n_pos; ++p) {
+            const auto& pm = panel.positions[p];
+            size_t cov_libs_here = 0;
+            for (int k_bg : cohort.bg_lib_to_sample) {
+                if (panel.base_cells[p * static_cast<size_t>(n) + static_cast<size_t>(k_bg)].dp >=
+                    opt.min_dp) {
+                    ++cov_libs_here;
+                }
+            }
+            if (cov_libs_here > 0) ++n_cov_bg;
+            total_bg_allele_cells += 3ULL * cov_libs_here;
+            for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
+                const auto& ac = panel.alt_cells[ai];
+                if (cohort.sample_to_bg_lib[ac.sample] >= 0 && (ac.plus + ac.minus) > 0 &&
+                    panel.base_cells[p * static_cast<size_t>(n) + ac.sample].dp >= opt.min_dp) {
+                    ++nonzero_bg_allele_cells;
+                }
+            }
+        }
+        if (n_bg_libs_chk == 0 || n_cov_bg < 500 || total_bg_allele_cells == 0 ||
+            nonzero_bg_allele_cells * 2 > total_bg_allele_cells) {
+            throw runtime_error(
+                "--all-sites input lacks callable zero-ALT reference observations (variant-only VCF "
+                "cannot train Poisson-Gamma priors or multipliers; provide --bg-model)");
+        }
+
+        if (opt.model == CallingModel::PgLodo && n_bg_units < 10 && !opt.quiet) {
+            std::cerr << "needlestack: warning: fewer than 10 background units (" << n_bg_units
+                      << "); hard-gating PG multipliers to s=1\n";
+        }
+        string tseq_sha = hash_pg_target_sequence(ref, merged_targets);
+        auto trained = pg::fit_panel_model(opt, ref.contigs, tseq_sha, merged_targets, bplan,
+                                           cohort, panel, !opt.export_bg_model.empty(),
+                                           compute_threads);
+        if (!opt.export_bg_model.empty()) pg::export_bg_model(opt, trained, panel);
+
+        // Build lookup map of PreparedSnvLocus across all panel positions
+        const size_t n_bg_libs = trained.cohort.bg_lib_to_sample.size();
+        std::unordered_map<uint64_t, PreparedSnvLocus> locus_map;
+        locus_map.reserve(n_pos);
+        for (size_t p = 0; p < n_pos; ++p) {
+            const auto& pm = panel.positions[p];
+            PreparedSnvLocus pl;
+            pl.block_id = pm.block_id;
+            pl.ref_nt = pm.ref_nt;
+            pl.flank_l = pm.flank_l;
+            pl.flank_r = pm.flank_r;
+            pl.hp_mask = pm.hp_mask;
+            pl.bg_dp.resize(n_bg_libs, 0);
+            for (int a = 0; a < 4; ++a) pl.bg_ao[size_t(a)].assign(n_bg_libs, 0);
+            for (size_t bl = 0; bl < n_bg_libs; ++bl) {
+                int s_idx = trained.cohort.bg_lib_to_sample[bl];
+                pl.bg_dp[bl] = panel.base_cells[p * size_t(n) + size_t(s_idx)].dp;
+            }
+            for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
+                const auto& ac = panel.alt_cells[ai];
+                int bl = trained.cohort.sample_to_bg_lib[ac.sample];
+                if (bl >= 0 && ac.alt_nt < 4)
+                    pl.bg_ao[ac.alt_nt][size_t(bl)] = ac.plus + ac.minus;
+            }
+            locus_map.emplace(locus_key(pm.rid, pm.pos0), std::move(pl));
+        }
+
+        model_header(h.get(), opt);
+        pg_model_header(h.get(), opt, true);
+        check(bcf_hdr_printf(h.get(),
+                             "##needlestackAnnotation=<ID=needlestack,depth=\"%s\",reference=\"AD0\">",
+                             opt.ad_depth ? "SUM_AD" : "MAX_DP_AD"),
+              "cannot add annotation settings");
+        check(bcf_hdr_sync(h.get()), "cannot finalize VCF header");
+        Writer out(opt, h.get(), io);
+
+        Stats total;
+        const size_t batch = std::clamp<size_t>(65536 / std::max(1, n), 1, 1024);
+        vector<Stats> batch_stats(batch);
+        for (size_t start = 0; start < all_recs.size(); start += batch) {
+            size_t cnt = std::min(batch, all_recs.size() - start);
+            for (size_t i = 0; i < cnt; ++i) batch_stats[i] = {};
+            workers.each(cnt, [&](size_t i) {
+                auto* r = all_recs[start + i].get();
+                try {
+                    annotate_pg_site(opt, h.get(), r, rec_fai_rids[start + i], trained,
+                                     trained.cohort.sample_excl_unit, trained.cohort_sample_mult,
+                                     locus_map, batch_stats[i]);
+                } catch (const std::exception& e) {
+                    throw runtime_error(string(bcf_hdr_id2name(h.get(), r->rid)) + ":" +
+                                        std::to_string(r->pos + 1) + ": " + e.what());
+                }
+            });
+            for (size_t i = 0; i < cnt; ++i) {
+                total.add(batch_stats[i]);
+                out.write(all_recs[start + i].get());
+                ++total.written;
+            }
+        }
+        check(hts_close(input.release()), "error closing VCF/BCF input");
+        out.finish();
+        return total;
+    }
+
+    // Subpath A: Frozen --bg-model (requires .bg.counts.gz verified by load_bg_model_metadata)
+    auto art = pg::load_bg_model_metadata(opt, ref.contigs, nullptr, false);
+    const auto& trained = art.model;
+    const int n_blocks = trained.n_blocks;
+
+    int64_t total_trained_span = 0;
+    for (const auto& iv : trained.targets) total_trained_span += (iv.end - iv.begin);
+    if (total_trained_span <= 16000000LL) {
+        if (hash_pg_target_sequence(ref, trained.targets) != trained.target_seq_sha256) {
+            throw runtime_error(
+                "reference target or flanking sequence bases do not match --bg-model");
+        }
+    }
+
+    auto fplan = pg::resolve_frozen_targets(trained, opt, names, raw_pairs);
+    std::unordered_map<string, size_t> cohort_sample_to_idx;
+    for (size_t c = 0; c < trained.cohort.sample_names.size(); ++c)
+        cohort_sample_to_idx[trained.cohort.sample_names[c]] = c;
+
+    vector<double> target_mult(size_t(n) * size_t(n_blocks) * pg::N_SUB12, 1.0);
+    if (opt.model == CallingModel::PgLodo) {
+        for (int s = 0; s < n; ++s) {
+            auto cs_it = cohort_sample_to_idx.find(names[size_t(s)]);
+            if (cs_it != cohort_sample_to_idx.end()) {
+                size_t cidx = cs_it->second;
+                for (int b = 0; b < n_blocks; ++b)
+                    for (int m = 0; m < pg::N_SUB12; ++m)
+                        target_mult[(size_t(s) * size_t(n_blocks) + size_t(b)) * pg::N_SUB12 +
+                                    size_t(m)] = trained.cohort_mult(cidx, b, m);
+            }
+        }
+    }
+
+    auto prepare_bg_loci_for_records =
+        [&](bcf1_t* const* recs_ptr, const int32_t* rids_ptr, size_t cnt,
+            std::unordered_map<uint64_t, PreparedSnvLocus>& locus_map) {
+            locus_map.clear();
+            std::map<int32_t, std::pair<int64_t, int64_t>> rid_bounds;
+            struct NeededSnv {
+                int32_t rid = 0;
+                int64_t pos0 = 0;
+                char ref_ch = 'N';
+            };
+            vector<NeededSnv> needed;
+            for (size_t i = 0; i < cnt; ++i) {
+                bcf1_t* r = recs_ptr[i];
+                bcf_unpack(r, BCF_UN_STR);
+                int32_t frid = rids_ptr[i];
+                std::string_view ref_sv(r->d.allele[0]);
+                verify_record_ref_bases(ref, frid, r->pos, ref_sv);
+                int k = r->n_allele - 1;
+                for (int j = 0; j < k; ++j) {
+                    ClassifiedAlt ca = classify_alt_allele(ref_sv, r->d.allele[j + 1], r->pos);
+                    if (ca.kind == AltKind::Snv) {
+                        needed.push_back({frid, ca.snv_pos0, pg::nt_to_base(ca.ref_nt)});
+                        auto it = rid_bounds.find(frid);
+                        if (it == rid_bounds.end())
+                            rid_bounds[frid] = {ca.snv_pos0, ca.snv_pos0 + 1};
+                        else {
+                            it->second.first = std::min(it->second.first, ca.snv_pos0);
+                            it->second.second = std::max(it->second.second, ca.snv_pos0 + 1);
+                        }
+                    }
+                }
+            }
+            if (needed.empty()) return;
+
+            std::unordered_map<uint64_t, pg::BgLocusRecord> raw_bg;
+            for (const auto& [frid, bnd] : rid_bounds) {
+                auto slice = pg::read_bg_locus_slice(art, frid, bnd.first, bnd.second);
+                for (auto& br : slice) raw_bg.emplace(locus_key(br.rid, br.pos0), std::move(br));
+            }
+            const size_t n_bg_libs = trained.cohort.bg_lib_to_sample.size();
+            for (const auto& ns_item : needed) {
+                uint64_t key = locus_key(ns_item.rid, ns_item.pos0);
+                if (locus_map.count(key)) continue;
+                auto bit = raw_bg.find(key);
+                if (bit == raw_bg.end()) {
+                    throw runtime_error("SNV coordinate " +
+                                        ref.contigs[size_t(ns_item.rid)].first + ":" +
+                                        std::to_string(ns_item.pos0 + 1) +
+                                        " is not covered by --bg-model");
+                }
+                const auto& br = bit->second;
+                pg::PosMeta pm =
+                    fetch_verified_pos_meta(ref, ns_item.rid, ns_item.pos0, ns_item.ref_ch);
+                if (br.ref_nt != pm.ref_nt || br.flank_l != pm.flank_l ||
+                    br.flank_r != pm.flank_r || br.hp_mask != pm.hp_mask) {
+                    throw runtime_error("reference sequence or flanking context at " +
+                                        ref.contigs[size_t(ns_item.rid)].first + ":" +
+                                        std::to_string(ns_item.pos0 + 1) +
+                                        " does not match --bg-model");
+                }
+                PreparedSnvLocus pl;
+                pl.block_id = br.block_id;
+                pl.ref_nt = br.ref_nt;
+                pl.flank_l = br.flank_l;
+                pl.flank_r = br.flank_r;
+                pl.hp_mask = br.hp_mask;
+                pl.bg_dp = br.bg_dp;
+                for (int a = 0; a < 4; ++a) {
+                    pl.bg_ao[size_t(a)].assign(n_bg_libs, 0);
+                    for (auto [k_idx, ao_val] : br.bg_alt[size_t(a)])
+                        pl.bg_ao[size_t(a)][k_idx] = ao_val;
+                }
+                locus_map.emplace(key, std::move(pl));
+            }
+        };
+
+    if (opt.model == CallingModel::PgLodo && !fplan.unlisted_samples.empty()) {
+        if (!opt.all_sites) {
+            throw runtime_error(
+                "cannot estimate adaptive pg-lodo multipliers for external samples not in "
+                "--bg-model from a variant-only VCF; use --model pg-lodo-m2, provide a verified "
+                "full-panel --all-sites VCF, or export a combined cohort model");
+        }
+        vector<Record> all_recs;
+        pg::PanelCounts panel;
+        vector<int32_t> rec_fai_rids;
+        read_all_sites_panel(all_recs, panel, rec_fai_rids);
+
+        // Verify complete callable coverage of trained.targets and assign block_ids
+        size_t p_cur = 0;
+        for (const auto& iv : trained.targets) {
+            string seq = ref.get(iv.rid, iv.begin, iv.end);
+            for (int64_t pos = iv.begin; pos < iv.end; ++pos) {
+                int rnt = pg::base_to_nt(seq[size_t(pos - iv.begin)]);
+                if (rnt < 0) continue;
+                if (p_cur >= panel.positions.size() || panel.positions[p_cur].rid != iv.rid ||
+                    panel.positions[p_cur].pos0 != pos) {
+                    throw runtime_error("--all-sites input does not cover full --bg-model target " +
+                                        ref.contigs[size_t(iv.rid)].first + ":" +
+                                        std::to_string(pos + 1));
+                }
+                int blk = trained.block_plan.block_of(iv.rid, pos);
+                if (blk < 0) throw runtime_error("target outside --bg-model block plan");
+                panel.positions[p_cur].block_id = uint16_t(blk);
+                ++p_cur;
+            }
+        }
+        if (p_cur != panel.positions.size()) {
+            throw runtime_error("--all-sites input contains positions outside --bg-model targets");
+        }
+        pg::fit_frozen_external_multipliers(art, panel, fplan, target_mult, compute_threads);
+
+        model_header(h.get(), opt);
+        pg_model_header(h.get(), opt, true);
+        check(bcf_hdr_printf(h.get(),
+                             "##needlestackAnnotation=<ID=needlestack,depth=\"%s\",reference=\"AD0\">",
+                             opt.ad_depth ? "SUM_AD" : "MAX_DP_AD"),
+              "cannot add annotation settings");
+        check(bcf_hdr_sync(h.get()), "cannot finalize VCF header");
+        Writer out(opt, h.get(), io);
+
+        Stats total;
+        const size_t batch = std::clamp<size_t>(65536 / std::max(1, n), 1, 1024);
+        vector<Stats> batch_stats(batch);
+        vector<bcf1_t*> raw_ptrs(batch);
+        std::unordered_map<uint64_t, PreparedSnvLocus> locus_map;
+        for (size_t start = 0; start < all_recs.size(); start += batch) {
+            size_t cnt = std::min(batch, all_recs.size() - start);
+            for (size_t i = 0; i < cnt; ++i) {
+                raw_ptrs[i] = all_recs[start + i].get();
+                batch_stats[i] = {};
+            }
+            prepare_bg_loci_for_records(raw_ptrs.data(), rec_fai_rids.data() + start, cnt,
+                                        locus_map);
+            workers.each(cnt, [&](size_t i) {
+                auto* r = raw_ptrs[i];
+                try {
+                    annotate_pg_site(opt, h.get(), r, rec_fai_rids[start + i], trained,
+                                     fplan.target_excl_unit, target_mult, locus_map,
+                                     batch_stats[i]);
+                } catch (const std::exception& e) {
+                    throw runtime_error(string(bcf_hdr_id2name(h.get(), r->rid)) + ":" +
+                                        std::to_string(r->pos + 1) + ": " + e.what());
+                }
+            });
+            for (size_t i = 0; i < cnt; ++i) {
+                total.add(batch_stats[i]);
+                out.write(raw_ptrs[i]);
+                ++total.written;
+            }
+        }
+        check(hts_close(input.release()), "error closing VCF/BCF input");
+        out.finish();
+        return total;
+    }
+
+    // Streaming batch annotation against frozen --bg-model (pg-lodo-m2 or known panel samples)
+    // Read and pre-verify the first batch BEFORE opening Writer so reference/coverage mismatches
+    // fail cleanly without creating or truncating output files.
+    const int batch = std::clamp(65536 / std::max(1, n), 1, 1024);
+    vector<Record> records;
+    records.reserve(size_t(batch));
+    for (int i = 0; i < batch; ++i) records.push_back(record());
+    vector<bcf1_t*> raw_ptrs(static_cast<size_t>(batch));
+    vector<int32_t> batch_rids(static_cast<size_t>(batch));
+    vector<Stats> stats(static_cast<size_t>(batch));
+    std::unordered_map<uint64_t, PreparedSnvLocus> locus_map;
+
+    auto read_one_batch = [&]() -> int {
+        int count = 0;
+        for (; count < batch; ++count) {
+            auto* r = records[size_t(count)].get();
+            int rc = bcf_read(input.get(), h.get(), r);
+            if (rc == -1) break;
+            if (rc < 0 || r->errcode) throw runtime_error("invalid record or undeclared VCF tag");
+            const char* cname = bcf_hdr_id2name(h.get(), r->rid);
+            if (!cname) throw runtime_error("invalid VCF contig ID");
+            batch_rids[size_t(count)] = ref.id(cname);
+            raw_ptrs[size_t(count)] = r;
+            stats[size_t(count)] = {};
+        }
+        if (count > 0) {
+            prepare_bg_loci_for_records(raw_ptrs.data(), batch_rids.data(), size_t(count),
+                                        locus_map);
+        }
+        return count;
+    };
+
+    int first_count = read_one_batch();
+
+    model_header(h.get(), opt);
+    pg_model_header(h.get(), opt, true);
+    check(bcf_hdr_printf(h.get(),
+                         "##needlestackAnnotation=<ID=needlestack,depth=\"%s\",reference=\"AD0\">",
+                         opt.ad_depth ? "SUM_AD" : "MAX_DP_AD"),
+          "cannot add annotation settings");
+    check(bcf_hdr_sync(h.get()), "cannot finalize VCF header");
+    Writer out(opt, h.get(), io);
+
+    Stats total;
+    for (int count = first_count; count > 0;) {
+        workers.each(size_t(count), [&](size_t i) {
+            auto* r = records[i].get();
+            try {
+                annotate_pg_site(opt, h.get(), r, batch_rids[i], trained, fplan.target_excl_unit,
+                                 target_mult, locus_map, stats[i]);
+            } catch (const std::exception& e) {
+                throw runtime_error(string(bcf_hdr_id2name(h.get(), r->rid)) + ":" +
+                                    std::to_string(r->pos + 1) + ": " + e.what());
+            }
+        });
+        for (int i = 0; i < count; ++i) {
+            total.add(stats[size_t(i)]);
+            out.write(records[size_t(i)].get());
+            ++total.written;
+        }
+        if (count < batch) break;
+        count = read_one_batch();
+    }
+    check(hts_close(input.release()), "error closing VCF/BCF input");
+    out.finish();
+    return total;
+}
+
 } // namespace
+
 Stats annotate(const Options& opt) {
+    if (opt.model != CallingModel::Compat) return annotate_pg(opt);
     pg::validate_output_destinations(opt);
     BgzfPool io;
     File input(bcf_open(opt.files.front().c_str(), "r"), hts_close);
