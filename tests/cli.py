@@ -2,6 +2,7 @@
 
 import os
 import random
+import re
 import shutil
 import socket
 import subprocess
@@ -1366,13 +1367,14 @@ def test_overlap_modes(d):
 
             # 5) Pos 700..760: Genuine mid-tile pileup batch drain (paused=true -> bam_mplp_reset) BEFORE
             #    subsequent mixed contiguous + overlapping reads:
-            #    - 150 overlapping pairs (300 pileup reads >= 256!) at 700..717 (pending_end = 718),
-            #    - trigger read pair at 719..738 (pos 719 >= pending_end 718 -> triggers paused=true & bam_mplp_reset!),
+            #    - 25,001 overlapping pairs at 700..717 + unpaired 1M1I1M at 718 (50,003 pileup records),
+            #    - trigger read pair at 719..728 (pos 719 >= pending_end 718 -> triggers paused=true & bam_mplp_reset!),
             #    - 36 baseline contiguous 80M REF reads at 720..799 (consumed via contiguous() in batch 2),
             #    - 300 discordant valid pairs at 730..754 + 14 concordant ALT pairs at 732..756 + 1 ambiguous RG-mismatch pair at 734..758.
-            for j in range(150):
+            for j in range(25001):
                 add(f"pre_drain_{j}", 99, 700, "18M", "=", 701, 19, seq[699:717], "I" * 18)
                 add(f"pre_drain_{j}", 147, 701, "17M", "=", 700, -19, seq[700:717], "I" * 17)
+            add("batch_stop", 0, 718, "1M1I1M", "*", 0, 0, "AGA", "!!!")
             add("drain_trig", 99, 719, "10M", "=", 720, 11, seq[718:728], "I" * 10)
             add("drain_trig", 147, 720, "9M", "=", 719, -11, seq[719:728], "I" * 9)
             a740 = alt_at(740)
@@ -1677,13 +1679,60 @@ def test_overlap_modes(d):
     cap40_t1 = subprocess.run([*cap40_cmd, "-t", "1", *bams], capture_output=True, check=True)
     cap40_t4 = subprocess.run([*cap40_cmd, "-t", "4", *bams], capture_output=True, check=True)
     assert cap40_t1.stdout == cap40_t4.stdout and cap40_t1.stderr == cap40_t4.stderr
-    assert b", 24 ambiguous overlapping QNAME site-groups," in cap40_t1.stderr, cap40_t1.stderr
+    assert b", 1 ambiguous overlapping QNAME site-groups," in cap40_t1.stderr, cap40_t1.stderr
     s740_dd40 = by_pos_alt(cap40_t1.stdout)[(740, seq[739], alt_at(740))]
     # Strict BAM file order at 740: 36 bg REF (pos 720) -> 300 skipped discordant (pos 730..731) -> first 4 of 14 concordant ALT (pos 732..733)!
     assert (int(s740_dd40["DP"]), int(s740_dd40["RO"]), int(s740_dd40["AO"])) == (40, 36, 4)
-    assert records(cap40_t1.stdout) == [
-        r for k in range(1, 4) for r in records(run(*cap40_cmd, "--shard", f"{k}/3", *bams))
+    sh40_runs = [
+        subprocess.run([*cap40_cmd, "--shard", f"{k}/3", *bams], capture_output=True, check=True)
+        for k in range(1, 4)
     ]
+    assert records(cap40_t1.stdout) == [r for sr in sh40_runs for r in records(sr.stdout)]
+    assert sum(
+        int(re.search(rb"(\d+) ambiguous overlapping QNAME site-groups", sr.stderr).group(1))
+        for sr in sh40_runs
+    ) == 1
+
+    # Ambiguous-template diagnostic invariance across -d 1 / -d 0 and --shard 1/2 + 2/2 when
+    # contiguous reads saturate the left half of a contig before spanning 3-member QNAME groups.
+    amb_work = sub / "amb_shard"
+    amb_work.mkdir(exist_ok=True)
+    amb_ref = amb_work / "ref.fa"
+    amb_ref.write_text(">x\n" + ("A" * 40) + "\n")
+    run(sam, "faidx", amb_ref)
+    amb_bams = []
+    for s_idx in range(10):
+        sam_txt = (
+            f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:x\tLN:40\n@RG\tID:s{s_idx}\tSM:s{s_idx}\n"
+            + "".join(
+                f"d{k}\t0\tx\t1\t60\t20M\t*\t0\t0\t{'A' * 20}\t{'I' * 20}\tRG:Z:s{s_idx}\n"
+                for k in (1, 2)
+            )
+            + "".join(
+                f"p\t{fl}\tx\t11\t60\t20M\t=\t11\t20\t{'A' * 20}\t{'I' * 20}\tRG:Z:s{s_idx}\n"
+                for fl in (99, 147, 2147)
+            )
+        )
+        ab = amb_work / f"{s_idx}.bam"
+        run(sam, "view", "-b", "-o", ab, "-", stdin=sam_txt.encode())
+        run(sam, "index", ab)
+        amb_bams.append(ab)
+    for cap_val, exp_amb_tot in ((1, 100), (0, 200)):
+        amb_counts = []
+        amb_recs = []
+        for sh in (None, "1/2", "2/2"):
+            acmd = [
+                ns, "call", "-f", str(amb_ref), "-B", "--no-indels", "--all-snvs",
+                "-d", str(cap_val), "--overlap-mode", "discard-discordant",
+                *(["--shard", sh] if sh else []), *map(str, amb_bams),
+            ]
+            ar = subprocess.run(acmd, capture_output=True, text=True, check=True)
+            m_amb = re.search(r"(\d+) ambiguous overlapping QNAME site-groups", ar.stderr)
+            assert m_amb is not None, ar.stderr
+            amb_counts.append(int(m_amb.group(1)))
+            amb_recs.append([ln for ln in ar.stdout.splitlines() if ln and not ln.startswith("#")])
+        assert amb_recs[0] == amb_recs[1] + amb_recs[2]
+        assert amb_counts[0] == exp_amb_tot and amb_counts[0] == amb_counts[1] + amb_counts[2], amb_counts
 
     # G. BAQ modes (default stored BQ, -E fresh BAQ, -B disabled) with concordant positive controls + threading (-t 1 vs -t 4).
     #    Expected (AO_855, AO_860, AO_895) under -Q 25 and --overlap-mode discard-discordant:
@@ -1829,7 +1878,7 @@ def test_pg_lodo_engine(root: Path):
     dmap = work / "donors.tsv"
     dmap.write_text("\n".join(donor_rows) + "\n")
 
-    # 1. Fast CLI failures for invalid option combinations
+    # 1. Fast CLI failures for invalid option combinations (including unused compat statistical flags)
     for bad_args in (
         ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", *bams],  # missing --min-pgq
         ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", *bams],  # missing --min-pgq
@@ -1838,6 +1887,13 @@ def test_pg_lodo_engine(root: Path):
         ["call", "-f", ref, "-L", bed, "--min-pgq", "20", *bams],  # --min-pgq with default compat
         ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20", "--bg-unit", "library", "--donor-map", dmap, *bams],
         ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--export-bg-model", work / "x.bg", "--shard", "1/2", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--solver", "legacy", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--solver", "profile", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--p-adjust", "bh", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--legacy-model", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--min-qval", "999", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20", "--no-extra-robust", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20", "--extra-af", "0.1", *bams],
     ):
         res = fail(*bad_args)
         assert res.returncode != 0
@@ -2088,6 +2144,207 @@ def test_pg_lodo_engine(root: Path):
         "call", "-f", ref, "-r", "chr1:101-220", "--model", "pg-lodo-m2", "--min-pgq", "10",
         "--bg-model", corrupt_pref, b_tx,
     ).returncode != 0
+
+    # 6. Audit regressions: frozen donor exclusion without --donor-map, external library of known donor,
+    #    modified reference FASTA (REF, FLANK, OUTSIDE +-3bp) in -L and -r, hardened .bg.json parsing,
+    #    output collision protection, AO=0 non-PASS at --min-pgq 0 --min-ao 0, and >16,384-allele BAM
+    #    held-out donor coverage invariance at --min-pgq 30.
+    import hashlib
+
+    # 6a. Known panel sample S0 scored standalone WITH and WITHOUT --donor-map must both exclude D0!
+    m2_pref = work / "m2_cohort.bg"
+    subprocess.run(
+        [ns, *map(str, ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "25",
+                        "--min-ao", "3", "--donor-map", dmap, "--export-bg-model", m2_pref, *bams])],
+        text=True, capture_output=True, check=True,
+    )
+    for mdl, bgp in (("pg-lodo", bg_prefix), ("pg-lodo-m2", m2_pref)):
+        p_with = subprocess.run(
+            [ns, *map(str, ["call", "-f", ref, "-r", "chr1:150-150", "--model", mdl,
+                            "--min-pgq", "25", "--all-snvs", "--bg-model", bgp,
+                            "--donor-map", dmap, bams[0]])],
+            text=True, capture_output=True, check=True,
+        )
+        p_omit = subprocess.run(
+            [ns, *map(str, ["call", "-f", ref, "-r", "chr1:150-150", "--model", mdl,
+                            "--min-pgq", "25", "--all-snvs", "--bg-model", bgp, bams[0]])],
+            text=True, capture_output=True, check=True,
+        )
+        assert p_with.stdout == p_omit.stdout
+        _, om_recs = parse_pg_vcf(p_omit.stdout)
+        s0_om = om_recs[key1]["samples"]["S0"]
+        assert int(s0_om["BG_DON"]) == 11 and int(s0_om["BG_AO"]) == 0 and s0_om["FT"] == "PASS"
+
+    # Conflicting --donor-map for known sample S0, or unmapped unknown sample colliding with donor "D0"
+    bad_dmap = work / "bad_s0_dmap.tsv"
+    bad_dmap.write_text("SAMPLE\tDONOR\nS0\tD99\n")
+    assert fail(
+        "call", "-f", ref, "-r", "chr1:150-150", "--model", "pg-lodo-m2", "--min-pgq", "25",
+        "--bg-model", m2_pref, "--donor-map", bad_dmap, bams[0],
+    ).returncode != 0
+    b_amb_d0 = make_sample_bam("D0", {"chr1": 150, "chr2": 150}, [("chr1", s1_pos, s1_alt, 6, False)])
+    assert fail(
+        "call", "-f", ref, "-r", "chr1:150-150", "--model", "pg-lodo-m2", "--min-pgq", "25",
+        "--bg-model", m2_pref, b_amb_d0,
+    ).returncode != 0
+
+    # External library T_from_D1 belonging to known panel donor D1 under --model pg-lodo (full panel)
+    ext_d1_map = work / "ext_d1_map.tsv"
+    ext_d1_map.write_text("SAMPLE\tDONOR\nT_from_D1\tD1\n")
+    jnt_d1_map = work / "jnt_d1_map.tsv"
+    jnt_d1_map.write_text(dmap.read_text() + "T_from_D1\tD1\n")
+    p_d1_std = subprocess.run(
+        [ns, *map(str, ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "10",
+                        "--min-ao", "3", "--bg-model", bg_prefix, "--donor-map", ext_d1_map, b_t1])],
+        text=True, capture_output=True, check=True,
+    )
+    p_d1_jnt = subprocess.run(
+        [ns, *map(str, ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "10",
+                        "--min-ao", "3", "--donor-map", jnt_d1_map, "--bg-samples", bg15_list,
+                        *bams, b_t1])],
+        text=True, capture_output=True, check=True,
+    )
+    _, d1_std_r = parse_pg_vcf(p_d1_std.stdout)
+    _, d1_jnt_r = parse_pg_vcf(p_d1_jnt.stdout)
+    assert int(d1_std_r[key1]["samples"]["T_from_D1"]["BG_DON"]) == 11
+    assert d1_std_r[key1]["samples"]["T_from_D1"]["PGQ"] == d1_jnt_r[key1]["samples"]["T_from_D1"]["PGQ"]
+    assert d1_std_r[key1]["samples"]["T_from_D1"]["S_MULT"] == d1_jnt_r[key1]["samples"]["T_from_D1"]["S_MULT"]
+
+    # 6b. Reference identity checks (REF at 149, FLANK at 148, OUTSIDE 1bp flank at 99) in -L and -r
+    for mut_idx in (149, 148, 99):
+        mod_s1 = list(seq1)
+        mod_s1[mut_idx] = "T" if mod_s1[mut_idx] != "T" else "A"
+        mod_fa = work / f"mod_{mut_idx}.fa"
+        mod_fa.write_text(f">chr1\n{''.join(mod_s1)}\n>chr2\n{seq2}\n")
+        run(sam, "faidx", mod_fa)
+        for reg_args in (["-L", bed], ["-r", "chr1:150-150"]):
+            unwritten_out = work / f"should_not_exist_{mut_idx}_{reg_args[0][1]}.vcf"
+            assert fail(
+                "call", "-f", mod_fa, *reg_args, "--model", "pg-lodo", "--min-pgq", "25",
+                "--bg-model", bg_prefix, "-o", unwritten_out, bams[0],
+            ).returncode != 0
+            assert not unwritten_out.exists(), "incompatible reference must fail before creating output"
+
+    # Valid subset BED reload on unmodified reference must succeed
+    sub_bed = work / "sub_panel.bed"
+    sub_bed.write_text("chr1\t100\t220\n")
+    p_sub = subprocess.run(
+        [ns, *map(str, ["call", "-f", ref, "-L", sub_bed, "--model", "pg-lodo", "--min-pgq", "25",
+                        "--min-ao", "3", "--bg-model", bg_prefix, bams[0]])],
+        text=True, capture_output=True, check=True,
+    )
+    _, sub_r = parse_pg_vcf(p_sub.stdout)
+    assert key1 in sub_r and sub_r[key1]["filter"] == "PASS"
+
+    # 6c. Hardened .bg.json / .bg.counts.gz validation (including validly re-checksummed tampering)
+    raw_meta = (work / "cohort.bg.json").read_text().strip()
+    orig_payload = raw_meta.split('"payload":', 1)[1][:-1]
+    tamper_pref = work / "tamper.bg"
+    shutil.copyfile(work / "cohort.bg.counts.gz", work / "tamper.bg.counts.gz")
+    for bad_payload in (
+        orig_payload.replace('"format_version":2', '"format_version":1'),
+        orig_payload.replace('"format_version":2', '"format_version":2.9'),
+        orig_payload.replace('"format_version":2', '"format_version":1,"format_version":2'),
+        orig_payload.replace('"excl_unit":0', '"excl_unit":12', 1),
+        orig_payload.replace('"min_dp":30', '"min_dp":4294967326'),
+        orig_payload.replace('"min_dp":30', '"min_dp":1e20'),
+    ):
+        digest = hashlib.sha256(bad_payload.encode()).hexdigest()
+        (work / "tamper.bg.json").write_text(
+            f'{{"needlestack_bg_meta_sha256":"{digest}","payload":{bad_payload}}}\n'
+        )
+        assert fail(
+            "call", "-f", ref, "-L", bed, "--no-indels", "--model", "pg-lodo",
+            "--min-pgq", "25", "--bg-model", tamper_pref, *bams,
+        ).returncode != 0
+
+    # 6d. Output collision protection (--force --export-bg-model coll.bg -o coll.bg.json)
+    coll_pref = work / "coll.bg"
+    sentinel_bytes = (work / "cohort.bg.json").read_bytes()
+    (work / "coll.bg.json").write_bytes(sentinel_bytes)
+    for bad_out in (work / "coll.bg.json", work / "coll.bg.counts.gz"):
+        assert fail(
+            "call", "-f", ref, "-L", bed, "--no-indels", "--model", "pg-lodo",
+            "--min-pgq", "25", "--donor-map", dmap, "--export-bg-model", coll_pref,
+            "-o", bad_out, "--force", *bams,
+        ).returncode != 0
+    assert (work / "coll.bg.json").read_bytes() == sentinel_bytes
+
+    # 6e. Zero ALT observations must never produce PASS or GT=0/1 at --min-pgq 0 --min-ao 0 --all-snvs
+    for z_mdl in ("pg-lodo", "pg-lodo-m2"):
+        pz = subprocess.run(
+            [ns, *map(str, ["call", "-f", ref, "-r", "chr1:105-105", "--no-indels",
+                            "--model", z_mdl, "--min-pgq", "0", "--min-ao", "0", "--all-snvs",
+                            "--bg-model", bg_prefix if z_mdl == "pg-lodo" else m2_pref, *bams])],
+            text=True, capture_output=True, check=True,
+        )
+        _, z_recs = parse_pg_vcf(pz.stdout)
+        assert len(z_recs) == 3
+        for z_rec in z_recs.values():
+            if int(z_rec["info"]["AO"]) == 0:
+                assert z_rec["filter"] == "LowPGQ"
+                for zs in z_rec["samples"].values():
+                    assert zs["GT"] == "0/0" and zs["PGQ"] == "0" and zs["FT"] == "PASS"
+
+    # 6f. BAM-to-VCF >16,384-allele held-out donor coverage invariance at --min-pgq 30 (mini.py reproducer)
+    mini_dir = work / "mini_pgq30"
+    mini_dir.mkdir(exist_ok=True)
+    mini_ref = mini_dir / "ref.fa"
+    mini_ref.write_text(">chr1\n" + ("ACAT" * 3000) + "\n")
+    run(sam, "faidx", mini_ref)
+    mini_bed = mini_dir / "panel.bed"
+    mini_bed.write_text("".join(f"chr1\t{b * 2000}\t{b * 2000 + 1200}\n" for b in range(6)))
+    for s_id in range(6):
+        nm = f"S{s_id % 5}"
+        sam_lns = [f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:12000\n@RG\tID:{nm}\tSM:{nm}\n"]
+        for b in range(6):
+            for half in (0, 1):
+                st0 = b * 2000 + 600 * half
+                dp_h = (100, 1000)[half] if b else (2000 if s_id % 5 == 0 else 1000)
+                if s_id == 5 and b:
+                    dp_h = (3700, 100)[half]
+                for ri in range(dp_h):
+                    sq = "ACAT" * 150
+                    if b == 0 and half == 0 and s_id % 5 == 0 and ri < 4:
+                        sq = "AA" + sq[2:]
+                    elif b and s_id == 1 and ri < 4:
+                        arr_s = list(sq)
+                        for jx in range(150):
+                            kx = int(jx >= 138) if half == 0 else (
+                                0 if jx < 90 else (1 if jx < 120 else (2 if jx < 135 else 4))
+                            )
+                            if ri < kx:
+                                arr_s[4 * jx + 1] = "A"
+                        sq = "".join(arr_s)
+                    sam_lns.append(
+                        f"r{st0}_{ri}\t{16 * (ri & 1)}\tchr1\t{st0 + 1}\t60\t600M\t*\t0\t0\t{sq}\t"
+                        + ("I" * 600) + f"\tRG:Z:{nm}\n"
+                    )
+        write_bam(mini_dir / f"{s_id}.bam", "".join(sam_lns))
+    bg_mini = [str(mini_dir / f"{k}.bam") for k in (1, 2, 3, 4)]
+    for mdl in ("pg-lodo", "pg-lodo-m2"):
+        p_orig_1 = subprocess.run(
+            [ns, "call", "-f", str(mini_ref), "-L", str(mini_bed), "-B", "--no-indels",
+             "--model", mdl, "--min-pgq", "1", "-t", "4", str(mini_dir / "0.bam"), *bg_mini],
+            text=True, capture_output=True, check=True,
+        )
+        p_pert_1 = subprocess.run(
+            [ns, "call", "-f", str(mini_ref), "-L", str(mini_bed), "-B", "--no-indels",
+             "--model", mdl, "--min-pgq", "1", "-t", "4", str(mini_dir / "5.bam"), *bg_mini],
+            text=True, capture_output=True, check=True,
+        )
+        _, r_o1 = parse_pg_vcf(p_orig_1.stdout)
+        _, r_p1 = parse_pg_vcf(p_pert_1.stdout)
+        assert r_o1[("chr1", 2, "C", "A")]["samples"]["S0"]["PGQ"] == "29.9029"
+        assert r_p1[("chr1", 2, "C", "A")]["samples"]["S0"]["PGQ"] == "29.9029"
+        for s_bam in ("0.bam", "5.bam"):
+            p_q30 = subprocess.run(
+                [ns, "call", "-f", str(mini_ref), "-L", str(mini_bed), "-B", "--no-indels",
+                 "--model", mdl, "--min-pgq", "30", "-t", "4", str(mini_dir / s_bam), *bg_mini],
+                text=True, capture_output=True, check=True,
+            )
+            _, r_q30 = parse_pg_vcf(p_q30.stdout)
+            assert ("chr1", 2, "C", "A") not in r_q30, "held-out donor depth change must not flip PGQ 30"
 
 
 if __name__ == "__main__":
