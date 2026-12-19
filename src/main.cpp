@@ -47,7 +47,21 @@ Calling (one coordinate-sorted, indexed BAM or CRAM per sample):
       --sigma-normal F   Germline power overdispersion [0.1]
       --legacy-gt        Use legacy 75% allele-fraction threshold for homozygous genotypes
 
-Model (both commands, requires at least 10 samples above minimum depth):
+Poisson-Gamma LODO SNV model (call only, opt-in):
+      --model MODE       compat [default], pg-lodo or pg-lodo-m2
+                         pg-lodo uses adaptive donor-aware error multipliers (s=1 fallback)
+                         pg-lodo-m2 fixes multipliers at s=1
+      --min-pgq FLOAT    Minimum unadjusted PGQ score for a call (required for pg-lodo*)
+      --donor-map FILE   Two-column SAMPLE DONOR mapping for leave-one-donor-out background
+      --bg-unit UNIT     donor [default] or library (reference-standard benchmark mode)
+      --bg-samples FILE  Restrict background fitting and LODO exposure to listed samples
+      --max-bg-af FLOAT  Background high-AF carrier exclusion cutoff [0.2]
+      --min-bg-donors N  Minimum distinct usable background units [3]
+      --export-bg-model P  Export deterministic frozen background model (<P>.bg.json/.counts.gz)
+      --bg-model P       Load frozen background model (required with --shard or --region)
+      --amplicon-single-end  Disable bidirectional strand-bias rejection on single-end amplicons
+
+Model (both commands, compat requires at least 10 samples above minimum depth):
       --min-dp INT       Minimum median depth [30]
       --min-ao INT       Minimum peak alternative count [3]
       --min-af FLOAT     Minimum peak allele fraction [0]
@@ -143,7 +157,17 @@ Options parse(int argc, char** argv, bool ann) {
         SIGMA,
         SHARD,
         LEGACY_GT,
-        OVERLAP
+        OVERLAP,
+        MODEL,
+        MIN_PGQ,
+        DONOR_MAP,
+        BG_UNIT,
+        BG_SAMPLES,
+        MAX_BG_AF,
+        MIN_BG_DONORS,
+        EXPORT_BG_MODEL,
+        BG_MODEL,
+        AMPLICON_SE
     };
     const option flags[] = {{"help", 0, nullptr, 'h'},
                             {"version", 0, nullptr, 'V'},
@@ -188,10 +212,21 @@ Options parse(int argc, char** argv, bool ann) {
                             {"sigma-normal", 1, nullptr, SIGMA},
                             {"shard", 1, nullptr, SHARD},
                             {"legacy-gt", 0, nullptr, LEGACY_GT},
+                            {"model", 1, nullptr, MODEL},
+                            {"min-pgq", 1, nullptr, MIN_PGQ},
+                            {"donor-map", 1, nullptr, DONOR_MAP},
+                            {"bg-unit", 1, nullptr, BG_UNIT},
+                            {"bg-samples", 1, nullptr, BG_SAMPLES},
+                            {"max-bg-af", 1, nullptr, MAX_BG_AF},
+                            {"min-bg-donors", 1, nullptr, MIN_BG_DONORS},
+                            {"export-bg-model", 1, nullptr, EXPORT_BG_MODEL},
+                            {"bg-model", 1, nullptr, BG_MODEL},
+                            {"amplicon-single-end", 0, nullptr, AMPLICON_SE},
                             {nullptr, 0, nullptr, 0}};
     int c;
     bool solver_set = false, legacy_model = false, padj_set = false, qval_set = false,
-         extra_set = false, emin_set = false, overlap_set = false;
+         extra_set = false, emin_set = false, overlap_set = false, model_set = false,
+         min_pgq_set = false, bg_unit_set = false, max_bg_af_set = false, min_bg_donors_set = false;
     opterr = 0;
     while ((c = getopt_long(argc, argv, "hVt:o:O:f:b:r:L:q:Q:d:BEx", flags, nullptr)) != -1) {
         if (ann && (c >= NAMES || (c < 256 && std::string_view("fbrLqQdBEx").find(char(c)) !=
@@ -376,6 +411,69 @@ Options parse(int argc, char** argv, bool ann) {
         case LEGACY_GT:
             o.legacy_gt = true;
             break;
+        case MODEL: {
+            std::string_view m = optarg;
+            CallingModel cm = CallingModel::Compat;
+            if (m == "compat")
+                cm = CallingModel::Compat;
+            else if (m == "pg-lodo")
+                cm = CallingModel::PgLodo;
+            else if (m == "pg-lodo-m2")
+                cm = CallingModel::PgLodoM2;
+            else
+                throw Usage("--model must be compat, pg-lodo or pg-lodo-m2");
+            if (model_set && o.model != cm) throw Usage("conflicting --model options");
+            o.model = cm;
+            model_set = true;
+            break;
+        }
+        case MIN_PGQ:
+            o.min_pgq = number(optarg, 100000);
+            min_pgq_set = true;
+            break;
+        case DONOR_MAP:
+            if (!*optarg || !o.donor_map.empty()) throw Usage("specify one --donor-map file");
+            o.donor_map = optarg;
+            break;
+        case BG_UNIT: {
+            std::string_view u = optarg;
+            BgUnit bu = BgUnit::Donor;
+            if (u == "donor")
+                bu = BgUnit::Donor;
+            else if (u == "library")
+                bu = BgUnit::Library;
+            else
+                throw Usage("--bg-unit must be donor or library");
+            if (bg_unit_set && o.bg_unit != bu) throw Usage("conflicting --bg-unit options");
+            o.bg_unit = bu;
+            bg_unit_set = true;
+            break;
+        }
+        case BG_SAMPLES:
+            if (!*optarg || !o.bg_samples.empty()) throw Usage("specify one --bg-samples file");
+            o.bg_samples = optarg;
+            break;
+        case MAX_BG_AF:
+            o.max_bg_af = number(optarg, 0.5);
+            if (o.max_bg_af <= 0) throw Usage("--max-bg-af must be in (0, 0.5]");
+            max_bg_af_set = true;
+            break;
+        case MIN_BG_DONORS:
+            o.min_bg_donors = integer(optarg, 1, 1000000);
+            min_bg_donors_set = true;
+            break;
+        case EXPORT_BG_MODEL:
+            if (!*optarg || !o.export_bg_model.empty())
+                throw Usage("specify one --export-bg-model prefix");
+            o.export_bg_model = optarg;
+            break;
+        case BG_MODEL:
+            if (!*optarg || !o.bg_model.empty()) throw Usage("specify one --bg-model prefix");
+            o.bg_model = optarg;
+            break;
+        case AMPLICON_SE:
+            o.amplicon_single_end = true;
+            break;
         default:
             throw Usage("unknown or incomplete option " + std::string(argv[optind - 1]));
         }
@@ -401,6 +499,24 @@ Options parse(int argc, char** argv, bool ann) {
         throw Usage("invalid strand bias method");
     if (o.power_af == 0 || o.normal_sigma == 0)
         throw Usage("power AF and normal sigma must be positive");
+    if (o.model == CallingModel::Compat) {
+        if (min_pgq_set || !o.donor_map.empty() || bg_unit_set || !o.bg_samples.empty() ||
+            max_bg_af_set || min_bg_donors_set || !o.export_bg_model.empty() ||
+            !o.bg_model.empty() || o.amplicon_single_end) {
+            throw Usage("Poisson-Gamma options require --model pg-lodo or --model pg-lodo-m2");
+        }
+    } else {
+        if (legacy_model) throw Usage("--legacy-model is incompatible with --model pg-lodo*");
+        if (!min_pgq_set) throw Usage("--model pg-lodo* requires explicit --min-pgq FLOAT");
+        if (o.min_dp < 1) throw Usage("--min-dp must be at least 1 for --model pg-lodo*");
+        if ((o.shards > 1 || !o.region.empty()) && o.bg_model.empty())
+            throw Usage("--model pg-lodo* with --shard or --region requires --bg-model");
+        if (!o.export_bg_model.empty() &&
+            (!o.bg_model.empty() || o.shards > 1 || !o.region.empty())) {
+            throw Usage(
+                "--export-bg-model requires an unsharded full-target run without --bg-model");
+        }
+    }
     double default_sb = o.bias == "FS" ? 1000 : ((o.bias == "SOR" && !legacy_model) ? 4 : 100);
     double default_sb_indel = o.bias == "FS" ? 1000 : ((o.bias == "SOR" && !legacy_model) ? 10 : 100);
     if (o.snv_bias < 0) o.snv_bias = default_sb;
@@ -439,25 +555,36 @@ int main(int argc, char** argv) {
         opt.output_mode = 0666 & ~mask;
         auto s = cmd == "call" ? call(opt) : annotate(opt);
         if (!opt.quiet) {
-            std::cerr << "needlestack: " << s.positions << " sites, " << s.fitted << " fits, "
-                      << s.written << " records, " << s.failed << " unresolved models";
-            if (opt.solver == Solver::Profile)
-                std::cerr << ", " << s.multiple << " multi-solution fits";
-            else
-                std::cerr << ", " << s.limited << " at iteration limit";
-            if (opt.solver == Solver::Compat)
-                std::cerr << ", " << s.residual << " above residual tolerance, " << s.zero_background
-                          << " with zero background";
-            if (opt.solver != Solver::Legacy)
-                std::cerr << ", " << s.single << " with single-sample support, " << s.flat
-                          << " with flat dispersion profiles";
-            if (cmd == "annotate")
-                std::cerr << ", " << s.ad_above << " sum(AD)>DP, " << s.ad_below << " sum(AD)<DP\n";
-            else {
+            if (opt.model != CallingModel::Compat) {
+                std::cerr << "needlestack: " << s.positions << " sites, " << s.fitted << " fits, "
+                          << s.written << " records, " << s.insufficient_bg
+                          << " alleles with insufficient background";
                 if (opt.overlap == Overlap::DiscardDiscordant)
                     std::cerr << ", " << s.ambiguous_overlaps
                               << " ambiguous overlapping QNAME site-groups";
                 std::cerr << ", " << s.capped << " sample depths capped\n";
+            } else {
+                std::cerr << "needlestack: " << s.positions << " sites, " << s.fitted << " fits, "
+                          << s.written << " records, " << s.failed << " unresolved models";
+                if (opt.solver == Solver::Profile)
+                    std::cerr << ", " << s.multiple << " multi-solution fits";
+                else
+                    std::cerr << ", " << s.limited << " at iteration limit";
+                if (opt.solver == Solver::Compat)
+                    std::cerr << ", " << s.residual << " above residual tolerance, "
+                              << s.zero_background << " with zero background";
+                if (opt.solver != Solver::Legacy)
+                    std::cerr << ", " << s.single << " with single-sample support, " << s.flat
+                              << " with flat dispersion profiles";
+                if (cmd == "annotate")
+                    std::cerr << ", " << s.ad_above << " sum(AD)>DP, " << s.ad_below
+                              << " sum(AD)<DP\n";
+                else {
+                    if (opt.overlap == Overlap::DiscardDiscordant)
+                        std::cerr << ", " << s.ambiguous_overlaps
+                                  << " ambiguous overlapping QNAME site-groups";
+                    std::cerr << ", " << s.capped << " sample depths capped\n";
+                }
             }
         }
         return 0;

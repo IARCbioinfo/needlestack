@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "cli.hpp"
+#include "pg_model.hpp"
 #include <htslib/thread_pool.h>
 #include <htslib/vcf.h>
 #include <memory>
@@ -59,6 +60,8 @@ Header call_header(const Options&, const std::vector<std::pair<std::string, int6
 Pairs read_pairs(const std::string&, const std::vector<std::string>&);
 Record variant(const Options&, const Pairs&, const bcf_hdr_t*, const Allele&,
                const std::vector<Evidence>&, Stats&);
+Record pg_variant(const Options&, const bcf_hdr_t*, const Allele&, const std::vector<Evidence>&,
+                  const std::vector<pg::AlleleSampleScore>&, const std::string& ctx_label, Stats&);
 std::string warning(const Fit&);
 const char* fit_status(const Fit&);
 std::string other_fits(const Fit&);

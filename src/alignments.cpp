@@ -12,6 +12,7 @@
 #include <fstream>
 #include <htslib/faidx.h>
 #include <htslib/sam.h>
+#include <iostream>
 #include <limits.h>
 #include <map>
 #include <mutex>
@@ -828,13 +829,714 @@ void emit_tile(const Tile& t, const Options& opt, size_t n_samp, StateAt state_a
         }
     }
 }
+
+vector<pg::GenomicInterval> to_pg_intervals(const vector<Interval>& ivs) {
+    vector<pg::GenomicInterval> out;
+    out.reserve(ivs.size());
+    for (const auto& iv : ivs) out.push_back({iv.rid, iv.begin, iv.end});
+    return out;
+}
+
+string hash_target_sequence(Reference& ref, const vector<pg::GenomicInterval>& ivs) {
+    pg::Sha256 h;
+    for (const auto& iv : ivs) {
+        h.update_str(ref.contigs[size_t(iv.rid)].first);
+        h.update_str(":");
+        h.update_str(std::to_string(iv.begin));
+        h.update_str("-");
+        h.update_str(std::to_string(iv.end));
+        h.update_str("=");
+        h.update_str(ref.get(iv.rid, iv.begin, iv.end));
+        h.update_str("\n");
+    }
+    return h.hex();
+}
+
+pg::PosMeta build_pos_meta(const Tile& t, Pos pos, uint16_t block_id) {
+    pg::PosMeta pm;
+    pm.rid = t.rid;
+    pm.pos0 = pos;
+    pm.block_id = block_id;
+    size_t off = size_t(pos - t.begin);
+    pm.ref_nt = t.bases[off];
+    int64_t s_idx = pos - t.left;
+    int fl = (s_idx >= 1) ? pg::base_to_nt(t.seq[size_t(s_idx - 1)]) : -1;
+    int fr = (s_idx + 1 < int64_t(t.seq.size())) ? pg::base_to_nt(t.seq[size_t(s_idx + 1)]) : -1;
+    pm.flank_l = fl >= 0 ? uint8_t(fl) : 4;
+    pm.flank_r = fr >= 0 ? uint8_t(fr) : 4;
+    uint8_t hpm = 0;
+    for (int b = 0; b < 4; ++b) {
+        if (pg::homopolymer_run(t.seq, s_idx, "ACGT"[b]) >= 4) hpm |= uint8_t(1u << b);
+    }
+    pm.hp_mask = hpm;
+    string c7 = t.slice(pos - 3, pos) + "x" + t.slice(pos + 1, pos + 4);
+    for (size_t i = 0; i < 7 && i < c7.size(); ++i) pm.cont7[i] = c7[i];
+    pm.cont7[7] = '\0';
+    return pm;
+}
+
+template <class OnTile>
+void run_tile_batches(
+    const Options& count_opt, Reference& ref, vector<Interval> intervals, vector<Sample>& samples,
+    size_t& n_handles, size_t cache_bytes, Workers& workers, OnTile&& on_tile) {
+    const size_t n_samp = samples.size();
+    std::vector<std::array<std::mutex, 3>> handle_mtx(n_samp);
+    const Pos span = std::clamp<Pos>((64LL << 20) / (sizeof(Row) * n_samp), 256, 65536);
+    const size_t max_tiles = count_opt.threads > 1 ? 64 : 1;
+    bool extra_opened = false;
+
+    for (size_t i = 0; i < intervals.size();) {
+        vector<Tile> batch_tiles;
+        batch_tiles.reserve(max_tiles);
+        Pos sum_bases = 0;
+        while (i < intervals.size() && batch_tiles.size() < max_tiles) {
+            auto r = intervals[i];
+            Pos end = std::min(r.end, r.begin + span);
+            size_t last = i;
+            while (last + 1 < intervals.size()) {
+                auto next = intervals[last + 1];
+                if (next.rid != r.rid || next.begin >= r.begin + span || next.begin > end + 2048)
+                    break;
+                ++last;
+                end = std::min(next.end, r.begin + span);
+            }
+            Pos tile_len = end - r.begin;
+            if (!batch_tiles.empty() && sum_bases + tile_len > span) break;
+            batch_tiles.emplace_back(ref, intervals, i, last, r.begin, end);
+            sum_bases += tile_len;
+            if (end < intervals[last].end) {
+                intervals[last].begin = end;
+                i = last;
+            } else {
+                i = last + 1;
+            }
+        }
+        const size_t nt = batch_tiles.size();
+        if (nt == 1) {
+            const Tile& t = batch_tiles[0];
+            workers.each(n_samp, [&](size_t si) {
+                Reader(count_opt, t, samples[si].handles[0], samples[si].state).count();
+            });
+            for (size_t si = 0; si < n_samp; ++si) {
+                samples[si].capped += samples[si].state.capped;
+                samples[si].ambiguous += samples[si].state.ambiguous;
+            }
+            on_tile(t, [&](size_t si) -> const SlotState& { return samples[si].state; });
+        } else {
+            for (auto& s : samples) s.state = {};
+            if (!extra_opened && n_handles > 1) {
+                for (size_t h = 1; h < n_handles; ++h) {
+                    size_t opened = 0;
+                    bool exhausted = false;
+                    for (size_t si = 0; si < n_samp; ++si) {
+                        errno = 0;
+                        try {
+                            samples[si].handles[h].open(count_opt, samples[si].path, false,
+                                                        cache_bytes);
+                            ++opened;
+                        } catch (...) {
+                            if (errno == EMFILE || errno == ENFILE) {
+                                exhausted = true;
+                                break;
+                            }
+                            for (size_t k = 0; k <= opened && k < n_samp; ++k)
+                                samples[k].close_from(h);
+                            throw;
+                        }
+                    }
+                    if (exhausted) {
+                        for (size_t k = 0; k < n_samp; ++k) samples[k].close_from(h);
+                        n_handles = h;
+                        break;
+                    }
+                }
+                extra_opened = true;
+            }
+            vector<SlotState> grid(nt * n_samp);
+            struct Task {
+                size_t ti, si, len;
+            };
+            vector<Task> tasks;
+            tasks.reserve(nt * n_samp);
+            for (size_t ti = 0; ti < nt; ++ti) {
+                size_t len = batch_tiles[ti].bases.size();
+                for (size_t si = 0; si < n_samp; ++si) tasks.push_back({ti, si, len});
+            }
+            std::stable_sort(tasks.begin(), tasks.end(),
+                             [](const Task& a, const Task& b) { return a.len > b.len; });
+            workers.each(tasks.size(), [&](size_t idx) {
+                const auto& task = tasks[idx];
+                size_t ti = task.ti, si = task.si;
+                size_t chosen = ti % n_handles;
+                std::unique_lock<std::mutex> lock;
+                for (size_t h = 0; h < n_handles; ++h) {
+                    std::unique_lock<std::mutex> attempt(handle_mtx[si][h], std::try_to_lock);
+                    if (attempt.owns_lock()) {
+                        chosen = h;
+                        lock = std::move(attempt);
+                        break;
+                    }
+                }
+                if (!lock.owns_lock()) lock = std::unique_lock<std::mutex>(handle_mtx[si][chosen]);
+                Reader(count_opt, batch_tiles[ti], samples[si].handles[chosen],
+                       grid[ti * n_samp + si])
+                    .count();
+            });
+            for (size_t ti = 0; ti < nt; ++ti) {
+                for (size_t si = 0; si < n_samp; ++si) {
+                    samples[si].capped += grid[ti * n_samp + si].capped;
+                    samples[si].ambiguous += grid[ti * n_samp + si].ambiguous;
+                }
+                on_tile(batch_tiles[ti],
+                        [&](size_t si) -> const SlotState& { return grid[ti * n_samp + si]; });
+                for (size_t si = 0; si < n_samp; ++si) grid[ti * n_samp + si] = {};
+            }
+        }
+    }
+}
+
+template <class StateAt>
+void append_tile_to_panel(const Tile& t, const pg::BlockPlan& bplan, size_t n_samp,
+                          StateAt state_at, pg::PanelCounts& panel, Stats& stats) {
+    const size_t len = t.bases.size();
+    for (size_t off = 0; off < len; ++off) {
+        uint8_t rnt = t.bases[off];
+        if (rnt >= 4) continue;
+        Pos pos = t.begin + Pos(off);
+        int blk = bplan.block_of(t.rid, pos);
+        if (blk < 0)
+            throw runtime_error("target coordinate outside partitioned PG blocks: " +
+                                t.ref.contigs[size_t(t.rid)].first + ":" +
+                                std::to_string(pos + 1));
+        pg::PosMeta pm = build_pos_meta(t, pos, uint16_t(blk));
+        pm.alt_begin = uint32_t(panel.alt_cells.size());
+        bool any_cov = false;
+        size_t base_off = panel.positions.size() * n_samp;
+        panel.base_cells.resize(base_off + n_samp);
+        for (size_t si = 0; si < n_samp; ++si) {
+            const auto& row = state_at(si).rows[off];
+            if (row.depth > 0) any_cov = true;
+            panel.base_cells[base_off + si] = {row.depth, row.bases[rnt].plus,
+                                               row.bases[rnt].minus};
+            for (int ant = 0; ant < 4; ++ant) {
+                if (ant == int(rnt)) continue;
+                const auto& st = row.bases[ant];
+                if (st.plus + st.minus > 0) {
+                    panel.alt_cells.push_back(
+                        {uint16_t(si), uint8_t(ant), 0, st.plus, st.minus});
+                }
+            }
+        }
+        pm.alt_end = uint32_t(panel.alt_cells.size());
+        panel.positions.push_back(pm);
+        if (any_cov) ++stats.positions;
+    }
+}
+
+void score_panel_positions(
+    const Options& o, const Reference& ref, const pg::TrainedPgModel& trained,
+    const pg::PanelCounts& panel, const vector<int>& target_excl_unit,
+    const vector<double>& target_mult_bm, // [sample * n_blocks * 12 + b * 12 + m]
+    bool use_artifact_bg, const pg::LoadedBgArtifact* art, const bcf_hdr_t* hdr, Writer& out,
+    Workers& workers, Stats& stats) {
+    const size_t n_samp = panel.n_samples;
+    const size_t n_pos = panel.positions.size();
+    const size_t n_bg_libs = trained.cohort.bg_lib_to_sample.size();
+
+    // Collect candidate position indices (covered positions with >= 1 candidate alt or --all-snvs)
+    vector<size_t> cand_pos;
+    for (size_t p = 0; p < n_pos; ++p) {
+        const auto& pm = panel.positions[p];
+        const auto* row = &panel.base_cells[p * n_samp];
+        bool cov = false;
+        for (size_t s = 0; s < n_samp; ++s)
+            if (row[s].dp > 0) {
+                cov = true;
+                break;
+            }
+        if (!cov) continue;
+        if (o.all) {
+            cand_pos.push_back(p);
+            continue;
+        }
+        bool has_alt = false;
+        for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
+            const auto& ac = panel.alt_cells[ai];
+            int32_t ao = ac.plus + ac.minus;
+            if (ao >= o.min_ao) {
+                has_alt = true;
+                break;
+            }
+        }
+        if (has_alt) cand_pos.push_back(p);
+    }
+
+    // If use_artifact_bg, load indexed background locus records for the candidate ranges per contig
+    std::unordered_map<uint64_t, pg::BgLocusRecord> bg_lookup;
+    auto make_key = [](int32_t rid, int64_t pos0) -> uint64_t {
+        return (uint64_t(uint32_t(rid)) << 40) | (uint64_t(pos0) & ((1ULL << 40) - 1));
+    };
+    if (use_artifact_bg && !cand_pos.empty()) {
+        size_t i = 0;
+        while (i < cand_pos.size()) {
+            int32_t rid = panel.positions[cand_pos[i]].rid;
+            int64_t p_lo = panel.positions[cand_pos[i]].pos0;
+            size_t j = i;
+            while (j < cand_pos.size() && panel.positions[cand_pos[j]].rid == rid) ++j;
+            int64_t p_hi = panel.positions[cand_pos[j - 1]].pos0 + 1;
+            auto slice = pg::read_bg_locus_slice(*art, rid, p_lo, p_hi);
+            for (auto& rec : slice) bg_lookup.emplace(make_key(rec.rid, rec.pos0), std::move(rec));
+            i = j;
+        }
+    }
+
+    struct Result {
+        Stats stats;
+        vector<Record> records;
+    };
+    const size_t batch = std::clamp<size_t>(32768 / std::max<size_t>(1, n_samp), 1, 1024);
+    for (size_t start = 0; start < cand_pos.size(); start += batch) {
+        vector<Result> results(std::min(batch, cand_pos.size() - start));
+        workers.each(results.size(), [&](size_t idx) {
+            auto& result = results[idx];
+            size_t p = cand_pos[start + idx];
+            const auto& pm = panel.positions[p];
+            const auto* row = &panel.base_cells[p * n_samp];
+
+            uint8_t alt_mask = 0;
+            std::array<vector<Strand>, 4> sample_alts;
+            if (o.all) {
+                for (int k = 0; k < 4; ++k)
+                    if (k != int(pm.ref_nt)) alt_mask |= uint8_t(1u << k);
+            }
+            for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
+                const auto& ac = panel.alt_cells[ai];
+                if (ac.alt_nt >= 4) continue;
+                if (sample_alts[ac.alt_nt].empty()) sample_alts[ac.alt_nt].assign(n_samp, {});
+                sample_alts[ac.alt_nt][ac.sample] = {ac.plus, ac.minus};
+                if (ac.plus + ac.minus >= o.min_ao) alt_mask |= uint8_t(1u << ac.alt_nt);
+            }
+            if (!alt_mask) return;
+
+            vector<int32_t> bg_dp(n_bg_libs, 0), bg_ao(n_bg_libs, 0);
+            const pg::BgLocusRecord* bg_rec = nullptr;
+            if (use_artifact_bg) {
+                auto it = bg_lookup.find(make_key(pm.rid, pm.pos0));
+                if (it == bg_lookup.end()) {
+                    throw runtime_error("target coordinate " +
+                                        ref.contigs[size_t(pm.rid)].first + ":" +
+                                        std::to_string(pm.pos0 + 1) +
+                                        " is not covered by --bg-model");
+                }
+                bg_rec = &it->second;
+                bg_dp = bg_rec->bg_dp;
+            } else {
+                for (size_t k = 0; k < n_bg_libs; ++k)
+                    bg_dp[k] = row[size_t(trained.cohort.bg_lib_to_sample[k])].dp;
+            }
+
+            vector<Evidence> counts(n_samp);
+            vector<int32_t> t_dp(n_samp), t_ao(n_samp);
+            vector<double> t_smult(n_samp, 1.0);
+            for (size_t s = 0; s < n_samp; ++s) {
+                counts[s] = {row[s].dp, {row[s].ref_plus, row[s].ref_minus}, {}};
+                t_dp[s] = row[s].dp;
+            }
+
+            char left_ch = (pm.flank_l < 4) ? "ACGT"[pm.flank_l] : 'N';
+            char right_ch = (pm.flank_r < 4) ? "ACGT"[pm.flank_r] : 'N';
+            int hp_ref = (pm.hp_mask & (1u << pm.ref_nt)) ? 4 : 1;
+            string ref_s(1, "ACGT"[pm.ref_nt]);
+            string cont_s(pm.cont7);
+
+            vector<pg::AlleleSampleScore> pg_scores;
+            string ctx_label;
+            for (int k : {0, 3, 1, 2}) {
+                if (!(alt_mask & (1u << k))) continue;
+                std::fill(bg_ao.begin(), bg_ao.end(), 0);
+                if (use_artifact_bg) {
+                    for (auto [k_idx, ao_val] : bg_rec->bg_alt[size_t(k)]) bg_ao[k_idx] = ao_val;
+                } else {
+                    if (!sample_alts[size_t(k)].empty()) {
+                        for (size_t bl = 0; bl < n_bg_libs; ++bl) {
+                            int s_idx = trained.cohort.bg_lib_to_sample[bl];
+                            bg_ao[bl] = sample_alts[size_t(k)][size_t(s_idx)].total();
+                        }
+                    }
+                }
+                for (size_t s = 0; s < n_samp; ++s) {
+                    Strand as = sample_alts[size_t(k)].empty() ? Strand{}
+                                                               : sample_alts[size_t(k)][s];
+                    counts[s].alt = as;
+                    t_ao[s] = as.total();
+                }
+                int hp_alt = (pm.hp_mask & (1u << k)) ? 4 : 0;
+                int sub6 = 0;
+                int ctx = pg::encode_snv_ctx192(left_ch, pm.ref_nt, k, right_ch,
+                                                std::max(hp_ref, hp_alt), sub6);
+                int sub12 = pg::encode_subst12(pm.ref_nt, k);
+                for (size_t s = 0; s < n_samp; ++s) {
+                    t_smult[s] = target_mult_bm[(s * size_t(trained.n_blocks) +
+                                                 size_t(pm.block_id)) *
+                                                    pg::N_SUB12 +
+                                                size_t(sub12)];
+                }
+
+                pg::score_snv_allele(trained, o, pm.block_id, pm.ref_nt, k, ctx, bg_dp.data(),
+                                     bg_ao.data(), n_samp, t_dp.data(), t_ao.data(),
+                                     target_excl_unit.data(), t_smult.data(), pg_scores,
+                                     ctx_label);
+
+                Allele al{pm.rid, pm.pos0, ref_s, string(1, "ACGT"[k]), cont_s};
+                try {
+                    auto rec = pg_variant(o, hdr, al, counts, pg_scores, ctx_label, result.stats);
+                    if (rec) result.records.push_back(std::move(rec));
+                } catch (const std::exception& e) {
+                    throw runtime_error(ref.contigs[size_t(al.rid)].first + ":" +
+                                        std::to_string(pm.pos0 + 1) + " " + al.ref + ">" +
+                                        al.alt + ": " + e.what());
+                }
+            }
+        });
+        for (auto& result : results) {
+            stats.add(result.stats);
+            for (auto& rec : result.records) {
+                out.write(rec.get());
+                ++stats.written;
+            }
+        }
+    }
+}
+
+Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_threads,
+              size_t n_handles, size_t cache_bytes, Reference& ref, vector<Interval>& intervals,
+              vector<Sample>& samples, const vector<string>& names, const Pairs& pairs) {
+    const size_t n_samp = samples.size();
+    Options count_opt = o;
+    if (o.indels && !o.quiet) {
+        std::cerr << "needlestack: note: --model "
+                  << (o.model == CallingModel::PgLodo ? "pg-lodo" : "pg-lodo-m2")
+                  << " evaluates SNVs only; skipping indel junctions\n";
+    }
+    count_opt.indels = false;
+
+    vector<std::pair<int, int>> raw_pairs;
+    raw_pairs.reserve(pairs.size());
+    for (auto p : pairs) raw_pairs.push_back({p.tumor, p.normal});
+
+    Stats stats;
+
+    // Path 1: Live cohort fitting (unsharded, no --bg-model)
+    if (o.bg_model.empty()) {
+        auto pg_targets = to_pg_intervals(intervals);
+        auto bplan = pg::partition_blocks(pg_targets, false);
+        auto cohort = pg::build_cohort_grouping(names, o.bg_unit, o.donor_map, raw_pairs,
+                                                o.bg_samples, nullptr);
+        const int n_bg_units = int(cohort.bg_unit_names.size());
+        if (n_bg_units < o.min_bg_donors) {
+            throw runtime_error("need at least " + std::to_string(o.min_bg_donors) +
+                                " distinct background " +
+                                (o.bg_unit == BgUnit::Donor ? "donors" : "libraries") +
+                                ", found " + std::to_string(n_bg_units));
+        }
+        if (o.model == CallingModel::PgLodo && n_bg_units < 10 && !o.quiet) {
+            std::cerr << "needlestack: warning: fewer than 10 background units (" << n_bg_units
+                      << "); hard-gating PG multipliers to s=1\n";
+        }
+        string tseq_sha = hash_target_sequence(ref, pg_targets);
+
+        pg::PanelCounts panel;
+        panel.n_samples = n_samp;
+        run_tile_batches(count_opt, ref, intervals, samples, n_handles, cache_bytes, workers,
+                         [&](const Tile& t, auto state_at) {
+                             append_tile_to_panel(t, bplan, n_samp, state_at, panel, stats);
+                         });
+
+        auto trained = pg::fit_panel_model(o, ref.contigs, tseq_sha, pg_targets, bplan, cohort,
+                                           panel, !o.export_bg_model.empty(), compute_threads);
+        if (!o.export_bg_model.empty()) pg::export_bg_model(o, trained, panel);
+
+        auto hdr = call_header(o, ref.contigs, names);
+        Writer out(o, hdr.get(), io);
+        score_panel_positions(o, ref, trained, panel, trained.cohort.sample_excl_unit,
+                              trained.cohort_sample_mult, false, nullptr, hdr.get(), out, workers,
+                              stats);
+        for (const auto& s : samples) {
+            stats.capped += s.capped;
+            stats.ambiguous_overlaps += s.ambiguous;
+        }
+        out.finish();
+        return stats;
+    }
+
+    // Path 2: Frozen --bg-model scoring (Mode 1 same-cohort sharded/region OR Mode 2 standalone)
+    auto art = pg::load_bg_model_metadata(o, ref.contigs);
+    const auto& trained = art.model;
+    const int n_blocks = trained.n_blocks;
+    const int n_bg_units = int(trained.cohort.bg_unit_names.size());
+
+    // Check unsharded full-target compatibility when -L BED is supplied
+    if (!o.bed.empty()) {
+        Options full_opt = o;
+        full_opt.shard = 1;
+        full_opt.shards = 1;
+        full_opt.region.clear();
+        auto full_ivs = to_pg_intervals(targets(full_opt, ref));
+        // Mode 1 requires exact target match; Mode 2 allows subset or exact match
+        if (names == trained.cohort.sample_names && full_ivs != trained.targets) {
+            throw runtime_error("target BED intervals do not match --bg-model");
+        }
+        if (full_ivs == trained.targets &&
+            hash_target_sequence(ref, full_ivs) != trained.target_seq_sha256) {
+            throw runtime_error("reference target sequence bases do not match --bg-model");
+        }
+    }
+
+    const bool same_cohort_names = (names == trained.cohort.sample_names);
+    if (same_cohort_names) {
+        if (!o.donor_map.empty() || !o.pairs.empty() || !o.bg_samples.empty()) {
+            auto check_cg = pg::build_cohort_grouping(
+                names, o.bg_unit, o.donor_map, raw_pairs,
+                o.bg_samples.empty() ? "" : o.bg_samples, &trained.cohort.sample_names);
+            if ((!o.donor_map.empty() || !o.pairs.empty()) &&
+                check_cg.donor_names != trained.cohort.donor_names) {
+                throw runtime_error("donor mappings do not match --bg-model");
+            }
+            if (!o.bg_samples.empty() && check_cg.is_bg != trained.cohort.is_bg) {
+                throw runtime_error("--bg-samples set does not match --bg-model");
+            }
+        }
+
+        // Stream tile-by-tile in bounded memory for Mode 1 same-cohort sharded/region calling
+        auto hdr = call_header(o, ref.contigs, names);
+        Writer out(o, hdr.get(), io);
+        run_tile_batches(
+            count_opt, ref, intervals, samples, n_handles, cache_bytes, workers,
+            [&](const Tile& t, auto state_at) {
+                pg::PanelCounts tile_panel;
+                tile_panel.n_samples = n_samp;
+                append_tile_to_panel(t, trained.block_plan, n_samp, state_at, tile_panel, stats);
+                score_panel_positions(o, ref, trained, tile_panel,
+                                      trained.cohort.sample_excl_unit,
+                                      trained.cohort_sample_mult, false, nullptr, hdr.get(), out,
+                                      workers, stats);
+            });
+        for (const auto& s : samples) {
+            stats.capped += s.capped;
+            stats.ambiguous_overlaps += s.ambiguous;
+        }
+        out.finish();
+        return stats;
+    }
+
+    // Mode 2: Standalone reference-panel scoring using indexed .counts.gz
+    if (!o.bg_samples.empty()) {
+        throw runtime_error(
+            "--bg-samples cannot be combined with standalone --bg-model scoring");
+    }
+    auto target_cg = pg::build_cohort_grouping(names, o.bg_unit, o.donor_map, raw_pairs, "",
+                                               &trained.cohort.sample_names);
+
+    std::unordered_map<string, int> bg_unit_to_id;
+    for (int u = 0; u < n_bg_units; ++u) bg_unit_to_id[trained.cohort.bg_unit_names[size_t(u)]] = u;
+    std::unordered_map<string, size_t> cohort_sample_to_idx;
+    for (size_t s = 0; s < trained.cohort.sample_names.size(); ++s)
+        cohort_sample_to_idx[trained.cohort.sample_names[s]] = s;
+
+    vector<int> target_excl(n_samp, n_bg_units);
+    vector<double> target_mult(n_samp * size_t(n_blocks) * pg::N_SUB12, 1.0);
+    vector<size_t> unlisted_ext_samples;
+
+    for (size_t s = 0; s < n_samp; ++s) {
+        auto uit = bg_unit_to_id.find(target_cg.unit_names[s]);
+        if (uit != bg_unit_to_id.end()) target_excl[s] = uit->second;
+        if (o.model == CallingModel::PgLodo) {
+            auto cs_it = cohort_sample_to_idx.find(names[s]);
+            if (cs_it != cohort_sample_to_idx.end()) {
+                size_t cidx = cs_it->second;
+                if (trained.cohort.unit_names[cidx] != target_cg.unit_names[s]) {
+                    throw runtime_error("sample " + names[s] +
+                                        " has different donor/unit mapping than in --bg-model");
+                }
+                for (int b = 0; b < n_blocks; ++b)
+                    for (int m = 0; m < pg::N_SUB12; ++m)
+                        target_mult[(s * size_t(n_blocks) + size_t(b)) * pg::N_SUB12 + size_t(m)] =
+                            trained.cohort_mult(cidx, b, m);
+            } else {
+                if (target_excl[s] != n_bg_units) {
+                    throw runtime_error("new replicate library " + names[s] + " of panel donor " +
+                                        target_cg.unit_names[s] +
+                                        " under --model pg-lodo requires live cohort fitting or "
+                                        "--model pg-lodo-m2");
+                }
+                unlisted_ext_samples.push_back(s);
+            }
+        }
+    }
+
+    if (!unlisted_ext_samples.empty()) {
+        auto req_ivs = to_pg_intervals(intervals);
+        if (o.shards > 1 || !o.region.empty() || req_ivs != trained.targets) {
+            throw runtime_error("standalone --model pg-lodo for external samples not in "
+                                "--bg-model requires full-panel targets (no --shard or --region); "
+                                "use --model pg-lodo-m2 or export a combined cohort model");
+        }
+        // Full-panel standalone external cross-fitting against frozen EXTERNAL fold parameters
+        pg::PanelCounts panel;
+        panel.n_samples = n_samp;
+        run_tile_batches(count_opt, ref, intervals, samples, n_handles, cache_bytes, workers,
+                         [&](const Tile& t, auto state_at) {
+                             append_tile_to_panel(t, trained.block_plan, n_samp, state_at, panel,
+                                                  stats);
+                         });
+
+        const double outlier_cut = std::min(0.02, trained.max_bg_af);
+        // Stream clean-locus mask from .counts.gz per contig to accumulate cross-fitted (O, E)
+        vector<vector<std::array<double, pg::N_SUB12>>> O_sb(
+            n_samp, vector<std::array<double, pg::N_SUB12>>(size_t(n_blocks)));
+        vector<vector<std::array<double, pg::N_SUB12>>> E_sb(
+            n_samp, vector<std::array<double, pg::N_SUB12>>(size_t(n_blocks)));
+        for (size_t s : unlisted_ext_samples) {
+            for (int b = 0; b < n_blocks; ++b) {
+                O_sb[s][size_t(b)].fill(0.0);
+                E_sb[s][size_t(b)].fill(0.0);
+            }
+        }
+
+        size_t pi = 0;
+        while (pi < panel.positions.size()) {
+            int32_t rid = panel.positions[pi].rid;
+            int64_t p_lo = panel.positions[pi].pos0;
+            size_t pj = pi;
+            while (pj < panel.positions.size() && panel.positions[pj].rid == rid) ++pj;
+            int64_t p_hi = panel.positions[pj - 1].pos0 + 1;
+            auto bg_recs = pg::read_bg_locus_slice(art, rid, p_lo, p_hi);
+            size_t bi = 0;
+            for (size_t p = pi; p < pj; ++p) {
+                const auto& pm = panel.positions[p];
+                while (bi < bg_recs.size() && bg_recs[bi].pos0 < pm.pos0) ++bi;
+                if (bi >= bg_recs.size() || bg_recs[bi].pos0 != pm.pos0) {
+                    throw runtime_error("target coordinate " +
+                                        ref.contigs[size_t(pm.rid)].first + ":" +
+                                        std::to_string(pm.pos0 + 1) +
+                                        " is not covered by --bg-model");
+                }
+                uint8_t cmask = bg_recs[bi].ext_clean_mask;
+                if (!cmask) continue;
+                const auto* row = &panel.base_cells[p * n_samp];
+                std::array<vector<int32_t>, 4> s_ao;
+                for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
+                    const auto& ac = panel.alt_cells[ai];
+                    if (ac.alt_nt < 4) {
+                        if (s_ao[ac.alt_nt].empty()) s_ao[ac.alt_nt].assign(n_samp, 0);
+                        s_ao[ac.alt_nt][ac.sample] = ac.plus + ac.minus;
+                    }
+                }
+                char left_ch = (pm.flank_l < 4) ? "ACGT"[pm.flank_l] : 'N';
+                char right_ch = (pm.flank_r < 4) ? "ACGT"[pm.flank_r] : 'N';
+                int hp_ref = (pm.hp_mask & (1u << pm.ref_nt)) ? 4 : 1;
+                for (int ant = 0; ant < 4; ++ant) {
+                    if (!(cmask & (1u << ant))) continue;
+                    int hp_alt = (pm.hp_mask & (1u << ant)) ? 4 : 0;
+                    int sub6 = 0;
+                    int ctx = pg::encode_snv_ctx192(left_ch, pm.ref_nt, ant, right_ch,
+                                                    std::max(hp_ref, hp_alt), sub6);
+                    int sub12 = pg::encode_subst12(pm.ref_nt, ant);
+                    for (size_t s : unlisted_ext_samples) {
+                        int32_t dp = row[s].dp;
+                        int32_t ao = s_ao[size_t(ant)].empty() ? 0 : s_ao[size_t(ant)][s];
+                        if (dp <= 0 || double(ao) / double(dp) > outlier_cut) continue;
+                        for (int hb = 0; hb < n_blocks; ++hb) {
+                            if (hb == int(pm.block_id)) continue;
+                            double rate = (ctx >= 0) ? trained.ext_pass1_rate192[size_t(hb)][size_t(ctx)]
+                                                     : trained.ext_pass1_rate6[size_t(hb)][size_t(sub6)];
+                            double mu0 = double(dp) * rate;
+                            E_sb[s][size_t(hb)][size_t(sub12)] += mu0;
+                            if (ao > 0) {
+                                double yw = (ao <= 4)
+                                                ? double(ao)
+                                                : std::min(double(ao),
+                                                           mu0 + 4.0 * std::sqrt(mu0 + 1.0));
+                                O_sb[s][size_t(hb)][size_t(sub12)] += yw;
+                            }
+                        }
+                    }
+                }
+            }
+            pi = pj;
+        }
+
+        for (int hb = 0; hb < n_blocks; ++hb) {
+            const auto& ext_fp = trained.fold(n_bg_units, hb);
+            pg::MultiplierFoldFit mf;
+            mf.hard_gated = ext_fp.hard_gated;
+            mf.snapped_identity = ext_fp.hard_gated;
+            mf.kappa0 = ext_fp.kappa0;
+            mf.c0 = ext_fp.c0;
+            mf.kappa_m = ext_fp.kappa_m;
+            mf.c_m = ext_fp.c_m;
+            for (size_t s : unlisted_ext_samples) {
+                auto st = mf.score_sample(O_sb[s][size_t(hb)], E_sb[s][size_t(hb)]);
+                for (int m = 0; m < pg::N_SUB12; ++m) {
+                    target_mult[(s * size_t(n_blocks) + size_t(hb)) * pg::N_SUB12 + size_t(m)] =
+                        st[size_t(m)];
+                }
+            }
+        }
+
+        auto hdr = call_header(o, ref.contigs, names);
+        Writer out(o, hdr.get(), io);
+        score_panel_positions(o, ref, trained, panel, target_excl, target_mult, true, &art,
+                              hdr.get(), out, workers, stats);
+        for (const auto& s : samples) {
+            stats.capped += s.capped;
+            stats.ambiguous_overlaps += s.ambiguous;
+        }
+        out.finish();
+        return stats;
+    }
+
+    // Stream tile-by-tile in bounded memory for Mode 2 (--model pg-lodo-m2 or known panel samples)
+    auto hdr = call_header(o, ref.contigs, names);
+    Writer out(o, hdr.get(), io);
+    run_tile_batches(
+        count_opt, ref, intervals, samples, n_handles, cache_bytes, workers,
+        [&](const Tile& t, auto state_at) {
+            // Verify all target A/C/G/T coordinates in tile exist in --bg-model
+            auto bg_recs = pg::read_bg_locus_slice(art, t.rid, t.begin, t.end);
+            size_t bi = 0;
+            for (size_t off = 0; off < t.bases.size(); ++off) {
+                if (t.bases[off] >= 4) continue;
+                Pos pos = t.begin + Pos(off);
+                while (bi < bg_recs.size() && bg_recs[bi].pos0 < pos) ++bi;
+                if (bi >= bg_recs.size() || bg_recs[bi].pos0 != pos) {
+                    throw runtime_error("target coordinate " +
+                                        ref.contigs[size_t(t.rid)].first + ":" +
+                                        std::to_string(pos + 1) +
+                                        " is not covered by --bg-model");
+                }
+            }
+            pg::PanelCounts tile_panel;
+            tile_panel.n_samples = n_samp;
+            append_tile_to_panel(t, trained.block_plan, n_samp, state_at, tile_panel, stats);
+            score_panel_positions(o, ref, trained, tile_panel, target_excl, target_mult, true,
+                                  &art, hdr.get(), out, workers, stats);
+        });
+    for (const auto& s : samples) {
+        stats.capped += s.capped;
+        stats.ambiguous_overlaps += s.ambiguous;
+    }
+    out.finish();
+    return stats;
+}
 } // namespace
 
 Stats call(const Options& o) {
     BgzfPool io;
-    Workers workers(io.configure(o));
+    int compute_threads = io.configure(o);
+    Workers workers(compute_threads);
     const size_t n_samp = o.files.size();
-    check_samples(n_samp, o.quiet);
+    if (o.model == CallingModel::Compat) check_samples(n_samp, o.quiet);
     size_t n_handles =
         o.threads > 1 ? std::clamp<size_t>((2 * size_t(o.threads) + n_samp - 1) / n_samp, 1, 3) : 1;
     raise_descriptor_limit(n_samp, o.threads, n_handles);
@@ -866,6 +1568,10 @@ Stats call(const Options& o) {
         names.push_back(sample.name);
     }
     auto pairs = read_pairs(o.pairs, names);
+    if (o.model != CallingModel::Compat) {
+        return call_pg(o, io, workers, compute_threads, n_handles, cache_bytes, ref, intervals,
+                       samples, names, pairs);
+    }
     auto hdr = call_header(o, ref.contigs, names);
     Writer out(o, hdr.get(), io);
     Stats stats;
