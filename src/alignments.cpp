@@ -310,15 +310,16 @@ struct Handle {
 struct SlotState {
     vector<Row> rows;
     vector<uint8_t> masks;
+    vector<uint32_t> ambiguous_col;
     std::map<Indel, Strand> indels;
-    uint64_t capped = 0;
+    uint64_t capped = 0, ambiguous = 0;
 };
 
 struct Sample {
     string path, name;
     std::array<Handle, 3> handles;
     SlotState state;
-    uint64_t capped = 0;
+    uint64_t capped = 0, ambiguous = 0;
 
     void open(const Options& opt, const string& file, size_t cache_bytes) {
         path = file;
@@ -530,8 +531,13 @@ struct Reader {
         size_t len = tile.bases.size();
         state.rows.assign(len, {});
         state.masks.assign(len, 0);
+        if (opt.overlap == Overlap::DiscardDiscordant)
+            state.ambiguous_col.assign(len, 0);
+        else
+            state.ambiguous_col.clear();
         state.indels.clear();
         state.capped = 0;
+        state.ambiguous = 0;
         accumulate(tile.begin, tile.end);
         finish_counts(len);
     }
@@ -591,7 +597,7 @@ struct Reader {
         struct Group {
             std::string_view qname;
             uint32_t epoch = 0;
-            int first = -1, second = -1, count = 0;
+            int first = -1, second = -1, first_base = -1, second_base = -1, count = 0;
         };
         vector<Group> table;
         vector<size_t> pairs;
@@ -625,30 +631,34 @@ struct Reader {
                     const size_t mask = table.size() - 1;
                     for (int i = 0; i < n; ++i) {
                         const auto& p = reads[i];
-                        if (p.is_del || p.is_refskip || p.qpos < 0 || p.qpos >= p.b->core.l_qseq)
-                            continue;
+                        int base = aligned_base(p, ref);
+                        if (base < 0) continue;
                         std::string_view qname(bam_get_qname(p.b));
+                        if (qname.empty() || qname == "*") continue;
                         size_t slot = std::hash<std::string_view>{}(qname) & mask;
                         while (table[slot].epoch == epoch && table[slot].qname != qname)
                             slot = (slot + 1) & mask;
                         auto& g = table[slot];
                         if (g.epoch != epoch) {
-                            g = {qname, epoch, i, -1, 1};
+                            g = {qname, epoch, i, -1, base, -1, 1};
                         } else if (g.count == 1) {
                             g.second = i;
+                            g.second_base = base;
                             g.count = 2;
                             pairs.push_back(slot);
                         } else {
                             ++g.count;
                         }
                     }
+                    uint32_t amb_here = 0;
                     for (size_t slot : pairs) {
                         const auto& g = table[slot];
-                        if (g.count != 2) continue;
-                        int b1 = aligned_base(reads[g.first], ref);
-                        int b2 = aligned_base(reads[g.second], ref);
-                        if (b1 < 0 || b2 < 0 || b1 == b2) continue;
-                        if (!valid_primary_mates(reads[g.first].b, reads[g.second].b)) continue;
+                        if (g.count != 2 ||
+                            !valid_primary_mates(reads[g.first].b, reads[g.second].b)) {
+                            ++amb_here;
+                            continue;
+                        }
+                        if (g.first_base == g.second_base) continue;
                         if (!has_discordant) {
                             skip.assign(size_t(n), 0);
                             has_discordant = true;
@@ -656,6 +666,7 @@ struct Reader {
                         skip[size_t(g.first)] = 1;
                         skip[size_t(g.second)] = 1;
                     }
+                    state.ambiguous_col[size_t(off)] += amb_here;
                 }
             }
             // HTSlib marks the discarded mate with Q0. At -Q0 distinguish
@@ -707,6 +718,7 @@ struct Reader {
             for (size_t j = 0; j < len; ++j) {
                 if (state.masks[j] != CAP) continue;
                 state.rows[j] = {};
+                if (!state.ambiguous_col.empty()) state.ambiguous_col[j] = 0;
                 first = std::min(first, tile.begin + Pos(j));
                 end = tile.begin + j + 1;
             }
@@ -721,6 +733,9 @@ struct Reader {
             replay.accumulate(first, end);
         }
         state.capped = capped;
+        uint64_t amb_sum = 0;
+        for (uint32_t v : state.ambiguous_col) amb_sum += v;
+        state.ambiguous = amb_sum;
         for (size_t off = 0; off < len; ++off) {
             const auto& row = state.rows[off];
             if (!row.depth) continue;
@@ -888,7 +903,10 @@ Stats call(const Options& o) {
             workers.each(n_samp, [&](size_t si) {
                 Reader(o, t, samples[si].handles[0], samples[si].state).count();
             });
-            for (size_t si = 0; si < n_samp; ++si) samples[si].capped += samples[si].state.capped;
+            for (size_t si = 0; si < n_samp; ++si) {
+                samples[si].capped += samples[si].state.capped;
+                samples[si].ambiguous += samples[si].state.ambiguous;
+            }
             emit_tile(
                 t, o, n_samp, [&](size_t si) -> const SlotState& { return samples[si].state; }, pairs,
                 hdr.get(), out, workers, stats);
@@ -949,8 +967,10 @@ Stats call(const Options& o) {
                 Reader(o, batch_tiles[ti], samples[si].handles[chosen], grid[ti * n_samp + si]).count();
             });
             for (size_t ti = 0; ti < nt; ++ti) {
-                for (size_t si = 0; si < n_samp; ++si)
+                for (size_t si = 0; si < n_samp; ++si) {
                     samples[si].capped += grid[ti * n_samp + si].capped;
+                    samples[si].ambiguous += grid[ti * n_samp + si].ambiguous;
+                }
                 emit_tile(
                     batch_tiles[ti], o, n_samp,
                     [&](size_t si) -> const SlotState& { return grid[ti * n_samp + si]; }, pairs,
@@ -959,7 +979,10 @@ Stats call(const Options& o) {
             }
         }
     }
-    for (auto& sample : samples) stats.capped += sample.capped;
+    for (auto& sample : samples) {
+        stats.capped += sample.capped;
+        stats.ambiguous_overlaps += sample.ambiguous;
+    }
     out.finish();
     return stats;
 }

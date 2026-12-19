@@ -23,6 +23,7 @@ struct Options : ModelOptions {
 };
 struct Stats {
     uint64_t positions = 0, fitted = 0, limited = 0, capped = 0, written = 0;
+    uint64_t ambiguous_overlaps = 0;
     uint64_t ad_above = 0, ad_below = 0;
     uint64_t zero_background = 0, multiple = 0, failed = 0, residual = 0, single = 0, flat = 0;
     void observe(const Fit& m) {
@@ -48,6 +49,7 @@ struct Stats {
         single += s.single;
         flat += s.flat;
         capped += s.capped;
+        ambiguous_overlaps += s.ambiguous_overlaps;
         written += s.written;
     }
 };

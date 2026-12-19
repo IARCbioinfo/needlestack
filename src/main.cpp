@@ -453,8 +453,12 @@ int main(int argc, char** argv) {
                           << " with flat dispersion profiles";
             if (cmd == "annotate")
                 std::cerr << ", " << s.ad_above << " sum(AD)>DP, " << s.ad_below << " sum(AD)<DP\n";
-            else
+            else {
+                if (opt.overlap == Overlap::DiscardDiscordant)
+                    std::cerr << ", " << s.ambiguous_overlaps
+                              << " ambiguous overlapping QNAME site-groups";
                 std::cerr << ", " << s.capped << " sample depths capped\n";
+            }
         }
         return 0;
     } catch (const Usage& e) {

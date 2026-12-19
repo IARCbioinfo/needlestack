@@ -1203,10 +1203,13 @@ def test_overlap_modes(d):
     sub.mkdir()
     ref_len = 131072
     rng = random.Random(20261219)
-    # Keep fixed homopolymer-free A/C/G/T blocks around test loci and the 65536 boundary.
+    # Keep fixed homopolymer-free A/C/G/T blocks around test loci and the 65536 boundary,
+    # except a deliberate poly-A tract at 885..896 for testing fresh BAQ (-E) realignment penalty.
     seq_list = [rng.choice("ACGT") for _ in range(ref_len)]
     for p0 in range(0, 1200):
         seq_list[p0] = "ACGT"[p0 % 4]
+    for p0 in range(884, 896):
+        seq_list[p0] = "A"
     for p0 in range(65480, 65600):
         seq_list[p0] = "ACGT"[p0 % 4]
     seq = "".join(seq_list)
@@ -1245,28 +1248,33 @@ def test_overlap_modes(d):
                 add(f"bg_{block_start}_{j}", 16 * (j % 2), block_start, "80M", "*", 0, 0, bs, "I" * 80)
 
         if i == 0:
-            # 1) Pos 30 & 35: discordant valid pairs with unequal qualities and both orientations.
-            #    Pos 30: R1 fwd (99) Q=40 ALT, R2 rev (147) Q=18 (<25) REF -> htslib keeps ALT, discard-discordant drops both.
-            #    Pos 35: R1 rev (147) Q=18 (<25) REF, R2 fwd (99) Q=40 ALT -> htslib keeps ALT (- strand on R1? R2 fwd +), discard-discordant drops both.
+            # 1) Pos 30, 35, 40, 42, 45: discordant & concordant valid pairs with unequal qualities and both strand winners.
+            #    Pos 30: R1 fwd (99, +) Q=40 ALT, R2 rev (147, -) Q=18 (<25) REF -> htslib keeps fwd ALT (SAF=10, SAR=0), dd drops both.
+            #    Pos 35: R1 fwd (99, +) Q=18 (<25) REF, R2 rev (147, -) Q=40 ALT -> htslib keeps rev ALT (SAF=0, SAR=10), dd drops both.
             #    Pos 40: concordant valid pair with Q1=16 + Q2=16 (each <25, HTSlib sum 32 >= 25) supporting ALT!
-            a30, a35, a40 = alt_at(30), alt_at(35), alt_at(40)
+            #    Pos 42: concordant ALT with left rev (147, -) & right fwd (99, +) -> HTSlib concordant winner is right fwd + (SAF=10, SAR=0).
+            #    Pos 45: concordant ALT with left fwd (99, +) & right rev (147, -) -> HTSlib concordant winner is right rev - (SAF=0, SAR=10).
+            a30, a35, a40, a42, a45 = alt_at(30), alt_at(35), alt_at(40), alt_at(42), alt_at(45)
             for j in range(10):
-                s1 = mut(15, 35, {30: a30, 40: a40})
+                s1 = mut(15, 35, {30: a30, 40: a40, 45: a45})
                 q1 = list("I" * 35)
                 q1[40 - 15] = "1"  # Phred 16
-                s2 = mut(20, 35, {40: a40})
+                q1[45 - 15] = "3"  # Phred 18
+                s2 = mut(20, 35, {40: a40, 45: a45})
                 q2 = list("I" * 35)
                 q2[30 - 20] = "3"  # Phred 18
                 q2[40 - 20] = "1"  # Phred 16
                 add(f"d_fwd_{j}", 99, 15, "35M", "=", 20, 40, s1, "".join(q1))
                 add(f"d_fwd_{j}", 147, 20, "35M", "=", 15, -40, s2, "".join(q2))
 
-                sr1 = mut(16, 35, {})
+                sr1 = mut(16, 35, {35: a35, 42: a42})
                 qr1 = list("I" * 35)
-                qr1[35 - 16] = "3"
-                sr2 = mut(21, 35, {35: a35})
+                qr1[42 - 16] = "3"  # Phred 18 on left rev ALT at Pos 42
+                sr2 = mut(21, 35, {42: a42})
+                qr2 = list("I" * 35)
+                qr2[35 - 21] = "3"  # Phred 18 on right fwd REF at Pos 35 (loses to left rev Q=40 ALT)
                 add(f"d_rev_{j}", 147, 16, "35M", "=", 21, 40, sr1, "".join(qr1))
-                add(f"d_rev_{j}", 99, 21, "35M", "=", 16, -40, sr2, "I" * 35)
+                add(f"d_rev_{j}", 99, 21, "35M", "=", 16, -40, sr2, "".join(qr2))
 
             # 2) Pos 150: Q=0 discordant pair + Q=0 concordant pair + Q=0 singleton (for -Q 0 test).
             a150 = alt_at(150)
@@ -1296,14 +1304,17 @@ def test_overlap_modes(d):
             a390 = alt_at(390)
             add("amb_mpos", 99, 380, "25M", "=", 386, 30, mut(380, 25, {390: a390}), "I" * 25)
             add("amb_mpos", 147, 385, "25M", "=", 380, -30, mut(385, 25, {}), "5" * 25)
-            #    Pos 450: RG mismatch (r vs r2), Pos 455: one RG missing (r vs None), Pos 460: N base vs ALT.
-            a450, a455, a460 = alt_at(450), alt_at(455), alt_at(460)
+            #    Pos 450: RG mismatch (r vs r2), Pos 455: one RG missing (r vs None), Pos 460: N base vs ALT,
+            #    Pos 490: QNAME=* missing template identity (must NOT be paired or counted as ambiguous QNAME).
+            a450, a455, a460, a490 = alt_at(450), alt_at(455), alt_at(460), alt_at(490)
             add("amb_rg", 99, 440, "30M", "=", 445, 35, mut(440, 30, {450: a450}), "I" * 30, rg="r")
             add("amb_rg", 147, 445, "30M", "=", 440, -35, mut(445, 30, {}), "5" * 30, rg="r2")
             add("amb_rg1", 99, 440, "30M", "=", 445, 35, mut(440, 30, {455: a455}), "I" * 30, rg="r")
             add("amb_rg1", 147, 445, "30M", "=", 440, -35, mut(445, 30, {}), "5" * 30, rg=None)
             add("amb_n", 99, 440, "30M", "=", 445, 35, mut(440, 30, {460: a460}), "I" * 30)
             add("amb_n", 147, 445, "30M", "=", 440, -35, mut(445, 30, {460: "N"}), "5" * 30)
+            add("*", 99, 480, "18M", "=", 482, 20, mut(480, 18, {490: a490}), "I" * 18)
+            add("*", 147, 482, "18M", "=", 480, -20, mut(482, 18, {}), "5" * 18)
 
             # 4) Deletions, refskips, and indel junctions (500..650):
             #    Pos 505: concordant 2D deletion carried by both mates -> AO == 6 in both modes.
@@ -1335,17 +1346,35 @@ def test_overlap_modes(d):
 
             #    Pos 630: discordant valid pair + 3rd supplementary record with 10N refskip jumping over 630 ->
             #    refskip is not an aligned base at 630, so the discordant valid pair is still discarded!
-            a630 = alt_at(630)
+            #    Pos 640 & 645: discordant valid pair + 3rd supplementary record carrying N (at 640) or IUPAC 'R' (at 645) ->
+            #    ambiguous base is excluded before QNAME grouping, so the discordant valid pair is still discarded!
+            #    Pos 680 & 685: identical mate start positions (mpos == pos = 670 / 671), discordant at 680 & concordant Q16+Q16 at 685!
+            a630, a640, a645 = alt_at(630), alt_at(640), alt_at(645)
             for j in range(5):
-                add(f"sk_disc_{j}", 99, 620, "25M", "=", 624, 29, mut(620, 25, {630: a630}), "I" * 25)
-                add(f"sk_disc_{j}", 147, 624, "25M", "=", 620, -29, mut(624, 25, {}), "3" * 25)
-                sk_b = seq[614:624] + seq[634:644]  # 10M10N10M skips 625..634 (covers 630 as refskip)
-                add(f"sk_disc_{j}", 99 | 2048, 615, "10M10N10M", "=", 624, 30, sk_b, "I" * 20)
+                add(f"sk_disc_{j}", 99, 620, "28M", "=", 624, 32, mut(620, 28, {630: a630, 640: a640, 645: a645}), "I" * 28)
+                add(f"sk_disc_{j}", 147, 624, "28M", "=", 620, -32, mut(624, 28, {}), "3" * 28)
+                sk_b = seq[614:624] + mut(635, 14, {640: "N", 645: "R"})  # 10M10N14M skips 625..634, has N at 640 & R at 645
+                add(f"sk_disc_{j}", 99 | 2048, 615, "10M10N14M", "=", 624, 34, sk_b, "3" * 24)
+            a680, a685 = alt_at(680), alt_at(685)
+            for j in range(8):
+                add(f"eq_disc_{j}", 99, 670, "25M", "=", 670, 25, mut(670, 25, {680: a680}), "I" * 25)
+                add(f"eq_disc_{j}", 147, 670, "25M", "=", 670, -25, mut(670, 25, {}), "3" * 25)
+                qc_eq = list("I" * 25)
+                qc_eq[685 - 671] = "1"  # Phred 16 -> concordant sum 32 >= 25
+                add(f"eq_conc_{j}", 99, 671, "25M", "=", 671, 25, mut(671, 25, {685: a685}), "".join(qc_eq))
+                add(f"eq_conc_{j}", 147, 671, "25M", "=", 671, -25, mut(671, 25, {685: a685}), "".join(qc_eq))
 
-            # 5) Pos 740: Depth-cap & >256 pileup batching + mixed contiguous/pileup replay:
-            #    300 discordant valid pairs at 730..754 (>256 batch size!) + 14 concordant ALT pairs at 732..756.
-            #    Together with the 36 baseline contiguous REF reads at 720..799, total usable non-discordant
-            #    depth at Pos 740 is 36 + 14 = 50 (AO = 14).
+            # 5) Pos 700..760: Genuine mid-tile pileup batch drain (paused=true -> bam_mplp_reset) BEFORE
+            #    subsequent mixed contiguous + overlapping reads:
+            #    - 150 overlapping pairs (300 pileup reads >= 256!) at 700..717 (pending_end = 718),
+            #    - trigger read pair at 719..738 (pos 719 >= pending_end 718 -> triggers paused=true & bam_mplp_reset!),
+            #    - 36 baseline contiguous 80M REF reads at 720..799 (consumed via contiguous() in batch 2),
+            #    - 300 discordant valid pairs at 730..754 + 14 concordant ALT pairs at 732..756 + 1 ambiguous RG-mismatch pair at 734..758.
+            for j in range(150):
+                add(f"pre_drain_{j}", 99, 700, "18M", "=", 701, 19, seq[699:717], "I" * 18)
+                add(f"pre_drain_{j}", 147, 701, "17M", "=", 700, -19, seq[700:717], "I" * 17)
+            add("drain_trig", 99, 719, "10M", "=", 720, 11, seq[718:728], "I" * 10)
+            add("drain_trig", 147, 720, "9M", "=", 719, -11, seq[719:728], "I" * 9)
             a740 = alt_at(740)
             for j in range(300):
                 add(f"cap_disc_{j}", 99, 730, "25M", "=", 731, 26, mut(730, 25, {740: a740}), "I" * 25)
@@ -1353,19 +1382,45 @@ def test_overlap_modes(d):
             for j in range(14):
                 add(f"cap_conc_{j}", 99, 732, "25M", "=", 733, 26, mut(732, 25, {740: a740}), "I" * 25)
                 add(f"cap_conc_{j}", 147, 733, "25M", "=", 732, -26, mut(733, 25, {740: a740}), "I" * 25)
+            add("cap_ambrg", 99, 734, "25M", "=", 735, 26, mut(734, 25, {}), "I" * 25, rg="r")
+            add("cap_ambrg", 147, 735, "25M", "=", 734, -26, mut(735, 25, {}), "I" * 25, rg="r2")
 
-            # 6) Pos 860: BAQ interaction (stored high BQ tag vs -E fresh BAQ vs -B):
-            #    Near a shifted homopolymer/indel context, attach stored BQ:Z:'~'*25 (no penalty) vs raw Q=30 ('?').
-            #    Also test a discordant pair with stored BQ tags to confirm BAQ runs before overlap discard.
-            a860 = alt_at(860)
+            # 6) Pos 855, 860, 895: BAQ interaction across stored BQ:Z:, fresh BAQ (-E), and disabled BAQ (-B).
+            #    HTSlib subtracts (ord(BQ) - 64) from raw base quality: '@' (64) is offset 0 (no penalty),
+            #    while 'Z' (90) subtracts 26!
+            #    - Pos 855 (clean ACGT context): concordant ALT pair with raw Q=24 ('9', sum 48 >= 25) and stored BQ:Z:'Z'*25 (-26 -> Q=0).
+            #      Default stored BQ -> AO=0; -E fresh BAQ (offset 0 in clean context) -> AO=6; -B disabled -> AO=6!
+            #    - Pos 860: discordant valid pair with stored BQ:Z:'@'*25 (offset 0, raw Q=30 '?' vs Q=20 '5') -> AO=0 in all BAQ modes under dd!
+            #    - Pos 895 (inside poly-A 885..896 adjacent to 1bp deletion): concordant C ALT pair at 895 on 11M1D13M reads with raw Q=16 ('1', sum 32 >= 25)
+            #      and stored BQ:Z:'@'*24 (offset 0). Default stored BQ -> AO=6; -B disabled -> AO=6; -E fresh BAQ penalizes poly-A indel alignment -> AO=0!
+            a855, a860 = alt_at(855), alt_at(860)
             for j in range(6):
                 add(
+                    f"baq_c855_{j}", 99, 845, "25M", "=", 847, 27,
+                    mut(845, 25, {855: a855}), "9" * 25, extra="\tBQ:Z:" + ("Z" * 25),
+                )
+                add(
+                    f"baq_c855_{j}", 147, 847, "25M", "=", 845, -27,
+                    mut(847, 25, {855: a855}), "9" * 25, extra="\tBQ:Z:" + ("Z" * 25),
+                )
+                add(
                     f"baq_disc_{j}", 99, 850, "25M", "=", 852, 27,
-                    mut(850, 25, {860: a860}), "?" * 25, extra="\tBQ:Z:" + ("~" * 25),
+                    mut(850, 25, {860: a860}), "?" * 25, extra="\tBQ:Z:" + ("@" * 25),
                 )
                 add(
                     f"baq_disc_{j}", 147, 852, "25M", "=", 850, -27,
-                    mut(852, 25, {}), "5" * 25, extra="\tBQ:Z:" + ("~" * 25),
+                    mut(852, 25, {}), "5" * 25, extra="\tBQ:Z:" + ("@" * 25),
+                )
+                # Poly-A 885..896: 10M1D14M starting at 883 deletes A at 893 and carries C mismatch at 895 (qpos 11 in R1, 9 in R2)
+                p_r1 = seq[882:892] + mut(894, 14, {895: "C"})
+                p_r2 = seq[884:892] + mut(894, 16, {895: "C"})
+                add(
+                    f"baq_poly_{j}", 99, 883, "10M1D14M", "=", 885, 25,
+                    p_r1, "1" * 24, extra="\tBQ:Z:" + ("@" * 24),
+                )
+                add(
+                    f"baq_poly_{j}", 147, 885, "8M1D16M", "=", 883, -25,
+                    p_r2, "1" * 24, extra="\tBQ:Z:" + ("@" * 24),
                 )
 
             # 7) Native tile boundary 65536 (end of tile 1) & 65537 (start of tile 2):
@@ -1458,42 +1513,72 @@ def test_overlap_modes(d):
     def by_pos_alt(vcf_bytes):
         return {(int(r[1]), r[3], r[4]): samples(r)[0] for r in records(vcf_bytes)}
 
-    # B. Discordant vs concordant aligned bases, unequal qualities, both orientations, and combined Q.
+    # B. Discordant vs concordant aligned bases, unequal qualities, both strand winners, and combined Q.
     m_hts, m_dd, m_ind = by_pos_alt(out_hts), by_pos_alt(out_dd), by_pos_alt(out_x)
     for pos1 in (30, 35):
         key = (pos1, seq[pos1 - 1], alt_at(pos1))
-        # Baseline has 36 REF + 10 concordant REF pairs from the other pair set (counted once in htslib/dd = 46, twice in -x = 56).
-        # At pos 30/35 the 10 discordant pairs add +10 ALT in htslib (Q=40 beats Q=18 -> 0.8*40=32 >= 25),
-        # +10 ALT in independent (only the Q=40 mate passes -Q 25), and 0 DP / 0 AO in discard-discordant!
         assert (int(m_hts[key]["DP"]), int(m_hts[key]["RO"]), int(m_hts[key]["AO"])) == (56, 46, 10)
         assert (int(m_dd[key]["DP"]), int(m_dd[key]["RO"]), int(m_dd[key]["AO"])) == (46, 46, 0)
         assert (int(m_ind[key]["DP"]), int(m_ind[key]["RO"]), int(m_ind[key]["AO"])) == (66, 56, 10)
-    # Pos 40: concordant Q1=16 + Q2=16 -> HTSlib combined Q=32 >= 25 in both htslib and discard-discordant (0 AO in independent, where d_rev adds 20 REF -> DP 56!).
+    # Pos 30 htslib winner is fwd (+): SAF=10, SAR=0; Pos 35 htslib winner is rev (-): SAF=0, SAR=10.
+    assert [int(x) for x in m_hts[(30, seq[29], alt_at(30))]["SB"].split(",")][2:] == [10, 0]
+    assert [int(x) for x in m_hts[(35, seq[34], alt_at(35))]["SB"].split(",")][2:] == [0, 10]
+    assert [int(x) for x in m_dd[(35, seq[34], alt_at(35))]["SB"].split(",")][2:] == [0, 0]
+    # Pos 40: concordant Q1=16 + Q2=16 -> HTSlib combined Q=32 >= 25 in both htslib and discard-discordant (0 AO in independent).
     k40 = (40, seq[39], alt_at(40))
     assert m_dd[k40] == m_hts[k40]
     assert (int(m_dd[k40]["DP"]), int(m_dd[k40]["AO"])) == (56, 10)
     assert (int(m_ind[k40]["DP"]), int(m_ind[k40]["AO"])) == (56, 0)
+    # Pos 42 & Pos 45: concordant pairs with unequal qualities (18 vs 40 in opposite orientations):
+    # HTSlib assigns combined quality using its strand-balanced QNAME hash ([7, 3] and [4, 6], rather than
+    # skewing 10:0 to the higher-Q mate), and discard-discordant preserves HTSlib's exact winning-mate strand!
+    k42, k45 = (42, seq[41], alt_at(42)), (45, seq[44], alt_at(45))
+    assert m_dd[k42] == m_hts[k42] and [int(x) for x in m_dd[k42]["SB"].split(",")][2:] == [7, 3]
+    assert m_dd[k45] == m_hts[k45] and [int(x) for x in m_dd[k45]["SB"].split(",")][2:] == [4, 6]
 
     # C. -Q 0 behavior: Q=0 discordant pair dropped (0), Q=0 concordant pair counted once (1), Q=0 singleton counted (1).
     q0_cmd = [ns, "call", "-f", ref, "-B", "-Q", "0", "-r", "m:150-150", "--all-snvs"]
     s_q0_hts = by_pos_alt(run(*q0_cmd, "--overlap-mode", "htslib", *bams))[(150, seq[149], alt_at(150))]
     s_q0_dd = by_pos_alt(run(*q0_cmd, "--overlap-mode", "discard-discordant", *bams))[(150, seq[149], alt_at(150))]
     s_q0_ind = by_pos_alt(run(*q0_cmd, "-x", *bams))[(150, seq[149], alt_at(150))]
-    # Baseline = 36 REF; q0_conc = 1 ALT (2 in -x); q0_solo = 1 ALT; q0_disc = 1 in htslib, 0 in discard-discordant, 2 (1 REF + 1 ALT) in -x.
     assert (int(s_q0_hts["DP"]), int(s_q0_dd["DP"]), int(s_q0_ind["DP"])) == (39, 38, 41)
     assert (int(s_q0_dd["RO"]), int(s_q0_dd["AO"])) == (36, 2)
     assert (int(s_q0_ind["RO"]), int(s_q0_ind["AO"])) == (37, 4)
 
-    # D. Ambiguous templates and pair-validation fallbacks (210, 270, 330, 335, 390, 450, 455, 460) + no-RG valid pair.
-    amb_hts = by_pos_alt(run(ns, "call", "-f", ref, "-B", "-Q", "13", "-r", "m:200-470", "--all-snvs", *bams))
-    amb_dd = by_pos_alt(
-        run(ns, "call", "-f", ref, "-B", "-Q", "13", "-r", "m:200-470", "--all-snvs", "--overlap-mode", "discard-discordant", *bams)
+    # D. Ambiguous templates, QNAME=* fallback, ambiguous-overlap stderr diagnostic, and no-RG valid pair.
+    amb_hts = by_pos_alt(run(ns, "call", "-f", ref, "-B", "-Q", "13", "-r", "m:200-495", "--all-snvs", *bams))
+    amb_dd_p = subprocess.run(
+        [ns, "call", "-f", ref, "-B", "-Q", "13", "-r", "m:200-495", "--all-snvs", "--overlap-mode", "discard-discordant", *bams],
+        capture_output=True, check=True,
     )
-    for pos1 in (210, 270, 330, 335, 390, 450, 455, 460):
+    amb_dd = by_pos_alt(amb_dd_p.stdout)
+    for pos1 in (210, 270, 330, 335, 390, 450, 455, 460, 490):
         k = (pos1, seq[pos1 - 1], alt_at(pos1))
         assert amb_dd[k] == amb_hts[k] and int(amb_dd[k]["AO"]) == 1, (pos1, amb_dd[k], amb_hts[k])
 
-    # Also verify a valid discordant pair where BOTH mates lack RG tags (--use-file-name) IS discarded.
+    # Verify exact ambiguous overlapping QNAME site-groups counts (and zero double-counting on capped replay / multi-threading):
+    def amb_count(*extra):
+        p = subprocess.run([ns, "call", "-f", ref, "-B", "-Q", "13", "--overlap-mode", "discard-discordant", *extra, *bams], capture_output=True, check=True)
+        txt = p.stderr.decode()
+        marker = " ambiguous overlapping QNAME site-groups,"
+        assert marker in txt, txt
+        return int(txt.split(marker)[0].split(", ")[-1])
+
+    assert amb_count("-r", "m:30-30") == 0
+    assert amb_count("-r", "m:490-490") == 0  # QNAME=* is not a QNAME group
+    assert amb_count("-r", "m:210-210") == 1  # amb_gt2 (count == 3 aligned bases)
+    assert amb_count("-r", "m:270-270") == 1  # amb_supp
+    assert amb_count("-r", "m:460-460") == 2  # amb_rg + amb_rg1 (amb_n mate 2 is N, excluded before grouping!)
+    assert amb_count("-r", "m:208-212", "-d", "37", "-t", "1") == 5
+    assert amb_count("-r", "m:208-212", "-d", "37", "-t", "4") == 5
+
+    # Verify default htslib and -x stderr omit the discard-discordant-only diagnostic counter.
+    hts_err = subprocess.run([ns, "call", "-f", ref, "-B", "-r", "m:210-210", *bams], capture_output=True, check=True).stderr
+    assert b"ambiguous overlapping" not in hts_err
+
+    # Also verify a valid discordant pair where BOTH mates lack RG tags (--use-file-name) IS discarded,
+    # AND test the exact -d 1 audit counterexample where a supplementary N or IUPAC 'Y' alignment shares QNAME
+    # with a discordant valid primary pair followed by one independent REF read!
     norg_bams = []
     for idx in range(10):
         nh = f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:{ref_len}\n"
@@ -1501,6 +1586,14 @@ def test_overlap_modes(d):
         if idx == 0:
             nl.append(f"p_norg\t99\tm\t10\t60\t30M\t=\t15\t35\t{mut(10, 30, {25: alt_at(25)})}\t{'I'*30}\n")
             nl.append(f"p_norg\t147\tm\t15\t60\t30M\t=\t10\t-35\t{mut(15, 30, {})}\t{'5'*30}\n")
+            # Pos 120 (-d 1 counterexample with supplementary N at 120 and IUPAC 'Y' at 125):
+            nl.append(f"p_supn\t99\tm\t110\t60\t20M\t=\t112\t22\t{mut(110, 20, {120: alt_at(120), 125: alt_at(125)})}\t{'I'*20}\n")
+            nl.append(f"p_supn\t99|2048\tm\t111\t60\t20M\t=\t112\t21\t{mut(111, 20, {120: 'N', 125: 'Y'})}\t{'I'*20}\n".replace("99|2048", str(99 | 2048)))
+            nl.append(f"p_supn\t147\tm\t112\t60\t20M\t=\t110\t-22\t{mut(112, 20, {})}\t{'3'*20}\n")
+            nl.append(f"ref_solo\t0\tm\t115\t60\t20M\t*\t0\t0\t{seq[114:134]}\t{'I'*20}\n")
+        else:
+            for j in range(32):
+                nl.append(f"b2_{j}\t{16*(j%2)}\tm\t105\t60\t35M\t*\t0\t0\t{seq[104:139]}\t{'I'*35}\n")
         nb = sub / f"NORG{idx:02}.bam"
         run(sam, "view", "-b", "-o", nb, "-", stdin=(nh + "".join(nl)).encode())
         run(sam, "index", nb)
@@ -1513,10 +1606,29 @@ def test_overlap_modes(d):
     assert (int(norg_hts[k25]["DP"]), int(norg_hts[k25]["AO"])) == (33, 1)
     assert (int(norg_dd[k25]["DP"]), int(norg_dd[k25]["AO"])) == (32, 0)
 
-    # E. Deletions, refskips, and indel junctions (500..650).
-    ind_cmd = [ns, "call", "-f", ref, "-B", "-Q", "13", "-r", "m:500-650", "--all-snvs", "--min-ao", "1", "--min-qval", "0"]
+    for pos_amb in (120, 125):
+        k_amb = (pos_amb, seq[pos_amb - 1], alt_at(pos_amb))
+        p_d1_hts = subprocess.run(
+            [ns, "call", "-f", ref, "-B", "--use-file-name", "-Q", "13", "-d", "1", "--all-snvs", "-r", f"m:{pos_amb}-{pos_amb}", *norg_bams],
+            capture_output=True, check=True,
+        )
+        p_d1_dd = subprocess.run(
+            [ns, "call", "-f", ref, "-B", "--use-file-name", "-Q", "13", "-d", "1", "--all-snvs", "--overlap-mode", "discard-discordant", "-r", f"m:{pos_amb}-{pos_amb}", *norg_bams],
+            capture_output=True, check=True,
+        )
+        s_d1_hts = by_pos_alt(p_d1_hts.stdout)[k_amb]
+        s_d1_dd = by_pos_alt(p_d1_dd.stdout)[k_amb]
+        # Under htslib -d 1, discordant ALT wins and displaces ref_solo (DP=1, RO=0, AO=1);
+        # under discard-discordant -d 1, discordant pair is dropped despite supplementary N/Y, so ref_solo is retained (DP=1, RO=1, AO=0)!
+        assert (int(s_d1_hts["DP"]), int(s_d1_hts["RO"]), int(s_d1_hts["AO"])) == (1, 0, 1)
+        assert (int(s_d1_dd["DP"]), int(s_d1_dd["RO"]), int(s_d1_dd["AO"])) == (1, 1, 0)
+        assert b", 0 ambiguous overlapping QNAME site-groups," in p_d1_dd.stderr
+
+    # E. Deletions, refskips, supplementary N/IUPAC, identical mate starts (mpos == pos), and indel junctions (500..695).
+    ind_cmd = [ns, "call", "-f", ref, "-B", "-Q", "25", "-r", "m:500-695", "--all-snvs", "--min-ao", "1", "--min-qval", "0"]
     ind_hts = by_pos_alt(run(*ind_cmd, *bams))
     ind_dd = by_pos_alt(run(*ind_cmd, "--overlap-mode", "discard-discordant", *bams))
+    ind_x = by_pos_alt(run(*ind_cmd, "-x", *bams))
     # Pos 505 concordant 2D deletion (AO == 6) & Pos 510/511 asymmetric deletion overlap: preserved identically!
     k_del505 = (505, seq[504:507], seq[504])
     k_del510 = (510, seq[509:512], seq[509])
@@ -1528,65 +1640,87 @@ def test_overlap_modes(d):
     k_ins570 = (570, seq[569], seq[569] + "GT")
     k_snv570 = (570, seq[569], alt_at(570))
     assert int(ind_hts[k_ins570]["AO"]) == 8 and k_ins570 not in ind_dd
-    assert int(ind_dd[k_snv570]["AO"]) == 0 and int(ind_dd[k_snv570]["DP"]) == 44  # 36 bg + 8 j_conc covering 570
+    assert int(ind_dd[k_snv570]["AO"]) == 0 and int(ind_dd[k_snv570]["DP"]) == 44
     # Pos 580 +2CA insertion on concordant REF anchor: preserved identically!
     k_ins580 = (580, seq[579], seq[579] + "CA")
     assert ind_dd[k_ins580] == ind_hts[k_ins580] and int(ind_dd[k_ins580]["AO"]) == 8
-    # Pos 630 discordant valid pair with 3rd supplementary 10N refskip: discordant pair still discarded!
-    k_snv630 = (630, seq[629], alt_at(630))
-    assert int(ind_hts[k_snv630]["AO"]) == 5 and int(ind_dd[k_snv630]["AO"]) == 0 and int(ind_dd[k_snv630]["DP"]) == 36
+    # Pos 630 (refskip), Pos 640 (supplementary N), Pos 645 (supplementary IUPAC 'R'): discordant primary pair still discarded!
+    for pos_sk in (630, 640, 645):
+        k_sk = (pos_sk, seq[pos_sk - 1], alt_at(pos_sk))
+        assert int(ind_hts[k_sk]["AO"]) == 5 and int(ind_dd[k_sk]["AO"]) == 0 and int(ind_dd[k_sk]["DP"]) == 36
+    # Pos 680 & 685: identical start positions (mpos == pos), discordant dropped at 680 & concordant Q16+Q16=32 >= 25 kept at 685!
+    k680, k685 = (680, seq[679], alt_at(680)), (685, seq[684], alt_at(685))
+    assert int(ind_hts[k680]["AO"]) == 8 and int(ind_dd[k680]["AO"]) == 0
+    assert ind_dd[k685] == ind_hts[k685] and int(ind_dd[k685]["AO"]) == 8 and int(ind_x[k685]["AO"]) == 0
 
-    # F. Depth caps (-d 50 and -d 40), >256 pileup batching, and mixed direct+pileup replay.
-    cap50_hts = subprocess.run(
-        [ns, "call", "-f", ref, "-B", "-Q", "13", "-d", "50", "-r", "m:740-740", "--all-snvs", *bams],
+    # F. Depth caps (-d 51 and -d 40), genuine mid-tile pileup batch drain before subsequent overlaps, and mixed direct+pileup replay.
+    cap51_hts = subprocess.run(
+        [ns, "call", "-f", ref, "-B", "-Q", "13", "-d", "51", "-r", "m:740-740", "--all-snvs", *bams],
         capture_output=True, check=True,
     )
-    cap50_dd = subprocess.run(
-        [ns, "call", "-f", ref, "-B", "-Q", "13", "-d", "50", "-r", "m:740-740", "--all-snvs", "--overlap-mode", "discard-discordant", *bams],
+    cap51_dd = subprocess.run(
+        [ns, "call", "-f", ref, "-B", "-Q", "13", "-d", "51", "-r", "m:740-740", "--all-snvs", "--overlap-mode", "discard-discordant", *bams],
         capture_output=True, check=True,
     )
-    assert cap50_hts.stderr.endswith(b", 1 sample depths capped\n"), cap50_hts.stderr
-    assert cap50_dd.stderr.endswith(b", 0 sample depths capped\n"), cap50_dd.stderr
-    s740_dd50 = by_pos_alt(cap50_dd.stdout)[(740, seq[739], alt_at(740))]
-    assert (int(s740_dd50["DP"]), int(s740_dd50["RO"]), int(s740_dd50["AO"])) == (50, 36, 14)
+    assert cap51_hts.stderr.endswith(b", 1 sample depths capped\n"), cap51_hts.stderr
+    assert cap51_dd.stderr.endswith(b", 1 ambiguous overlapping QNAME site-groups, 0 sample depths capped\n"), cap51_dd.stderr
+    s740_dd51 = by_pos_alt(cap51_dd.stdout)[(740, seq[739], alt_at(740))]
+    # 36 bg REF + 14 concordant ALT + 1 cap_ambrg REF = 51 usable non-discordant bases (AO = 14)
+    assert (int(s740_dd51["DP"]), int(s740_dd51["RO"]), int(s740_dd51["AO"])) == (51, 37, 14)
 
+    # Region m:700-760 forces >=256 pileup reads at 700..717 -> drain_trig at 719 triggers paused=true & bam_mplp_reset
+    # BEFORE batch 2 processes contiguous bg_720 (36 REF) + 300 cap_disc + 14 cap_conc + 1 cap_ambrg (spanning 735..758 = 24 sites)!
     cap40_cmd = [
-        ns, "call", "-f", ref, "-B", "-Q", "13", "-d", "40", "-r", "m:735-745",
+        ns, "call", "-f", ref, "-B", "-Q", "13", "-d", "40", "-r", "m:700-760",
         "--all-snvs", "--overlap-mode", "discard-discordant",
     ]
-    cap40_dd = subprocess.run([*cap40_cmd, *bams], capture_output=True, check=True)
-    assert b"sample depths capped\n" in cap40_dd.stderr and not cap40_dd.stderr.endswith(b", 0 sample depths capped\n")
-    s740_dd40 = by_pos_alt(cap40_dd.stdout)[(740, seq[739], alt_at(740))]
+    cap40_t1 = subprocess.run([*cap40_cmd, "-t", "1", *bams], capture_output=True, check=True)
+    cap40_t4 = subprocess.run([*cap40_cmd, "-t", "4", *bams], capture_output=True, check=True)
+    assert cap40_t1.stdout == cap40_t4.stdout and cap40_t1.stderr == cap40_t4.stderr
+    assert b", 24 ambiguous overlapping QNAME site-groups," in cap40_t1.stderr, cap40_t1.stderr
+    s740_dd40 = by_pos_alt(cap40_t1.stdout)[(740, seq[739], alt_at(740))]
     # Strict BAM file order at 740: 36 bg REF (pos 720) -> 300 skipped discordant (pos 730..731) -> first 4 of 14 concordant ALT (pos 732..733)!
     assert (int(s740_dd40["DP"]), int(s740_dd40["RO"]), int(s740_dd40["AO"])) == (40, 36, 4)
-    assert records(cap40_dd.stdout) == [
+    assert records(cap40_t1.stdout) == [
         r for k in range(1, 4) for r in records(run(*cap40_cmd, "--shard", f"{k}/3", *bams))
     ]
 
-    # G. BAQ modes (default stored BQ, -E fresh BAQ, -B disabled) + threading (-t 1 vs -t 4).
-    for baq_flags in ([], ["-E"], ["-B"]):
-        baq_cmd = [ns, "call", "-f", ref, *baq_flags, "-Q", "20", "-r", "m:850-870", "--all-snvs", "--overlap-mode", "discard-discordant"]
+    # G. BAQ modes (default stored BQ, -E fresh BAQ, -B disabled) with concordant positive controls + threading (-t 1 vs -t 4).
+    #    Expected (AO_855, AO_860, AO_895) under -Q 25 and --overlap-mode discard-discordant:
+    #    - Default (stored BQ:Z:'Z'=-26 at 855, '@'=+0 at 860 & 895): (0, 0, 6)
+    #    - -E (fresh BAQ: 0 penalty in clean 855, discordant dropped at 860, poly-A indel penalty at 895): (6, 0, 0)
+    #    - -B (disabled BAQ: raw Q24+24=48 at 855, discordant dropped at 860, raw Q16+16=32 at 895): (6, 0, 6)
+    for baq_flags, exp_aos in (([], (0, 0, 6)), (["-E"], (6, 0, 0)), (["-B"], (6, 0, 6))):
+        baq_cmd = [ns, "call", "-f", ref, *baq_flags, "-Q", "25", "-r", "m:845-905", "--all-snvs", "--overlap-mode", "discard-discordant"]
         b_t1 = run(*baq_cmd, "-t", "1", *bams)
         b_t4 = run(*baq_cmd, "-t", "4", *bams)
         assert b_t1 == b_t4
-        s860 = by_pos_alt(b_t1)[(860, seq[859], alt_at(860))]
-        assert (int(s860["DP"]), int(s860["AO"])) == (36, 0)
+        bm = by_pos_alt(b_t1)
+        got_aos = (
+            int(bm[(855, seq[854], alt_at(855))]["AO"]),
+            int(bm[(860, seq[859], alt_at(860))]["AO"]),
+            int(bm[(895, "A", "C")]["AO"]),
+        )
+        assert got_aos == exp_aos, (baq_flags, got_aos, exp_aos)
 
-    # H. Native tile boundary (65536 / 65537), multi-tile threading, and sharding invariance.
-    tb_bed = sub / "tb.bed"
-    tb_bed.write_text("m\t20\t50\nm\t65520\t65550\n")
-    tb_cmd = [ns, "call", "-f", ref, "-B", "-Q", "25", "-L", tb_bed, "--all-snvs", "--overlap-mode", "discard-discordant"]
-    tb_t1 = run(*tb_cmd, "-t", "1", *bams)
-    assert tb_t1 == run(*tb_cmd, "-t", "4", *bams)
-    tb_map = by_pos_alt(tb_t1)
-    for pos1 in (65536, 65537):
-        k_disc = (pos1, seq[pos1 - 1], alt_at(pos1, 1))
-        k_conc = (pos1, seq[pos1 - 1], alt_at(pos1, 2))
-        assert (int(tb_map[k_disc]["DP"]), int(tb_map[k_disc]["AO"])) == (45, 0)  # 36 bg + 9 conc
-        assert (int(tb_map[k_conc]["DP"]), int(tb_map[k_conc]["AO"])) == (45, 9)
-    for n_sh in (2, 3, 5):
-        sh_rows = [r for k in range(1, n_sh + 1) for r in records(run(*tb_cmd, "-t", "2", "--shard", f"{k}/{n_sh}", *bams))]
-        assert sh_rows == records(tb_t1)
+    # H. Whole-contig scan forcing the internal 65536 | 65537 tile boundary across uncapped, capped (-d 40), threading, and sharding.
+    for cap_flags, exp_dp_ao_conc in (([], (45, 9)), (["-d", "40"], (40, 4))):
+        wc_cmd = [
+            ns, "call", "-f", ref, "-B", "-Q", "25", *cap_flags,
+            "--min-ao", "1", "--min-qval", "0", "--overlap-mode", "discard-discordant",
+        ]
+        wc_t1 = subprocess.run([*wc_cmd, "-t", "1", *bams], capture_output=True, check=True)
+        wc_t4 = subprocess.run([*wc_cmd, "-t", "4", *bams], capture_output=True, check=True)
+        assert wc_t1.stdout == wc_t4.stdout and wc_t1.stderr == wc_t4.stderr
+        wc_map = by_pos_alt(wc_t1.stdout)
+        for pos1 in (65536, 65537):
+            k_disc = (pos1, seq[pos1 - 1], alt_at(pos1, 1))
+            k_conc = (pos1, seq[pos1 - 1], alt_at(pos1, 2))
+            assert k_disc not in wc_map
+            assert (int(wc_map[k_conc]["DP"]), int(wc_map[k_conc]["AO"])) == exp_dp_ao_conc
+        for n_sh in (2, 3):
+            sh_rows = [r for k in range(1, n_sh + 1) for r in records(run(*wc_cmd, "-t", "2", "--shard", f"{k}/{n_sh}", *bams))]
+            assert sh_rows == records(wc_t1.stdout)
 
 
 if __name__ == "__main__":
