@@ -1723,6 +1723,373 @@ def test_overlap_modes(d):
             assert sh_rows == records(wc_t1.stdout)
 
 
+def test_pg_lodo_engine(root: Path):
+    work = root / "pg_lodo"
+    work.mkdir()
+
+    # Build a 2-contig reference with 6 disjoint 120-bp amplicon intervals (720 bp >= 500 bp, 6 blocks)
+    rng_bases = "ACGT"
+    seq1 = "".join(rng_bases[(i * 7 + 3) % 4] for i in range(1200))
+    seq2 = "".join(rng_bases[(i * 11 + 1) % 4] for i in range(1200))
+    ref = work / "ref.fa"
+    ref.write_text(f">chr1\n{seq1}\n>chr2\n{seq2}\n")
+    run(sam, "faidx", ref)
+
+    def write_bam(bam_path: Path, sam_text: str):
+        run(sam, "sort", "-o", str(bam_path), "-", stdin=sam_text.encode())
+        run(sam, "index", str(bam_path))
+
+    def fail(*args):
+        return subprocess.run([ns, *map(str, args)], text=True, capture_output=True)
+
+    bed = work / "panel.bed"
+    ivs = [
+        ("chr1", 100, 220),
+        ("chr1", 300, 420),
+        ("chr1", 500, 620),
+        ("chr2", 100, 220),
+        ("chr2", 300, 420),
+        ("chr2", 500, 620),
+    ]
+    bed.write_text("".join(f"{c}\t{a}\t{b}\n" for c, a, b in ivs))
+
+    def alt_base(seq_s: str, pos1: int) -> str:
+        r = seq_s[pos1 - 1]
+        return {"A": "G", "C": "T", "G": "A", "T": "C"}[r]
+
+    # Site 1 (chr1:150, block 0): true low-VAF somatic SNV in S0 (AO=6/200), zero-ALT in all other donors
+    s1_pos = 150
+    s1_alt = alt_base(seq1, s1_pos)
+    # Site 2 (chr1:350, block 1): 50% AF common polymorphism in EVERY donor -> InsufficientBg (0 PASS!)
+    s2_pos = 350
+    s2_alt = alt_base(seq1, s2_pos)
+    # Site 3 (chr2:150, block 3): forward-only single-end amplicon variant in S1 (StrandBias vs --amplicon-single-end)
+    s3_pos = 150
+    s3_alt = alt_base(seq2, s3_pos)
+
+    def make_sample_bam(name: str, dp_by_chr: dict, muts: list, err_stride: int = 0) -> Path:
+        lines = [
+            "@HD\tVN:1.6\tSO:coordinate",
+            "@SQ\tSN:chr1\tLN:1200",
+            "@SQ\tSN:chr2\tLN:1200",
+            f"@RG\tID:{name}\tSM:{name}",
+        ]
+        q_idx = 0
+        for chrom, a0, b0 in ivs:
+            full_seq = seq1 if chrom == "chr1" else seq2
+            dp = dp_by_chr.get(chrom, 120)
+            seg_ref = list(full_seq[a0:b0])
+            for r_i in range(dp):
+                arr = list(seg_ref)
+                # Inject sparse background technical errors on training blocks when err_stride > 0
+                if err_stride > 0 and (r_i == 0):
+                    off = (a0 + q_idx) % 90 + 10
+                    if not (chrom == "chr1" and (a0 + off + 1) in (s1_pos, s2_pos)) and not (
+                        chrom == "chr2" and (a0 + off + 1) == s3_pos
+                    ):
+                        arr[off] = {"A": "C", "C": "A", "G": "T", "T": "G"}[arr[off]]
+                for m_chr, m_pos1, m_alt, m_cnt, fwd_only in muts:
+                    if m_chr == chrom and a0 < m_pos1 <= b0 and r_i < m_cnt:
+                        arr[m_pos1 - 1 - a0] = m_alt
+                rev = False if any(
+                    m_chr == chrom and a0 < m_pos1 <= b0 and r_i < m_cnt and fwd_only
+                    for m_chr, m_pos1, m_alt, m_cnt, fwd_only in muts
+                ) else (r_i % 2 == 1)
+                flag = 16 if rev else 0
+                s_str = "".join(arr)
+                lines.append(
+                    f"r_{name}_{q_idx}\t{flag}\t{chrom}\t{a0 + 1}\t60\t{b0 - a0}M\t*\t0\t0\t{s_str}\t{'I' * (b0 - a0)}\tRG:Z:{name}"
+                )
+                q_idx += 1
+        bam = work / f"{name}.bam"
+        write_bam(bam, "\n".join(lines) + "\n")
+        return bam
+
+    # Create 12 distinct donors D0..D11, with D2 having 3 replicate libraries (D2_a, D2_b, D2_c) at unequal depths
+    bams = []
+    donor_rows = ["SAMPLE\tDONOR"]
+    for d in range(12):
+        if d == 2:
+            for sub, dp_v in (("a", 60), ("b", 180), ("c", 240)):
+                nm = f"S2_{sub}"
+                muts = [("chr1", s2_pos, s2_alt, dp_v // 2, False)]
+                bams.append(make_sample_bam(nm, {"chr1": dp_v, "chr2": dp_v}, muts, err_stride=1))
+                donor_rows.append(f"{nm}\tD2")
+        else:
+            nm = f"S{d}"
+            dp_v = 200 if d in (0, 1) else (100 + 15 * d)
+            muts = [("chr1", s2_pos, s2_alt, dp_v // 2, False)]
+            if d == 0:
+                muts.append(("chr1", s1_pos, s1_alt, 7, False))
+            if d == 1:
+                muts.append(("chr2", s3_pos, s3_alt, 8, True))
+            bams.append(make_sample_bam(nm, {"chr1": dp_v, "chr2": dp_v}, muts, err_stride=1))
+            donor_rows.append(f"{nm}\tD{d}")
+
+    dmap = work / "donors.tsv"
+    dmap.write_text("\n".join(donor_rows) + "\n")
+
+    # 1. Fast CLI failures for invalid option combinations
+    for bad_args in (
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", *bams],  # missing --min-pgq
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", *bams],  # missing --min-pgq
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--shard", "1/2", *bams],  # missing --bg-model
+        ["call", "-f", ref, "-r", "chr1:101-220", "--model", "pg-lodo-m2", "--min-pgq", "20", *bams],  # -r without --bg-model
+        ["call", "-f", ref, "-L", bed, "--min-pgq", "20", *bams],  # --min-pgq with default compat
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20", "--bg-unit", "library", "--donor-map", dmap, *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--export-bg-model", work / "x.bg", "--shard", "1/2", *bams],
+    ):
+        res = fail(*bad_args)
+        assert res.returncode != 0
+
+    # Conflicting --donor-map vs --pairs must fail fast
+    bad_pairs = work / "bad_pairs.tsv"
+    bad_pairs.write_text("TUMOR\tNORMAL\nS0\tS1\n")
+    assert fail(
+        "call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20",
+        "--donor-map", dmap, "--pairs", bad_pairs, *bams
+    ).returncode != 0
+
+    # 2. Live cohort call (-t 1 vs -t 4 bit-identity), export --export-bg-model, donor deduplication, and InsufficientBg
+    bg_prefix = work / "cohort.bg"
+    base_cmd = [
+        "call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "25",
+        "--min-ao", "3", "--donor-map", dmap,
+    ]
+    p_t1 = subprocess.run(
+        [ns, *map(str, [*base_cmd, "-t", "1", "--export-bg-model", bg_prefix, *bams])],
+        text=True, capture_output=True, check=True,
+    )
+    p_t4 = subprocess.run(
+        [ns, *map(str, [*base_cmd, "-t", "4", *bams])],
+        text=True, capture_output=True, check=True,
+    )
+    assert p_t1.stdout == p_t4.stdout, "live PG output must be bit-identical across thread counts"
+    assert (work / "cohort.bg.json").exists() and (work / "cohort.bg.counts.gz").exists()
+
+    def parse_pg_vcf(vcf_txt: str):
+        recs = {}
+        hdr_lines = []
+        samples_hdr = []
+        for ln in vcf_txt.splitlines():
+            if ln.startswith("##"):
+                hdr_lines.append(ln)
+            elif ln.startswith("#CHROM"):
+                samples_hdr = ln.split("\t")[9:]
+            elif ln:
+                cols = ln.split("\t")
+                info_d = {}
+                for kv in cols[7].split(";"):
+                    if "=" in kv:
+                        k, v = kv.split("=", 1)
+                        info_d[k] = v
+                fmt_keys = cols[8].split(":")
+                s_map = {}
+                for s_nm, s_raw in zip(samples_hdr, cols[9:]):
+                    s_map[s_nm] = dict(zip(fmt_keys, s_raw.split(":")))
+                recs[(cols[0], int(cols[1]), cols[3], cols[4])] = {
+                    "qual": cols[5],
+                    "filter": cols[6],
+                    "info": info_d,
+                    "samples": s_map,
+                    "raw": ln,
+                }
+        return hdr_lines, recs
+
+    hdr_lines, recs = parse_pg_vcf(p_t1.stdout)
+    assert any(h.startswith("##needlestackPGModel=") for h in hdr_lines)
+    assert not any("LIBRARY_BG_UNIT_NO_INTER_DONOR_CALIBRATION" in h for h in hdr_lines)
+
+    # Site 1 (true somatic SNV in S0): PASS, MODEL=PG_LODO, FIT absent (.), QVAL absent, BG_DON=11 (12 donors minus S0; D2's 3 BAMs count once!)
+    r1 = recs[("chr1", s1_pos, seq1[s1_pos - 1], s1_alt)]
+    assert r1["filter"] == "PASS" and r1["info"]["MODEL"] == "PG_LODO" and "FIT" not in r1["info"]
+    assert "QVAL" not in r1["samples"]["S0"] and float(r1["samples"]["S0"]["PGQ"]) >= 25.0
+    assert r1["samples"]["S0"]["FT"] == "PASS" and r1["samples"]["S0"]["GT"] == "0/1"
+    assert int(r1["samples"]["S0"]["BG_DON"]) == 11
+    assert "ZERO_BG_ALT" in r1["samples"]["S0"]["BG_STAT"]
+    # For D2's 3 replicate libraries (S2_a=60, S2_b=180, S2_c=240 -> 480 total), excluding D2 excludes all 3 BAMs!
+    bg_dp_s0 = int(r1["samples"]["S0"]["BG_DP"])
+    bg_dp_s2a = int(r1["samples"]["S2_a"]["BG_DP"])
+    assert bg_dp_s0 - bg_dp_s2a == (60 + 180 + 240) - 200
+
+    # Site 2 (50% AF carrier across all 12 donors): 0 prior-only PASS calls! FILTER=InsufficientBg, PGQ=.
+    r2 = recs[("chr1", s2_pos, seq1[s2_pos - 1], s2_alt)]
+    assert r2["filter"] == "InsufficientBg" and r2["qual"] == "."
+    for snm, sdict in r2["samples"].items():
+        assert sdict["PGQ"] == "." and sdict["FT"] == "InsufficientBg" and sdict["GT"] == "./."
+        assert int(sdict["BG_DON"]) == 0
+        st_flags = sdict["BG_STAT"].split("/")
+        assert "INSUFFICIENT_BG" in st_flags
+        assert "SUSPECTED_HIGH_AF_CARRIER" in st_flags
+        assert "BG_CARRIERS_EXCLUDED" in st_flags
+
+    # Site 3 (forward-only amplicon variant in S1): StrandBias by default, PASS with --amplicon-single-end
+    r3 = recs[("chr2", s3_pos, seq2[s3_pos - 1], s3_alt)]
+    assert r3["filter"] == "StrandBias" and r3["samples"]["S1"]["FT"] == "StrandBias"
+    p_amp = subprocess.run(
+        [ns, *map(str, [*base_cmd, "--amplicon-single-end", "--bg-unit", "library",
+                                 "-f", ref, "-L", bed])],
+        text=True, capture_output=True,
+    )
+    # Note: base_cmd had --donor-map, so test --amplicon-single-end cleanly without --bg-unit conflict:
+    p_amp = subprocess.run(
+        [ns, *map(str, [*base_cmd, "--amplicon-single-end", *bams])],
+        text=True, capture_output=True, check=True,
+    )
+    _, recs_amp = parse_pg_vcf(p_amp.stdout)
+    assert recs_amp[("chr2", s3_pos, seq2[s3_pos - 1], s3_alt)]["filter"] == "PASS"
+
+    # Also verify --bg-unit library warning header
+    p_lib = subprocess.run(
+        [ns, *map(str, ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2",
+                                 "--min-pgq", "25", "--bg-unit", "library", *bams])],
+        text=True, capture_output=True, check=True,
+    )
+    hdr_lib, _ = parse_pg_vcf(p_lib.stdout)
+    assert any("LIBRARY_BG_UNIT_NO_INTER_DONOR_CALIBRATION" in h for h in hdr_lib)
+
+    # 3. Mode 1 sharded & region calling with --bg-model must be bit-identical to unsharded call!
+    sh_raw = []
+    for k in range(1, 5):
+        psh = subprocess.run(
+            [ns, *map(str, [*base_cmd, "-t", "2", "--shard", f"{k}/4",
+                                     "--bg-model", bg_prefix, *bams])],
+            text=True, capture_output=True, check=True,
+        )
+        sh_raw.extend(ln for ln in psh.stdout.splitlines() if ln and not ln.startswith("#"))
+    full_raw = [ln for ln in p_t1.stdout.splitlines() if ln and not ln.startswith("#")]
+    assert sh_raw == full_raw, "sharded Mode 1 --bg-model output must match unsharded bit-for-bit"
+
+    preg = subprocess.run(
+        [ns, *map(str, ["call", "-f", ref, "-r", "chr1:101-220", "--model", "pg-lodo",
+                                 "--min-pgq", "25", "--min-ao", "3", "--bg-model", bg_prefix, *bams])],
+        text=True, capture_output=True, check=True,
+    )
+    _, reg_recs = parse_pg_vcf(preg.stdout)
+    assert reg_recs[("chr1", s1_pos, seq1[s1_pos - 1], s1_alt)]["raw"] == r1["raw"]
+
+    # 4. Section 3.D exact 4-donor AO=0 unequal-depth (300 vs 900) standalone Mode 2 LODO counterexample
+    b_d1 = make_sample_bam("R_D1", {"chr1": 300, "chr2": 300}, [], err_stride=1)
+    b_d2 = make_sample_bam("R_D2", {"chr1": 900, "chr2": 900}, [], err_stride=1)
+    b_d3 = make_sample_bam("R_D3", {"chr1": 150, "chr2": 150}, [], err_stride=1)
+    b_d4 = make_sample_bam("R_D4", {"chr1": 150, "chr2": 150}, [], err_stride=1)
+    b_t1 = make_sample_bam("T_from_D1", {"chr1": 250, "chr2": 250}, [("chr1", s1_pos, s1_alt, 5, False)])
+    b_t2 = make_sample_bam("T_from_D2", {"chr1": 250, "chr2": 250}, [("chr1", s1_pos, s1_alt, 5, False)])
+    b_tx = make_sample_bam("T_ext", {"chr1": 250, "chr2": 250}, [("chr1", s1_pos, s1_alt, 5, False)])
+
+    ref4_map = work / "ref4_donors.tsv"
+    ref4_map.write_text(
+        "SAMPLE\tDONOR\nR_D1\tDON1\nR_D2\tDON2\nR_D3\tDON3\nR_D4\tDON4\n"
+        "T_from_D1\tDON1\nT_from_D2\tDON2\nT_ext\tDON_EXT\n"
+    )
+    ref4_bgs = work / "ref4_bg.txt"
+    ref4_bgs.write_text("R_D1\nR_D2\nR_D3\nR_D4\n")
+    ref4_pref = work / "ref4.bg"
+
+    # Export 4-donor reference panel model (total depth = 300+900+150+150 = 1500, AO=0 at s1_pos)
+    subprocess.run(
+        [ns, *map(str, [
+            "call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "10",
+            "--min-ao", "3", "--donor-map", ref4_map, "--export-bg-model", ref4_pref,
+            b_d1, b_d2, b_d3, b_d4,
+        ])],
+        text=True, capture_output=True, check=True,
+    )
+    # Also run joint live cohort call with --bg-samples for exact PGQ comparison
+    p_joint4 = subprocess.run(
+        [ns, *map(str, [
+            "call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "10",
+            "--min-ao", "3", "--donor-map", ref4_map, "--bg-samples", ref4_bgs,
+            b_d1, b_d2, b_d3, b_d4, b_t1, b_t2, b_tx,
+        ])],
+        text=True, capture_output=True, check=True,
+    )
+    _, joint4_recs = parse_pg_vcf(p_joint4.stdout)
+    jr = joint4_recs[("chr1", s1_pos, seq1[s1_pos - 1], s1_alt)]["samples"]
+
+    # Standalone Mode 2 scoring WITHOUT background BAMs (even on a single -r region!)
+    p_std4 = subprocess.run(
+        [ns, *map(str, [
+            "call", "-f", ref, "-r", "chr1:101-220", "--model", "pg-lodo-m2", "--min-pgq", "10",
+            "--min-ao", "3", "--donor-map", ref4_map, "--bg-model", ref4_pref,
+            b_t1, b_t2, b_tx,
+        ])],
+        text=True, capture_output=True, check=True,
+    )
+    _, std4_recs = parse_pg_vcf(p_std4.stdout)
+    sr = std4_recs[("chr1", s1_pos, seq1[s1_pos - 1], s1_alt)]["samples"]
+
+    assert int(sr["T_from_D1"]["BG_DON"]) == 3 and int(sr["T_from_D1"]["BG_DP"]) == 1200
+    assert int(sr["T_from_D2"]["BG_DON"]) == 3 and int(sr["T_from_D2"]["BG_DP"]) == 600
+    assert int(sr["T_ext"]["BG_DON"]) == 4 and int(sr["T_ext"]["BG_DP"]) == 1500
+    assert float(sr["T_from_D1"]["PGQ"]) > float(sr["T_from_D2"]["PGQ"])
+    for nm in ("T_from_D1", "T_from_D2", "T_ext"):
+        assert sr[nm]["PGQ"] == jr[nm]["PGQ"], f"standalone LODO PGQ mismatch for {nm}"
+
+    # Standalone Mode 2 with --model pg-lodo on an unlisted external sample must fail fast on partial -r/--shard
+    assert fail(
+        "call", "-f", ref, "-r", "chr1:101-220", "--model", "pg-lodo", "--min-pgq", "25",
+        "--bg-model", bg_prefix, b_tx,
+    ).returncode != 0
+    # And succeed on full-panel targets, matching joint --bg-samples cohort PGQ & S_MULT!
+    bg15_list = work / "bg15.txt"
+    bg15_list.write_text("\n".join(b.stem for b in bams) + "\n")
+    p_ext_std = subprocess.run(
+        [ns, *map(str, [
+            "call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "10",
+            "--min-ao", "3", "--bg-model", bg_prefix, b_tx,
+        ])],
+        text=True, capture_output=True, check=True,
+    )
+    p_ext_jnt = subprocess.run(
+        [ns, *map(str, [
+            "call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "10",
+            "--min-ao", "3", "--donor-map", dmap, "--bg-samples", bg15_list, *bams, b_tx,
+        ])],
+        text=True, capture_output=True, check=True,
+    )
+    _, ext_std_r = parse_pg_vcf(p_ext_std.stdout)
+    _, ext_jnt_r = parse_pg_vcf(p_ext_jnt.stdout)
+    key1 = ("chr1", s1_pos, seq1[s1_pos - 1], s1_alt)
+    assert ext_std_r[key1]["samples"]["T_ext"]["PGQ"] == ext_jnt_r[key1]["samples"]["T_ext"]["PGQ"]
+    assert ext_std_r[key1]["samples"]["T_ext"]["S_MULT"] == ext_jnt_r[key1]["samples"]["T_ext"]["S_MULT"]
+
+    # 5. Artifact integrity & compatibility validation checks
+    # Incompatible pileup / model options must fail fast
+    assert fail(
+        "call", "-f", ref, "-r", "chr1:101-220", "--model", "pg-lodo-m2", "--min-pgq", "10",
+        "-Q", "25", "--bg-model", ref4_pref, b_tx,
+    ).returncode != 0
+    assert fail(
+        "call", "-f", ref, "-r", "chr1:101-220", "--model", "pg-lodo-m2", "--min-pgq", "10",
+        "--min-dp", "50", "--bg-model", ref4_pref, b_tx,
+    ).returncode != 0
+    # Uncovered target coordinate outside --bg-model must fail fast
+    assert fail(
+        "call", "-f", ref, "-r", "chr1:1-50", "--model", "pg-lodo-m2", "--min-pgq", "10",
+        "--bg-model", ref4_pref, b_tx,
+    ).returncode != 0
+    # Tampered .bg.json payload must fail SHA-256 verification
+    corrupt_pref = work / "corrupt.bg"
+    (work / "corrupt.bg.json").write_text(
+        (work / "ref4.bg.json").read_text().replace('"min_dp":30', '"min_dp":31')
+    )
+    (work / "corrupt.bg.counts.gz").write_bytes((work / "ref4.bg.counts.gz").read_bytes())
+    assert fail(
+        "call", "-f", ref, "-r", "chr1:101-220", "--model", "pg-lodo-m2", "--min-pgq", "10",
+        "--bg-model", corrupt_pref, b_tx,
+    ).returncode != 0
+    # Tampered .bg.counts.gz must fail SHA-256 verification
+    (work / "corrupt.bg.json").write_text((work / "ref4.bg.json").read_text())
+    raw_gz = bytearray((work / "ref4.bg.counts.gz").read_bytes())
+    raw_gz[-12] ^= 0xFF
+    (work / "corrupt.bg.counts.gz").write_bytes(bytes(raw_gz))
+    assert fail(
+        "call", "-f", ref, "-r", "chr1:101-220", "--model", "pg-lodo-m2", "--min-pgq", "10",
+        "--bg-model", corrupt_pref, b_tx,
+    ).returncode != 0
+
+
 if __name__ == "__main__":
     test_sparse()
     test_split_depth()
@@ -1735,3 +2102,4 @@ if __name__ == "__main__":
         test_annotation(Path(folder))
         test_v2_contracts(Path(folder))
         test_overlap_modes(Path(folder))
+        test_pg_lodo_engine(Path(folder))

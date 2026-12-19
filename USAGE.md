@@ -2,7 +2,7 @@
 
 See the [TP53 example](README.md#try-it-on-tp53) for a first run. `needlestack --help` lists all flags and defaults.
 
-[Moving from v1](#moving-from-v1) · [Read counts](#read-counts) · [Annotation](#annotation-depth) · [Scores](#scores-and-genotypes) · [Pairs](#tumour-and-normal-pairs) · [Warnings](#fit-diagnostics) · [Choosing thresholds](#operating-guidance) · [Parallel runs](#parallel-execution) · [Containers](#containers) · [Files and streams](#files-and-streams)
+[Moving from v1](#moving-from-v1) · [Read counts](#read-counts) · [Annotation](#annotation-depth) · [Scores](#scores-and-genotypes) · [Poisson-Gamma LODO](#poisson-gamma-lodo-snv-calling) · [Pairs](#tumour-and-normal-pairs) · [Warnings](#fit-diagnostics) · [Choosing thresholds](#operating-guidance) · [Parallel runs](#parallel-execution) · [Containers](#containers) · [Files and streams](#files-and-streams)
 
 ## Moving from v1
 
@@ -157,6 +157,49 @@ Use [FILTER and QUAL together](README.md#filtering-by-qual). The `##needlestackQ
 By default `call` reports positive sites, unresolved fits, fits without background and sites with conflicting sample scores. `--all-snvs` adds all three substitutions at each covered canonical base. It can reveal `LowQVAL`, `StrandBias`, `ModelConflict` or a combination of the latter two. A skipped model has `FIT=SKIPPED` and `FILTER=NoFit`. Use `--no-indels` as well to restrict output to SNVs.
 
 `INFO/DP` sums sample depths. `INFO/NS` counts samples with positive depth. `INFO/NS_CALL_FRAC` divides positive calls by NS, including REF outliers at inverted sites. It is missing without coverage or a fit. `FORMAT/AF` is always AO/DP, missing at zero depth. The caller omits `INFO/AF`.
+
+## Poisson-Gamma LODO SNV calling
+
+`--model compat` remains the default statistical model. For high-depth targeted panels and UMI consensus assays targeting low allele fractions (below 1% or 0.5%), `needlestack call` provides two opt-in conjugate Poisson-Gamma leave-one-donor-out (`LODO`) SNV models:
+
+- `--model pg-lodo`: cross-fits 192-context Empirical-Bayes Gamma error-rate priors and exposure-weighted donor-level sample and substitution-class error multipliers across deterministic genomic blocks, falling back automatically to unit multipliers (`s = 1`) when fewer than 10 training donors or fewer than 25 median expected background errors per donor are available.
+- `--model pg-lodo-m2`: fits the same block- and donor-excluded Gamma priors with multipliers fixed at `s = 1`.
+
+Both models require an explicit `--min-pgq FLOAT` cutoff instead of inheriting `--min-qval 65`. In the current Milestone 2 implementation, `pg-lodo` and `pg-lodo-m2` run on `needlestack call` with `--no-indels`; `needlestack annotate`, mixed SNV and indel calling, discrete `QVAL_minAF` negative-power calculation and paired `STATUS` classification are not yet enabled for `pg-lodo*`.
+
+### Biological donors, background controls and missing-exposure safeguards
+
+By default (`--bg-unit donor`), background exclusion and usable-donor counting operate on biological donors rather than alignment files:
+
+- Supply `--donor-map FILE` (`SAMPLE DONOR`, two whitespace-separated columns) when technical replicates, longitudinal draws or multi-region samples come from the same individual. Samples linked in `--pairs FILE` are also merged into one donor automatically, and conflicting donor assignments fail at startup. Unlisted samples default to one donor per sample name.
+- Replicate alignments from the same donor are excluded together when scoring any sample from that donor, and their usable depths and alternate counts are summed so a donor sequenced multiple times counts once toward `FORMAT/BG_DON` and multiplier degrees of freedom.
+- `--bg-samples FILE` (one sample name per line) restricts hyperparameter training and LODO background exposure to designated control libraries while still scoring all input samples.
+- `--bg-unit library` treats each listed control alignment as an independent background unit and writes `##needlestackWarning=LIBRARY_BG_UNIT_NO_INTER_DONOR_CALIBRATION` into the VCF header. Reserve this mode for reference-material dilution benchmarks derived from a single donor blend (such as Horizon spike-in standards); do not use it to treat replicate patient libraries as independent biological donors.
+
+At each SNV allele, background units with usable depth at least `--min-dp` (default `30`) and alternate fraction at most `--max-bg-af` (default `0.20`; use a stricter cutoff such as `0.05` on ultra-deep reference-standard UMI panels with known endogenous variants) contribute to `Y_bg` and `U_bg`:
+
+- **Informative zero-ALT background (`ZERO_BG_ALT`):** When at least `--min-bg-donors` (default `3`) usable background units cover the site with total depth at least `min_bg_donors * min_dp` and `Y_bg = 0`, deep background sequencing observed zero alternate reads and `FORMAT/PGQ` is evaluated normally from the conjugate Negative-Binomial predictive tail.
+- **Insufficient usable background (`InsufficientBg`):** When fewer than `--min-bg-donors` usable background units remain (including when high-AF carrier exclusion removes all controls), Needlestack never issues a prior-only call. It sets `FORMAT/PGQ=.`, records `INSUFFICIENT_BG` in `FORMAT/BG_STAT` and sets `FORMAT/FT=InsufficientBg` unless another alternate allele at the position passes. Samples with `DP >= min_dp` and `AF >= max_bg_af` also receive `SUSPECTED_HIGH_AF_CARRIER` in `FORMAT/BG_STAT` (`BG_CARRIERS_EXCLUDED` marks excluded high-AF background units).
+
+For 5'-anchored single-end UMI amplicon assays such as SiMSen-Seq where all consensus molecules originate on one primer strand, pass `--amplicon-single-end` explicitly to disable bidirectional strand-bias filtering.
+
+### `PGQ` VCF fields and score calibration
+
+Because carrier exclusion, context priors and substitution-class multipliers depend on the alternate base, `pg-lodo*` fields use `Number=A`:
+
+- `INFO/MODEL` records `PG_LODO` or `PG_LODO_M2` per alternate allele while leaving `INFO/FIT=.` reserved for robust negative-binomial fits. `INFO/PG_CTX` and `INFO/PG_PRIOR` report the context key (including its backoff tier: `CTX192`, `TRINUC96`, `SUBST6` or `GLOBAL`) and reference fold prior `a|b`.
+- `FORMAT/PGQ` reports the unadjusted Phred predictive upper-tail score (`FORMAT/QVAL` stays `.`), accompanied by `FORMAT/S_MULT`, `FORMAT/BG_DON`, `FORMAT/BG_DP`, `FORMAT/BG_AO` and `FORMAT/BG_STAT`. On `PASS` sites, `QUAL` is the highest accepted `PGQ`.
+
+`PGQ` is a conjugate Poisson-Gamma background-null tail score, not a calibrated false-positive probability or `-10 log10(FDR)`. Real sequencing cohorts exhibit heavier upper tails than a homogeneous Poisson-Gamma null: on `1,571,687` held-out UMI cfDNA observations (`PRJEB110902` scored against `76` `PRJEB45628` UMI controls), observed exceedances exceeded nominal discrete-null expectations by `3.95x` at `Q20` and `15.4x` to `250x` across `Q30` to `Q50` (reflecting unmasked clonal haematopoiesis, ctDNA mutations and residual locus heterogeneity), while on conventional paired-end `SampleBf` controls scored against `76` position-deduplicated controls (`--overlap-mode discard-discordant`), cross-batch `T>G` and `A>C` artefacts produced `15.4x` to `612x` exceedance across `Q30` to `Q50`. Calibrate `--min-pgq` on assay-matched technical negative controls when calling variants below 0.5% allele fraction.
+
+### Deterministic blocks and frozen `--bg-model` artifacts
+
+To keep priors and multipliers independent of the evaluated locus and identical across thread counts, Needlestack partitions target intervals deterministically into cross-fitting blocks (by contig up to 24 blocks on panels spanning at least 8 contigs and 50 kb, or up to 20 interval blocks on smaller panels; panels spanning under 500 bp or fewer than 5 blocks require `--bg-model`).
+
+Export a frozen background model on the full target set with `--export-bg-model PREFIX`, which writes `<PREFIX>.bg.json` (SHA-256-authenticated hyperparameters, donor multipliers and option metadata) and `<PREFIX>.bg.counts.gz` (BGZF-compressed, chunk-indexed per-locus background library depths and alternate counts):
+
+1. **Sharded or single-region cohort calling:** `--shard I/N` (`N > 1`) and `-r REGION` require `--bg-model PREFIX` so every shard uses the same whole-panel hyperparameters while accumulating live per-locus LODO counts from the cohort alignments.
+2. **Standalone external calling without background BAMs:** Pass `--bg-model PREFIX` with new sample BAMs covering the full panel (`-L panel.bed`) to score external samples (or re-score a panel donor with exact LODO exclusion) directly from `<PREFIX>.bg.counts.gz`.
 
 ## Tumour and normal pairs
 

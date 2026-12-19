@@ -1,10 +1,18 @@
 // Numerical oracles from direct summation in R and bin/glm_rob_nb.r.
 #include "model.hpp"
 #include "expectations.hpp"
+#include "pg_model.hpp"
 
+#include <algorithm>
+#include <array>
+#include <boost/math/special_functions/gamma.hpp>
+#include <boost/multiprecision/cpp_dec_float.hpp>
 #include <cmath>
 #include <iostream>
+#include <numeric>
+#include <random>
 #include <stdexcept>
+#include <vector>
 using namespace ns;
 
 void expect(bool ok, const char* label) {
@@ -306,5 +314,583 @@ int main() {
     def.extra_min = 0.1;
     auto ex_ten = fit(one_carrier, def);
     expect(!ex_ten.extra && !ex_ten.zero_background, "extra_min=0.1 retains 1/40 carrier");
+
+    // -------------------------------------------------------------------------
+    // Milestone 2: Poisson-Gamma LODO engine unit, numerical, and simulation tests
+    // -------------------------------------------------------------------------
+
+    // 1. SHA-256 NIST FIPS 180-4 vectors
+    expect(pg::sha256_bytes("") ==
+               "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+           "sha256 empty");
+    expect(pg::sha256_bytes("abc") ==
+               "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+           "sha256 abc");
+    expect(pg::sha256_bytes("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
+               "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+           "sha256 multiblock");
+
+    // 2. 192-SNV context encoding, reverse-complement symmetry, and homopolymer run parity
+    {
+        int s6_ca = -1, s6_gt = -1;
+        int c_ca = pg::encode_snv_ctx192('A', 1, 0, 'G', 3, s6_ca); // A[C>A]G, hp=3 -> HP0
+        int c_gt = pg::encode_snv_ctx192('C', 2, 3, 'T', 3, s6_gt); // C[G>T]T == revcomp(A[C>A]G)
+        expect(s6_ca == 0 && s6_gt == 0 && c_ca == c_gt && (c_ca & 1) == 0,
+               "pyrimidine collapse symmetry");
+        int c_hp = pg::encode_snv_ctx192('A', 1, 0, 'G', 4, s6_ca);
+        expect(c_hp == c_ca + 1, "homopolymer indicator bit");
+        expect(pg::encode_snv_ctx192('N', 1, 0, 'G', 2, s6_ca) == -1 && s6_ca == 0,
+               "N flank backs off to subst6");
+        expect(pg::homopolymer_run("ACCCTTT", 4, 'T') == 3 &&
+                   pg::homopolymer_run("ACCCTTT", 3, 'C') == 3 &&
+                   pg::homopolymer_run("ACCCTTT", 3, 'T') == 3 &&
+                   pg::homopolymer_run("ACCCTTTT", 3, 'T') == 4,
+               "homopolymer run on ref and alt");
+    }
+
+    // 3. 50-decimal-digit Boost Multiprecision verification of conjugate PG predictive kernel
+    {
+        using Dec50 = boost::multiprecision::cpp_dec_float_50;
+        auto ref50_pgq = [](int y, double u_test, int64_t Y_bg, double U_bg, double a_c,
+                            double b_c) -> double {
+            if (y <= 0) return 0.0;
+            Dec50 alpha = Dec50(a_c) + Dec50(Y_bg);
+            Dec50 beta = Dec50(b_c) + Dec50(U_bg);
+            Dec50 ut = Dec50(u_test);
+            Dec50 p = ut / (beta + ut);
+            Dec50 q = beta / (beta + ut);
+            // Exact upper tail sum_{k=y}^inf NB(k; alpha, q) or 1 - sum_{k=0}^{y-1} NB(k)
+            if (Dec50(y) > alpha * p / q + Dec50(8)) {
+                Dec50 logm = boost::math::lgamma(Dec50(y) + alpha) -
+                             boost::math::lgamma(Dec50(y) + Dec50(1)) -
+                             boost::math::lgamma(alpha) + alpha * boost::multiprecision::log(q) +
+                             Dec50(y) * boost::multiprecision::log(p);
+                Dec50 sum = 1, term = 1;
+                for (int k = 0; k < 4000; ++k) {
+                    term *= p * (Dec50(y + k) + alpha) / Dec50(y + k + 1);
+                    sum += term;
+                    if (term < sum * Dec50("1e-46")) break;
+                }
+                Dec50 lp = logm + boost::multiprecision::log(sum);
+                Dec50 ph = -Dec50(10) * lp / boost::multiprecision::log(Dec50(10));
+                return std::min(100000.0, double(ph));
+            }
+            Dec50 pmf = boost::multiprecision::pow(q, alpha);
+            Dec50 cdf = 0;
+            for (int k = 0; k < y; ++k) {
+                cdf += pmf;
+                pmf *= p * (Dec50(k) + alpha) / Dec50(k + 1);
+            }
+            Dec50 tail = Dec50(1) - cdf;
+            return std::min(100000.0, double(-Dec50(10) * boost::multiprecision::log10(tail)));
+        };
+
+        struct Case {
+            int y;
+            double ut;
+            int64_t Y_bg;
+            double U_bg, a, b;
+        };
+        const Case cases[] = {
+            {2, 5000.0, 0, 150000.0, 0.03, 6000.0},      // zero-ALT sparse prior
+            {3, 10000.0, 0, 400000.0, 0.45, 22500.0},    // zero-ALT deep UMI
+            {12, 36951.0, 0, 152000.0, 0.0803638, 59060.8},
+            {4, 8000.0, 1, 200000.0, 0.35, 17500.0},     // single-ALT sparse background
+            {7, 12000.0, 2, 300000.0, 1.20, 40000.0},    // two-ALT background
+            {25, 15000.0, 45, 5000000.0, 50.0, 1.0e8},   // upper-shape boundary
+            {180, 5000.0, 0, 250000.0, 0.50, 25000.0},   // extreme tail (PGQ > 3000, log-series)
+            {450, 10000.0, 3, 500000.0, 0.80, 40000.0},  // ultra-extreme tail
+        };
+        for (const auto& c : cases) {
+            double got = pg::predictive_pgq(c.y, c.ut, c.Y_bg, c.U_bg, c.a, c.b);
+            double ref = ref50_pgq(c.y, c.ut, c.Y_bg, c.U_bg, c.a, c.b);
+            near(got, ref, 1e-6);
+        }
+        near(pg::predictive_pgq(0, 5000.0, 0, 100000.0, 0.5, 25000.0), 0.0, 0.0);
+    }
+
+    // 4. Adaptive multiplier invariants (Clarifications 1-8) & score_snv_allele InsufficientBg guard
+    {
+        // Hard-gating for M_don in {3, 5, 9} and low median expected count (< 25)
+        for (int mdon : {3, 5, 9}) {
+            std::vector<std::array<double, 12>> O(static_cast<size_t>(mdon)),
+                E(static_cast<size_t>(mdon));
+            std::vector<int> map_d(static_cast<size_t>(mdon));
+            for (int d = 0; d < mdon; ++d) {
+                O[size_t(d)].fill(10.0 * (d + 1));
+                E[size_t(d)].fill(10.0);
+                map_d[size_t(d)] = d;
+            }
+            auto mf = pg::fit_adaptive_multipliers(O, E, map_d, mdon);
+            expect(mf.hard_gated, "hard gate when donors < 10");
+            auto st = mf.score_sample(O[0], E[0]);
+            for (double v : st) near(v, 1.0, 0.0);
+        }
+        // Replicate libraries of 9 donors (18 libraries total!) plus 2 zero-exposure donors still count
+        // as 9 positive-exposure biological donors -> must hard-gate to exact s == 1.0!
+        {
+            std::vector<std::array<double, 12>> O(20), E(20);
+            std::vector<int> map_d(20);
+            for (int l = 0; l < 18; ++l) {
+                O[size_t(l)].fill(15.0 + (l % 5) * 8.0);
+                E[size_t(l)].fill(15.0);
+                map_d[size_t(l)] = l / 2; // 9 biological donors
+            }
+            O[18].fill(0.0);
+            E[18].fill(0.0);
+            map_d[18] = 9;
+            O[19].fill(0.0);
+            E[19].fill(0.0);
+            map_d[19] = 10;
+            auto mf = pg::fit_adaptive_multipliers(O, E, map_d, 11);
+            expect(mf.hard_gated, "replicates and zero-exposure donors do not inflate M_don");
+        }
+        // Unequal-depth replicate libraries (15 donors, each with 10x unequal replicate depths):
+        // training exposure sum_l E_{l,m} * s_{l,m} must equal sum_l E_{l,m} identically!
+        {
+            std::vector<std::array<double, 12>> O(30), E(30);
+            std::vector<int> map_d(30);
+            for (int d = 0; d < 15; ++d) {
+                double mult = 0.5 + 2.0 * double(d) / 14.0;
+                for (int r = 0; r < 2; ++r) {
+                    size_t l = size_t(2 * d + r);
+                    double el = (r == 0) ? 8.0 : 80.0;
+                    E[l].fill(el);
+                    O[l].fill(el * mult);
+                    map_d[l] = d;
+                }
+            }
+            auto mf = pg::fit_adaptive_multipliers(O, E, map_d, 15);
+            expect(!mf.hard_gated && !mf.snapped_identity, "heterogeneous 15-donor cohort activates");
+            for (int m = 0; m < 12; ++m) {
+                double e_raw = 0.0, e_adj = 0.0;
+                for (size_t l = 0; l < 30; ++l) {
+                    e_raw += E[l][size_t(m)];
+                    e_adj += E[l][size_t(m)] * mf.s_train_libs[l][size_t(m)];
+                }
+                near(e_adj / e_raw, 1.0, 1e-12);
+            }
+        }
+        // InsufficientBg vs informative ZERO_BG_ALT in score_snv_allele
+        {
+            pg::TrainedPgModel tm;
+            tm.model = CallingModel::PgLodoM2;
+            tm.n_blocks = 1;
+            tm.n_excl_states = 5;
+            tm.cohort.bg_unit_names = {"D0", "D1", "D2", "D3"};
+            tm.cohort.unit_to_bg_libs = {{0}, {1}, {2}, {3}};
+            tm.folds.resize(5);
+            for (auto& f : tm.folds) {
+                f.a192.fill(0.5);
+                f.b192.fill(25000.0);
+                f.a6.fill(0.5);
+                f.b6.fill(25000.0);
+                f.s_bg_lib.assign(4 * 12, 1.0);
+            }
+            Options sc_opt;
+            sc_opt.model = CallingModel::PgLodoM2;
+            sc_opt.min_dp = 30;
+            sc_opt.min_ao = 2;
+            sc_opt.min_bg_donors = 3;
+            sc_opt.max_bg_af = 0.05;
+
+            const int32_t bg_dp[4] = {300, 900, 150, 150};
+            const int32_t bg_ao_zero[4] = {0, 0, 0, 0};
+            const int32_t t_dp[3] = {1000, 1000, 1000};
+            const int32_t t_ao[3] = {5, 5, 5};
+            const int t_excl[3] = {0, 1, 4}; // exclude D0 (300), exclude D1 (900), external (none)
+            const double t_sm[3] = {1.0, 1.0, 1.0};
+            std::vector<pg::AlleleSampleScore> out;
+            std::string lbl;
+            pg::score_snv_allele(tm, sc_opt, 0, 1, 0, 0, bg_dp, bg_ao_zero, 3, t_dp, t_ao, t_excl,
+                                 t_sm, out, lbl);
+            expect(!out[0].insufficient_bg && out[0].bg_don == 3 && out[0].bg_dp == 1200 &&
+                       out[1].bg_don == 3 && out[1].bg_dp == 600 && out[2].bg_don == 4 &&
+                       out[2].bg_dp == 1500 && out[0].pgq > out[1].pgq,
+                   "exact zero-ALT donor-specific LODO exposure");
+
+            // Now make all 4 background donors 50% carriers -> BG_DON drops to 0 -> InsufficientBg!
+            const int32_t bg_ao_car[4] = {150, 450, 75, 75};
+            const int32_t t_ao_car[1] = {500};
+            const int t_ex_ext[1] = {4};
+            pg::score_snv_allele(tm, sc_opt, 0, 1, 0, 0, bg_dp, bg_ao_car, 1, t_dp, t_ao_car,
+                                 t_ex_ext, t_sm, out, lbl);
+            expect(out[0].insufficient_bg && std::isnan(out[0].pgq) && out[0].bg_don == 0 &&
+                       out[0].suspected_high_af && out[0].bg_carriers_excluded,
+                   "never issue prior-only call when carrier exclusion empties background");
+        }
+    }
+
+    // 5. Section 3.C statistical acceptance tests (seed 20261219 null + heterogeneity recovery)
+    {
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+        constexpr int N_NULL_COHORTS = 8000;
+        constexpr int N_LOCUS_COHORTS = 120;
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+        constexpr int N_NULL_COHORTS = 8000;
+        constexpr int N_LOCUS_COHORTS = 120;
+#else
+        constexpr int N_NULL_COHORTS = 100000;
+        constexpr int N_LOCUS_COHORTS = 600;
+#endif
+#else
+        constexpr int N_NULL_COHORTS = 100000;
+        constexpr int N_LOCUS_COHORTS = 600;
+#endif
+        for (int mdon : {10, 50}) {
+            std::mt19937_64 rng(20261219ULL);
+            std::vector<double> e_don(static_cast<size_t>(mdon));
+            double lo = std::log(12.0 / std::sqrt(5.0));
+            double hi = std::log(12.0 * std::sqrt(5.0));
+            for (int d = 0; d < mdon; ++d) {
+                double f = double(d) / double(mdon - 1);
+                e_don[size_t(d)] = std::exp(lo + f * (hi - lo));
+            }
+            std::vector<std::array<double, 12>> O_tr(static_cast<size_t>(mdon)),
+                E_tr(static_cast<size_t>(mdon));
+            std::vector<int> map_d(static_cast<size_t>(mdon));
+            std::vector<std::poisson_distribution<int>> p_tr;
+            for (int d = 0; d < mdon; ++d) {
+                E_tr[size_t(d)].fill(e_don[size_t(d)]);
+                map_d[size_t(d)] = d;
+                p_tr.emplace_back(e_don[size_t(d)]);
+            }
+            std::array<double, 12> E_te{}, O_te{};
+            E_te.fill(12.0);
+            std::poisson_distribution<int> p_te(12.0);
+            std::vector<double> devs;
+            devs.reserve(size_t(N_NULL_COHORTS) * 12);
+            for (int sim = 0; sim < N_NULL_COHORTS; ++sim) {
+                for (int d = 0; d < mdon; ++d)
+                    for (int m = 0; m < 12; ++m) O_tr[size_t(d)][size_t(m)] = p_tr[size_t(d)](rng);
+                for (int m = 0; m < 12; ++m) O_te[size_t(m)] = p_te(rng);
+                auto mf = pg::fit_adaptive_multipliers(O_tr, E_tr, map_d, mdon);
+                auto st = mf.score_sample(O_te, E_te);
+                for (double v : st) devs.push_back(std::abs(v - 1.0));
+            }
+            std::sort(devs.begin(), devs.end());
+            double p95 = devs[size_t(std::floor(0.95 * double(devs.size() - 1)))];
+            expect(p95 <= (mdon == 10 ? 0.12 : 0.06),
+                   "Section 3.C p95(|s - 1|) null bound satisfied");
+        }
+
+        // Full locus-level Poisson-Gamma Q30/Q40 null exceedance inflation (< 5%) and 2.5x recovery
+        {
+            const int mdon = 15, n_tr_per_cls = 160, n_te_per_cls = 30;
+            std::mt19937_64 rng(20261221ULL);
+            std::gamma_distribution<double> gam(0.45, 1.0 / 9000.0);
+            std::vector<int> dp_tr(static_cast<size_t>(mdon));
+            double lo = std::log(1000.0 / std::sqrt(5.0)), hi = std::log(1000.0 * std::sqrt(5.0));
+            for (int d = 0; d < mdon; ++d)
+                dp_tr[size_t(d)] = int(std::llround(std::exp(lo + (hi - lo) * d / (mdon - 1))));
+            const int dp_te = 1000;
+            double rb_q30_m2 = 0.0, rb_q30_m3 = 0.0, rb_q40_m2 = 0.0, rb_q40_m3 = 0.0;
+            for (int c = 0; c < N_LOCUS_COHORTS; ++c) {
+                const int n_tr = 12 * n_tr_per_cls;
+                std::array<std::vector<int64_t>, 6> Y6;
+                std::array<std::vector<double>, 6> D6;
+                std::vector<std::array<double, 12>> O_tr(static_cast<size_t>(mdon)),
+                    E_tr(static_cast<size_t>(mdon));
+                for (auto& a : O_tr) a.fill(0.0);
+                for (auto& a : E_tr) a.fill(0.0);
+                std::array<double, 12> O_te{}, E_te{};
+                O_te.fill(0.0);
+                E_te.fill(0.0);
+                std::vector<std::vector<int>> tr_y(static_cast<size_t>(n_tr),
+                                                   std::vector<int>(static_cast<size_t>(mdon)));
+                std::vector<int> te_y(static_cast<size_t>(n_tr));
+                std::vector<uint8_t> clean(static_cast<size_t>(n_tr), 0);
+                for (int j = 0; j < n_tr; ++j) {
+                    int s6 = (j / n_tr_per_cls) / 2;
+                    double ej = gam(rng);
+                    int n20 = 0, n02 = 0;
+                    int64_t ys = 0;
+                    double ds = 0.0;
+                    for (int d = 0; d < mdon; ++d) {
+                        std::poisson_distribution<int> pd(dp_tr[size_t(d)] * ej);
+                        int ao = pd(rng);
+                        tr_y[size_t(j)][size_t(d)] = ao;
+                        double af = double(ao) / dp_tr[size_t(d)];
+                        if (af > 0.20) ++n20;
+                        if (af > 0.02)
+                            ++n02;
+                        else {
+                            ys += ao;
+                            ds += dp_tr[size_t(d)];
+                        }
+                    }
+                    std::poisson_distribution<int> pt(dp_te * ej);
+                    te_y[size_t(j)] = pt(rng);
+                    if (n20 == 0 && n02 < 2 && ds > 0.0) {
+                        clean[size_t(j)] = 1;
+                        Y6[size_t(s6)].push_back(ys);
+                        D6[size_t(s6)].push_back(ds);
+                    }
+                }
+                std::array<std::pair<double, double>, 6> ab_m2{};
+                for (int s6 = 0; s6 < 6; ++s6) {
+                    ab_m2[size_t(s6)] = pg::fit_gamma_prior_mle(
+                        Y6[size_t(s6)].data(), D6[size_t(s6)].data(), Y6[size_t(s6)].size());
+                }
+                for (int j = 0; j < n_tr; ++j) {
+                    if (!clean[size_t(j)]) continue;
+                    int m_cls = j / n_tr_per_cls, s6 = m_cls / 2;
+                    double r = ab_m2[size_t(s6)].first / ab_m2[size_t(s6)].second;
+                    for (int d = 0; d < mdon; ++d) {
+                        int dp = dp_tr[size_t(d)], ao = tr_y[size_t(j)][size_t(d)];
+                        if (double(ao) / dp > 0.02) continue;
+                        double mu0 = dp * r;
+                        O_tr[size_t(d)][size_t(m_cls)] +=
+                            std::min(double(ao), mu0 + 4.0 * std::sqrt(mu0 + 1.0));
+                        E_tr[size_t(d)][size_t(m_cls)] += mu0;
+                    }
+                    if (double(te_y[size_t(j)]) / dp_te <= 0.02) {
+                        double mu0 = dp_te * r;
+                        O_te[size_t(m_cls)] +=
+                            std::min(double(te_y[size_t(j)]), mu0 + 4.0 * std::sqrt(mu0 + 1.0));
+                        E_te[size_t(m_cls)] += mu0;
+                    }
+                }
+                std::vector<int> map_d(static_cast<size_t>(mdon));
+                std::iota(map_d.begin(), map_d.end(), 0);
+                auto mf = pg::fit_adaptive_multipliers(O_tr, E_tr, map_d, mdon);
+                auto s_te = mf.score_sample(O_te, E_te);
+                std::array<std::pair<double, double>, 6> ab_m3 = ab_m2;
+                if (!mf.hard_gated && !mf.snapped_identity) {
+                    std::array<std::vector<int64_t>, 6> Y3;
+                    std::array<std::vector<double>, 6> U3;
+                    for (int j = 0; j < n_tr; ++j) {
+                        if (!clean[size_t(j)]) continue;
+                        int m_cls = j / n_tr_per_cls, s6 = m_cls / 2;
+                        int64_t ys = 0;
+                        double us = 0.0;
+                        for (int d = 0; d < mdon; ++d) {
+                            int dp = dp_tr[size_t(d)], ao = tr_y[size_t(j)][size_t(d)];
+                            if (double(ao) / dp > 0.02) continue;
+                            ys += ao;
+                            us += dp * mf.s_train_libs[size_t(d)][size_t(m_cls)];
+                        }
+                        if (us > 0.0) {
+                            Y3[size_t(s6)].push_back(ys);
+                            U3[size_t(s6)].push_back(us);
+                        }
+                    }
+                    for (int s6 = 0; s6 < 6; ++s6)
+                        ab_m3[size_t(s6)] = pg::fit_gamma_prior_mle(
+                            Y3[size_t(s6)].data(), U3[size_t(s6)].data(), Y3[size_t(s6)].size());
+                }
+                for (int j = 0; j < 12 * n_te_per_cls; ++j) {
+                    int m_cls = j / n_te_per_cls, s6 = m_cls / 2;
+                    double ej = gam(rng);
+                    int64_t y_bg = 0;
+                    double d_bg = 0.0, u_bg = 0.0;
+                    for (int d = 0; d < mdon; ++d) {
+                        std::poisson_distribution<int> pd(dp_tr[size_t(d)] * ej);
+                        int ao = pd(rng);
+                        if (double(ao) / dp_tr[size_t(d)] <= 0.20) {
+                            y_bg += ao;
+                            d_bg += dp_tr[size_t(d)];
+                            u_bg += dp_tr[size_t(d)] * mf.s_train_libs[size_t(d)][size_t(m_cls)];
+                        }
+                    }
+                    auto min_y = [&](double q_cut, double ut, double ub, double ac, double bc) {
+                        int lo_y = 2, hi_y = 64;
+                        while (hi_y < 4096 && pg::predictive_pgq(hi_y, ut, y_bg, ub, ac, bc) < q_cut) {
+                            lo_y = hi_y + 1;
+                            hi_y *= 2;
+                        }
+                        while (lo_y < hi_y) {
+                            int mid = (lo_y + hi_y) / 2;
+                            if (pg::predictive_pgq(mid, ut, y_bg, ub, ac, bc) >= q_cut)
+                                hi_y = mid;
+                            else
+                                lo_y = mid + 1;
+                        }
+                        return lo_y;
+                    };
+                    double mu_te = dp_te * ej;
+                    if (mu_te > 0.0) {
+                        rb_q30_m2 += boost::math::gamma_p(
+                            double(min_y(30.0, dp_te, d_bg, ab_m2[size_t(s6)].first,
+                                         ab_m2[size_t(s6)].second)),
+                            mu_te);
+                        rb_q30_m3 += boost::math::gamma_p(
+                            double(min_y(30.0, dp_te * s_te[size_t(m_cls)], u_bg,
+                                         ab_m3[size_t(s6)].first, ab_m3[size_t(s6)].second)),
+                            mu_te);
+                        rb_q40_m2 += boost::math::gamma_p(
+                            double(min_y(40.0, dp_te, d_bg, ab_m2[size_t(s6)].first,
+                                         ab_m2[size_t(s6)].second)),
+                            mu_te);
+                        rb_q40_m3 += boost::math::gamma_p(
+                            double(min_y(40.0, dp_te * s_te[size_t(m_cls)], u_bg,
+                                         ab_m3[size_t(s6)].first, ab_m3[size_t(s6)].second)),
+                            mu_te);
+                    }
+                }
+            }
+            expect((rb_q30_m3 - rb_q30_m2) / rb_q30_m2 < 0.05 &&
+                       (rb_q40_m3 - rb_q40_m2) / rb_q40_m2 < 0.05,
+                   "Section 3.C < 5% relative Q30/Q40 null exceedance inflation");
+        }
+    }
+
+    // 6. Large-panel (> 16,384 clean alleles) zbin sufficient-statistic accuracy & thread bit-identity
+    {
+        const size_t n_pos = 7200; // 21,600 SNV alleles (> 16,384 threshold)
+        const size_t n_samp = 16;  // 14 donors (samples 14,15 paired as replicates of 0,1)
+        const int n_blks = 8;
+        std::vector<std::pair<std::string, int64_t>> contigs;
+        std::vector<pg::GenomicInterval> targets;
+        for (int b = 0; b < n_blks; ++b) {
+            contigs.push_back({"chr" + std::to_string(b + 1), 1000000});
+            size_t p0 = (n_pos * size_t(b)) / size_t(n_blks);
+            size_t p1 = (n_pos * size_t(b + 1)) / size_t(n_blks);
+            targets.push_back({b, 100, 100 + int64_t(p1 - p0)});
+        }
+        pg::BlockPlan bp = pg::partition_blocks(targets, false);
+        std::vector<std::string> snames;
+        for (size_t s = 0; s < n_samp; ++s) snames.push_back("S" + std::to_string(s));
+        pg::CohortGrouping cg =
+            pg::build_cohort_grouping(snames, BgUnit::Donor, "", {{14, 0}, {15, 1}}, "");
+        expect(cg.bg_unit_names.size() == 14, "14 merged donors from 16 samples");
+
+        pg::PanelCounts pc;
+        pc.n_samples = n_samp;
+        pc.positions.resize(n_pos);
+        pc.base_cells.resize(n_pos * n_samp);
+        std::mt19937_64 rng(20261225ULL);
+        std::gamma_distribution<double> gd(0.85, 1.0 / 9000.0);
+        for (size_t p = 0; p < n_pos; ++p) {
+            int b = int((p * size_t(n_blks)) / n_pos);
+            size_t p0 = (n_pos * size_t(b)) / size_t(n_blks);
+            auto& pm = pc.positions[p];
+            pm.rid = b;
+            pm.pos0 = 100 + int64_t(p - p0);
+            pm.block_id = uint16_t(b);
+            pm.ref_nt = uint8_t(p & 3u);
+            pm.flank_l = (p % 197 == 0) ? 4 : uint8_t((p >> 2) & 3u);
+            pm.flank_r = uint8_t((p >> 4) & 3u);
+            pm.hp_mask = uint8_t((p % 5 == 0) ? (1u << pm.ref_nt) : 0u);
+            pm.alt_begin = uint32_t(pc.alt_cells.size());
+
+            double ej = gd(rng);
+            for (size_t s = 0; s < n_samp; ++s) {
+                int u = cg.sample_excl_unit[s];
+                int32_t dp = 900 + int32_t((u * 131 + p * 17) % 1600);
+                if (s >= 14) dp /= 2; // unequal-depth replicate libraries
+                double mult = (u == 0) ? 2.4 : ((u == 1) ? 0.55 : 1.0);
+                pc.base_cells[p * n_samp + s] = {dp, dp / 2, dp - dp / 2};
+                for (int a = 0; a < 4; ++a) {
+                    if (a == int(pm.ref_nt)) continue;
+                    int ao = 0;
+                    if (p % 401 == 0 && a == ((int(pm.ref_nt) + 1) & 3) && u == 2) {
+                        ao = dp / 2; // 50% germline carrier
+                    } else if (p % 311 == 0 && a == ((int(pm.ref_nt) + 2) & 3) && u == 3) {
+                        ao = std::max(1, int(dp * 0.03)); // 3% low-AF outlier
+                    } else if (p % 509 == 0 && a == ((int(pm.ref_nt) + 1) & 3)) {
+                        ao = 5 + int(s % 3); // high-count y_sum02 > 64 noisy locus
+                    } else {
+                        std::poisson_distribution<int> pd(double(dp) * mult * ej);
+                        ao = pd(rng);
+                    }
+                    if (ao > 0) {
+                        pc.alt_cells.push_back({uint16_t(s), uint8_t(a), 0, ao / 2, ao - ao / 2});
+                    }
+                }
+            }
+            pm.alt_end = uint32_t(pc.alt_cells.size());
+        }
+
+        Options pg_opt;
+        pg_opt.model = CallingModel::PgLodo;
+        pg_opt.bg_unit = BgUnit::Donor;
+        pg_opt.min_pgq = 30.0;
+        pg_opt.min_dp = 30;
+        pg_opt.min_ao = 2;
+        pg_opt.min_bg_donors = 3;
+        pg_opt.max_bg_af = 0.20;
+
+        auto tm1 = pg::fit_panel_model(pg_opt, contigs, pg::sha256_bytes("z"), targets, bp, cg, pc,
+                                       true, 1);
+        auto tm8 = pg::fit_panel_model(pg_opt, contigs, pg::sha256_bytes("z"), targets, bp, cg, pc,
+                                       true, 8);
+        expect(!tm1.fold(0, 0).hard_gated, "adaptive multipliers active on 14-donor large panel");
+        for (size_t fi = 0; fi < tm1.folds.size(); ++fi) {
+            for (int c = 0; c < pg::N_CTX192; ++c) {
+                expect(tm1.folds[fi].a192[size_t(c)] == tm8.folds[fi].a192[size_t(c)] &&
+                           tm1.folds[fi].b192[size_t(c)] == tm8.folds[fi].b192[size_t(c)],
+                       "bit-identical priors across -t 1 and -t 8 on large panel");
+            }
+        }
+
+        // Compare fold (u_excl = 0, block = 0) Pass-3 priors and PGQ against direct unbinned MLE
+        const auto& fp0 = tm1.fold(0, 0);
+        std::array<std::vector<int64_t>, pg::N_CTX192> Y_ref;
+        std::array<std::vector<double>, pg::N_CTX192> U_ref;
+        for (size_t p = 0; p < n_pos; ++p) {
+            const auto& pm = pc.positions[p];
+            if (pm.block_id == 0 || pm.ref_nt >= 4) continue;
+            const auto* row = &pc.base_cells[p * n_samp];
+            std::array<std::array<int32_t, 14>, 4> unit_y{};
+            std::array<int32_t, 14> unit_d{};
+            for (size_t s = 0; s < n_samp; ++s)
+                unit_d[size_t(cg.sample_excl_unit[s])] += row[s].dp;
+            for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
+                const auto& ac = pc.alt_cells[ai];
+                unit_y[ac.alt_nt][size_t(cg.sample_excl_unit[ac.sample])] += ac.plus + ac.minus;
+            }
+            char lc = (pm.flank_l < 4) ? pg::nt_to_base(pm.flank_l) : 'N';
+            char rc = (pm.flank_r < 4) ? pg::nt_to_base(pm.flank_r) : 'N';
+            int hp_r = (pm.hp_mask & (1u << pm.ref_nt)) ? 4 : 1;
+            for (int a = 0; a < 4; ++a) {
+                if (a == int(pm.ref_nt)) continue;
+                int hp_a = (pm.hp_mask & (1u << a)) ? 4 : 0;
+                int s6 = 0;
+                int ctx = pg::encode_snv_ctx192(lc, pm.ref_nt, a, rc, std::max(hp_r, hp_a), s6);
+                if (ctx < 0) continue;
+                int sub12 = pg::encode_subst12(pm.ref_nt, a);
+                int n20 = 0, n02 = 0;
+                int64_t ys = 0;
+                double us = 0.0;
+                for (int u = 1; u < 14; ++u) { // exclude u_excl = 0
+                    if (unit_d[size_t(u)] <= 0) continue;
+                    double af = double(unit_y[size_t(a)][size_t(u)]) / double(unit_d[size_t(u)]);
+                    if (af > 0.20) ++n20;
+                    if (af > 0.02) {
+                        ++n02;
+                    } else {
+                        ys += unit_y[size_t(a)][size_t(u)];
+                        for (int k : cg.unit_to_bg_libs[size_t(u)]) {
+                            int s_idx = cg.bg_lib_to_sample[size_t(k)];
+                            us += double(row[size_t(s_idx)].dp) *
+                                  fp0.s_bg_lib[size_t(k) * 12 + size_t(sub12)];
+                        }
+                    }
+                }
+                if (n20 == 0 && n02 < 2 && us > 0.0) {
+                    Y_ref[size_t(ctx)].push_back(ys);
+                    U_ref[size_t(ctx)].push_back(us);
+                }
+            }
+        }
+        double max_dpgq = 0.0;
+        int checked_ctx = 0;
+        for (int c = 0; c < pg::N_CTX192; ++c) {
+            if (fp0.tier192[size_t(c)] != pg::TIER_CTX192) continue;
+            auto [ar, br] =
+                pg::fit_gamma_prior_mle(Y_ref[size_t(c)].data(), U_ref[size_t(c)].data(),
+                                        Y_ref[size_t(c)].size());
+            double q_zbin =
+                pg::predictive_pgq(4, 2400.0, 1, 20000.0, fp0.a192[size_t(c)], fp0.b192[size_t(c)]);
+            double q_unbin = pg::predictive_pgq(4, 2400.0, 1, 20000.0, ar, br);
+            max_dpgq = std::max(max_dpgq, std::abs(q_zbin - q_unbin));
+            ++checked_ctx;
+        }
+        expect(checked_ctx > 0 && max_dpgq < 0.02,
+               "large-panel zbin priors match direct unbinned MLE PGQ within 0.02 Phred");
+    }
+
     return 0;
 }
