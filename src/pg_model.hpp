@@ -68,7 +68,8 @@ const char* subst6_name(int s6);
 const char* subst12_name(int s12);
 const char* tier_name(uint8_t tier);
 
-// Matches extract_cohort3_evidence.cpp:207 homopolymer_run(seq, idx, base) identically.
+// Reverse-complement-symmetric homopolymer length when nucleotide `base` (A/C/G/T) occupies
+// `seq[idx]`: 1 + contiguous matching bases immediately left and right of `idx` (0 if non-ACGT).
 int homopolymer_run(std::string_view seq, int64_t idx, char base);
 
 // Returns ctx192 in [0, 191] when left/right flanking bases are A/C/G/T, or -1 if N-flanked
@@ -87,7 +88,8 @@ double predictive_pgq(int y_obs, double u_test, int64_t Y_bg, double U_bg, doubl
 std::pair<double, double> fit_gamma_prior_mle(
     const int64_t* Y_tot, const double* U_tot, size_t n, double fallback_mu = 2e-5,
     double fallback_a = 0.5,
-    double hint_log_a = std::numeric_limits<double>::quiet_NaN());
+    double hint_log_a = std::numeric_limits<double>::quiet_NaN(),
+    bool exact_oracle = false);
 
 // Exposure-weighted donor-level Poisson excess-variance estimator with chi-square noise guard.
 // Default chi2_sd_guard = 1.0 subtracts (df + 1.0 * sqrt(2 * df)) so spurious positive-part
@@ -265,7 +267,8 @@ TrainedPgModel fit_panel_model(
     const Options& opt, const std::vector<std::pair<std::string, int64_t>>& contigs,
     const std::string& target_seq_sha256, const std::vector<GenomicInterval>& full_targets,
     const BlockPlan& block_plan, const CohortGrouping& cohort, const PanelCounts& panel,
-    bool fit_all_export_folds, int compute_threads, PgTimings* timings = nullptr);
+    bool fit_all_export_folds, int compute_threads, PgTimings* timings = nullptr,
+    bool exact_oracle = false);
 
 struct AlleleSampleScore {
     double pgq = std::numeric_limits<double>::quiet_NaN();
@@ -331,5 +334,25 @@ LoadedBgArtifact load_bg_model_metadata(
 // Query indexed background locus records overlapping [begin_pos0, end_pos0) on rid.
 std::vector<BgLocusRecord> read_bg_locus_slice(const LoadedBgArtifact& art, int32_t rid,
                                                int64_t begin_pos0, int64_t end_pos0);
+
+struct FrozenTargetPlan {
+    bool same_cohort = false;
+    std::vector<std::string> donor_names;
+    std::vector<std::string> unit_names;
+    std::vector<int> target_excl_unit;
+    std::vector<size_t> unlisted_samples;
+};
+
+FrozenTargetPlan resolve_frozen_targets(
+    const TrainedPgModel& trained, const Options& opt,
+    const std::vector<std::string>& sample_names,
+    const std::vector<std::pair<int, int>>& tumor_normal_pairs);
+
+void fit_frozen_external_multipliers(
+    const LoadedBgArtifact& art, const PanelCounts& panel, const FrozenTargetPlan& plan,
+    std::vector<double>& io_target_mult, int compute_threads = 1);
+
+// Validate disjointness and writability of output VCF/BCF and exported background model files.
+void validate_output_destinations(const Options& opt);
 
 } // namespace ns::pg

@@ -225,8 +225,9 @@ Options parse(int argc, char** argv, bool ann) {
                             {nullptr, 0, nullptr, 0}};
     int c;
     bool solver_set = false, legacy_model = false, padj_set = false, qval_set = false,
-         extra_set = false, emin_set = false, overlap_set = false, model_set = false,
-         min_pgq_set = false, bg_unit_set = false, max_bg_af_set = false, min_bg_donors_set = false;
+         extra_set = false, eaf_set = false, emin_set = false, emax_set = false,
+         overlap_set = false, model_set = false, min_pgq_set = false, bg_unit_set = false,
+         max_bg_af_set = false, min_bg_donors_set = false;
     opterr = 0;
     while ((c = getopt_long(argc, argv, "hVt:o:O:f:b:r:L:q:Q:d:BEx", flags, nullptr)) != -1) {
         if (ann && (c >= NAMES || (c < 256 && std::string_view("fbrLqQdBEx").find(char(c)) !=
@@ -340,6 +341,7 @@ Options parse(int argc, char** argv, bool ann) {
             break;
         case EAF:
             o.extra_af = number(optarg);
+            eaf_set = true;
             break;
         case EMIN:
             o.extra_min = number(optarg);
@@ -347,6 +349,7 @@ Options parse(int argc, char** argv, bool ann) {
             break;
         case EMAX:
             o.extra_max = number(optarg);
+            emax_set = true;
             break;
         case SOLVER:
         case LEGACY: {
@@ -506,7 +509,11 @@ Options parse(int argc, char** argv, bool ann) {
             throw Usage("Poisson-Gamma options require --model pg-lodo or --model pg-lodo-m2");
         }
     } else {
-        if (legacy_model) throw Usage("--legacy-model is incompatible with --model pg-lodo*");
+        if (legacy_model || solver_set || padj_set || qval_set || extra_set || eaf_set ||
+            emin_set || emax_set) {
+            throw Usage("robust-NB options (--solver, --p-adjust, --min-qval, --extra-*, "
+                        "--legacy-model) cannot be combined with PG-only SNV calling");
+        }
         if (!min_pgq_set) throw Usage("--model pg-lodo* requires explicit --min-pgq FLOAT");
         if (o.min_dp < 1) throw Usage("--min-dp must be at least 1 for --model pg-lodo*");
         if ((o.shards > 1 || !o.region.empty()) && o.bg_model.empty())

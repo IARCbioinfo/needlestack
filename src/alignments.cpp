@@ -603,6 +603,7 @@ struct Reader {
         vector<Group> table;
         vector<size_t> pairs;
         vector<uint8_t> skip;
+        vector<int> amb_firsts;
         uint32_t epoch = 0;
         std::unordered_map<std::string_view, int> mates;
         while ((rc = bam_mplp64_auto(pile, &tid, &pos, &n, &reads)) > 0) {
@@ -613,6 +614,7 @@ struct Reader {
             int ref = tile.bases[off];
             auto& row = state.rows[off];
             bool has_discordant = false;
+            amb_firsts.clear();
             if (discard_discordant && n > 1) {
                 int paired = 0;
                 for (int i = 0; i < n && paired < 2; ++i)
@@ -651,12 +653,11 @@ struct Reader {
                             ++g.count;
                         }
                     }
-                    uint32_t amb_here = 0;
                     for (size_t slot : pairs) {
                         const auto& g = table[slot];
                         if (g.count != 2 ||
                             !valid_primary_mates(reads[g.first].b, reads[g.second].b)) {
-                            ++amb_here;
+                            amb_firsts.push_back(g.first);
                             continue;
                         }
                         if (g.first_base == g.second_base) continue;
@@ -667,7 +668,6 @@ struct Reader {
                         skip[size_t(g.first)] = 1;
                         skip[size_t(g.second)] = 1;
                     }
-                    state.ambiguous_col[size_t(off)] += amb_here;
                 }
             }
             // HTSlib marks the discarded mate with Q0. At -Q0 distinguish
@@ -684,6 +684,7 @@ struct Reader {
                     if (!first && bam_get_qual(p.b)[p.qpos] > 0) it->second = i;
                 }
             }
+            int cutoff = (opt.max_depth && row.depth >= opt.max_depth) ? 0 : n;
             for (int i = 0; i < n; ++i) {
                 if (has_discordant && skip[size_t(i)]) continue;
                 const auto& p = reads[i];
@@ -698,6 +699,7 @@ struct Reader {
                 if (base >= 4) continue;
                 if (opt.max_depth && row.depth == opt.max_depth) {
                     state.masks[off] = CAP;
+                    cutoff = i;
                     break;
                 }
                 if (row.depth == INT_MAX) throw runtime_error("sample depth exceeds integer range");
@@ -705,6 +707,11 @@ struct Reader {
                 bool reverse = bam_is_rev(p.b);
                 row.bases[base].add(reverse);
                 if (opt.indels && base == ref) junction(p, pos, reverse, row);
+            }
+            if (!amb_firsts.empty()) {
+                uint32_t amb_here = 0;
+                for (int fi : amb_firsts) amb_here += uint32_t(fi < cutoff);
+                state.ambiguous_col[size_t(off)] += amb_here;
             }
         }
         if (error) std::rethrow_exception(error);
@@ -840,16 +847,124 @@ vector<pg::GenomicInterval> to_pg_intervals(const vector<Interval>& ivs) {
 string hash_target_sequence(Reference& ref, const vector<pg::GenomicInterval>& ivs) {
     pg::Sha256 h;
     for (const auto& iv : ivs) {
+        int64_t clen = ref.contigs[size_t(iv.rid)].second;
+        int64_t pad_beg = std::max<int64_t>(0, iv.begin - 3);
+        int64_t pad_end = std::min<int64_t>(clen, iv.end + 3);
+        string seq = ref.get(iv.rid, pad_beg, pad_end);
+        for (char& c : seq) c = char(std::toupper(static_cast<unsigned char>(c)));
         h.update_str(ref.contigs[size_t(iv.rid)].first);
         h.update_str(":");
         h.update_str(std::to_string(iv.begin));
         h.update_str("-");
         h.update_str(std::to_string(iv.end));
+        h.update_str("@");
+        h.update_str(std::to_string(pad_beg));
+        h.update_str("-");
+        h.update_str(std::to_string(pad_end));
         h.update_str("=");
-        h.update_str(ref.get(iv.rid, iv.begin, iv.end));
+        h.update_str(seq);
         h.update_str("\n");
     }
     return h.hex();
+}
+
+void verify_frozen_reference_and_targets(Reference& ref, const Options& o,
+                                         const pg::LoadedBgArtifact& art,
+                                         const vector<Interval>& req_intervals,
+                                         bool same_cohort) {
+    const auto& trained = art.model;
+    auto interval_covered = [&](int32_t rid, int64_t beg, int64_t end) {
+        auto it = std::upper_bound(
+            trained.targets.begin(), trained.targets.end(),
+            pg::GenomicInterval{rid, beg, std::numeric_limits<int64_t>::max()},
+            [](const pg::GenomicInterval& a, const pg::GenomicInterval& x) {
+                return a.rid != x.rid ? a.rid < x.rid : a.begin < x.begin;
+            });
+        if (it == trained.targets.begin()) return false;
+        --it;
+        return it->rid == rid && it->begin <= beg && end <= it->end;
+    };
+
+    if (!o.bed.empty()) {
+        Options full_opt = o;
+        full_opt.shard = 1;
+        full_opt.shards = 1;
+        full_opt.region.clear();
+        auto full_ivs = to_pg_intervals(targets(full_opt, ref));
+        if (same_cohort && full_ivs != trained.targets) {
+            throw runtime_error("target BED intervals do not match --bg-model");
+        }
+        for (const auto& iv : full_ivs) {
+            if (!interval_covered(iv.rid, iv.begin, iv.end)) {
+                throw runtime_error("target BED interval " +
+                                    ref.contigs[size_t(iv.rid)].first + ":" +
+                                    std::to_string(iv.begin + 1) + "-" +
+                                    std::to_string(iv.end) + " is not covered by --bg-model");
+            }
+        }
+    }
+
+    int64_t total_trained_span = 0;
+    for (const auto& iv : trained.targets) total_trained_span += (iv.end - iv.begin);
+    // For targeted panels up to 16 Mb, verify the full target + +-3 bp flanking sequence digest upfront.
+    if (total_trained_span <= 16000000LL) {
+        if (hash_target_sequence(ref, trained.targets) != trained.target_seq_sha256) {
+            throw runtime_error(
+                "reference target or flanking sequence bases do not match --bg-model");
+        }
+    }
+
+    // For every queried interval (supporting arbitrary reference sizes with fast random access),
+    // verify coordinate coverage and exact reference base, flanks, and homopolymer mask before output.
+    for (const auto& iv : req_intervals) {
+        if (!interval_covered(iv.rid, iv.begin, iv.end)) {
+            throw runtime_error("target interval " + ref.contigs[size_t(iv.rid)].first + ":" +
+                                std::to_string(iv.begin + 1) + "-" + std::to_string(iv.end) +
+                                " is not covered by --bg-model");
+        }
+        int64_t clen = ref.contigs[size_t(iv.rid)].second;
+        int64_t pad_beg = std::max<int64_t>(0, iv.begin - 3);
+        int64_t pad_end = std::min<int64_t>(clen, iv.end + 3);
+        string seq = ref.get(iv.rid, pad_beg, pad_end);
+        auto bg_recs = pg::read_bg_locus_slice(art, iv.rid, iv.begin, iv.end);
+        size_t bi = 0;
+        for (int64_t pos = iv.begin; pos < iv.end; ++pos) {
+            int64_t s_idx = pos - pad_beg;
+            int rnt = pg::base_to_nt(seq[size_t(s_idx)]);
+            if (rnt < 0) {
+                if (bi < bg_recs.size() && bg_recs[bi].pos0 == pos) {
+                    throw runtime_error("reference base at " +
+                                        ref.contigs[size_t(iv.rid)].first + ":" +
+                                        std::to_string(pos + 1) + " does not match --bg-model");
+                }
+                continue;
+            }
+            if (bi >= bg_recs.size() || bg_recs[bi].pos0 != pos) {
+                throw runtime_error("reference coordinate " +
+                                    ref.contigs[size_t(iv.rid)].first + ":" +
+                                    std::to_string(pos + 1) +
+                                    " is missing or mismatched in --bg-model");
+            }
+            const auto& br = bg_recs[bi++];
+            int fl = (pos >= 1) ? pg::base_to_nt(seq[size_t(s_idx - 1)]) : -1;
+            int fr = (pos + 1 < clen) ? pg::base_to_nt(seq[size_t(s_idx + 1)]) : -1;
+            uint8_t exp_fl = (fl >= 0) ? uint8_t(fl) : 4;
+            uint8_t exp_fr = (fr >= 0) ? uint8_t(fr) : 4;
+            uint8_t exp_hp = 0;
+            for (int b = 0; b < 4; ++b) {
+                if (pg::homopolymer_run(seq, s_idx, "ACGT"[b]) >= 4) exp_hp |= uint8_t(1u << b);
+            }
+            if (br.ref_nt != uint8_t(rnt) || br.flank_l != exp_fl || br.flank_r != exp_fr ||
+                br.hp_mask != exp_hp) {
+                throw runtime_error("reference sequence or flanking context at " +
+                                    ref.contigs[size_t(iv.rid)].first + ":" +
+                                    std::to_string(pos + 1) + " does not match --bg-model");
+            }
+        }
+        if (bi != bg_recs.size()) {
+            throw runtime_error("unexpected background records in queried interval for --bg-model");
+        }
+    }
 }
 
 pg::PosMeta build_pos_meta(const Tile& t, Pos pos, uint16_t block_id) {
@@ -1273,40 +1388,11 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
     auto art = pg::load_bg_model_metadata(o, ref.contigs);
     const auto& trained = art.model;
     const int n_blocks = trained.n_blocks;
-    const int n_bg_units = int(trained.cohort.bg_unit_names.size());
 
-    // Check unsharded full-target compatibility when -L BED is supplied
-    if (!o.bed.empty()) {
-        Options full_opt = o;
-        full_opt.shard = 1;
-        full_opt.shards = 1;
-        full_opt.region.clear();
-        auto full_ivs = to_pg_intervals(targets(full_opt, ref));
-        // Mode 1 requires exact target match; Mode 2 allows subset or exact match
-        if (names == trained.cohort.sample_names && full_ivs != trained.targets) {
-            throw runtime_error("target BED intervals do not match --bg-model");
-        }
-        if (full_ivs == trained.targets &&
-            hash_target_sequence(ref, full_ivs) != trained.target_seq_sha256) {
-            throw runtime_error("reference target sequence bases do not match --bg-model");
-        }
-    }
+    auto fplan = pg::resolve_frozen_targets(trained, o, names, raw_pairs);
+    verify_frozen_reference_and_targets(ref, o, art, intervals, fplan.same_cohort);
 
-    const bool same_cohort_names = (names == trained.cohort.sample_names);
-    if (same_cohort_names) {
-        if (!o.donor_map.empty() || !o.pairs.empty() || !o.bg_samples.empty()) {
-            auto check_cg = pg::build_cohort_grouping(
-                names, o.bg_unit, o.donor_map, raw_pairs,
-                o.bg_samples.empty() ? "" : o.bg_samples, &trained.cohort.sample_names);
-            if ((!o.donor_map.empty() || !o.pairs.empty()) &&
-                check_cg.donor_names != trained.cohort.donor_names) {
-                throw runtime_error("donor mappings do not match --bg-model");
-            }
-            if (!o.bg_samples.empty() && check_cg.is_bg != trained.cohort.is_bg) {
-                throw runtime_error("--bg-samples set does not match --bg-model");
-            }
-        }
-
+    if (fplan.same_cohort) {
         // Stream tile-by-tile in bounded memory for Mode 1 same-cohort sharded/region calling
         auto hdr = call_header(o, ref.contigs, names);
         Writer out(o, hdr.get(), io);
@@ -1316,8 +1402,7 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
                 pg::PanelCounts tile_panel;
                 tile_panel.n_samples = n_samp;
                 append_tile_to_panel(t, trained.block_plan, n_samp, state_at, tile_panel, stats);
-                score_panel_positions(o, ref, trained, tile_panel,
-                                      trained.cohort.sample_excl_unit,
+                score_panel_positions(o, ref, trained, tile_panel, fplan.target_excl_unit,
                                       trained.cohort_sample_mult, false, nullptr, hdr.get(), out,
                                       workers, stats);
             });
@@ -1330,58 +1415,31 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
     }
 
     // Mode 2: Standalone reference-panel scoring using indexed .counts.gz
-    if (!o.bg_samples.empty()) {
-        throw runtime_error(
-            "--bg-samples cannot be combined with standalone --bg-model scoring");
-    }
-    auto target_cg = pg::build_cohort_grouping(names, o.bg_unit, o.donor_map, raw_pairs, "",
-                                               &trained.cohort.sample_names);
-
-    std::unordered_map<string, int> bg_unit_to_id;
-    for (int u = 0; u < n_bg_units; ++u) bg_unit_to_id[trained.cohort.bg_unit_names[size_t(u)]] = u;
     std::unordered_map<string, size_t> cohort_sample_to_idx;
-    for (size_t s = 0; s < trained.cohort.sample_names.size(); ++s)
-        cohort_sample_to_idx[trained.cohort.sample_names[s]] = s;
+    for (size_t c = 0; c < trained.cohort.sample_names.size(); ++c)
+        cohort_sample_to_idx[trained.cohort.sample_names[c]] = c;
 
-    vector<int> target_excl(n_samp, n_bg_units);
     vector<double> target_mult(n_samp * size_t(n_blocks) * pg::N_SUB12, 1.0);
-    vector<size_t> unlisted_ext_samples;
-
-    for (size_t s = 0; s < n_samp; ++s) {
-        auto uit = bg_unit_to_id.find(target_cg.unit_names[s]);
-        if (uit != bg_unit_to_id.end()) target_excl[s] = uit->second;
-        if (o.model == CallingModel::PgLodo) {
+    if (o.model == CallingModel::PgLodo) {
+        for (size_t s = 0; s < n_samp; ++s) {
             auto cs_it = cohort_sample_to_idx.find(names[s]);
             if (cs_it != cohort_sample_to_idx.end()) {
                 size_t cidx = cs_it->second;
-                if (trained.cohort.unit_names[cidx] != target_cg.unit_names[s]) {
-                    throw runtime_error("sample " + names[s] +
-                                        " has different donor/unit mapping than in --bg-model");
-                }
                 for (int b = 0; b < n_blocks; ++b)
                     for (int m = 0; m < pg::N_SUB12; ++m)
                         target_mult[(s * size_t(n_blocks) + size_t(b)) * pg::N_SUB12 + size_t(m)] =
                             trained.cohort_mult(cidx, b, m);
-            } else {
-                if (target_excl[s] != n_bg_units) {
-                    throw runtime_error("new replicate library " + names[s] + " of panel donor " +
-                                        target_cg.unit_names[s] +
-                                        " under --model pg-lodo requires live cohort fitting or "
-                                        "--model pg-lodo-m2");
-                }
-                unlisted_ext_samples.push_back(s);
             }
         }
     }
 
-    if (!unlisted_ext_samples.empty()) {
+    if (!fplan.unlisted_samples.empty() && o.model == CallingModel::PgLodo) {
         auto req_ivs = to_pg_intervals(intervals);
         if (o.shards > 1 || !o.region.empty() || req_ivs != trained.targets) {
             throw runtime_error("standalone --model pg-lodo for external samples not in "
                                 "--bg-model requires full-panel targets (no --shard or --region); "
                                 "use --model pg-lodo-m2 or export a combined cohort model");
         }
-        // Full-panel standalone external cross-fitting against frozen EXTERNAL fold parameters
         pg::PanelCounts panel;
         panel.n_samples = n_samp;
         run_tile_batches(count_opt, ref, intervals, samples, n_handles, cache_bytes, workers,
@@ -1389,105 +1447,12 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
                              append_tile_to_panel(t, trained.block_plan, n_samp, state_at, panel,
                                                   stats);
                          });
-
-        const double outlier_cut = std::min(0.02, trained.max_bg_af);
-        // Stream clean-locus mask from .counts.gz per contig to accumulate cross-fitted (O, E)
-        vector<vector<std::array<double, pg::N_SUB12>>> O_sb(
-            n_samp, vector<std::array<double, pg::N_SUB12>>(size_t(n_blocks)));
-        vector<vector<std::array<double, pg::N_SUB12>>> E_sb(
-            n_samp, vector<std::array<double, pg::N_SUB12>>(size_t(n_blocks)));
-        for (size_t s : unlisted_ext_samples) {
-            for (int b = 0; b < n_blocks; ++b) {
-                O_sb[s][size_t(b)].fill(0.0);
-                E_sb[s][size_t(b)].fill(0.0);
-            }
-        }
-
-        size_t pi = 0;
-        while (pi < panel.positions.size()) {
-            int32_t rid = panel.positions[pi].rid;
-            int64_t p_lo = panel.positions[pi].pos0;
-            size_t pj = pi;
-            while (pj < panel.positions.size() && panel.positions[pj].rid == rid) ++pj;
-            int64_t p_hi = panel.positions[pj - 1].pos0 + 1;
-            auto bg_recs = pg::read_bg_locus_slice(art, rid, p_lo, p_hi);
-            size_t bi = 0;
-            for (size_t p = pi; p < pj; ++p) {
-                const auto& pm = panel.positions[p];
-                while (bi < bg_recs.size() && bg_recs[bi].pos0 < pm.pos0) ++bi;
-                if (bi >= bg_recs.size() || bg_recs[bi].pos0 != pm.pos0) {
-                    throw runtime_error("target coordinate " +
-                                        ref.contigs[size_t(pm.rid)].first + ":" +
-                                        std::to_string(pm.pos0 + 1) +
-                                        " is not covered by --bg-model");
-                }
-                uint8_t cmask = bg_recs[bi].ext_clean_mask;
-                if (!cmask) continue;
-                const auto* row = &panel.base_cells[p * n_samp];
-                std::array<vector<int32_t>, 4> s_ao;
-                for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
-                    const auto& ac = panel.alt_cells[ai];
-                    if (ac.alt_nt < 4) {
-                        if (s_ao[ac.alt_nt].empty()) s_ao[ac.alt_nt].assign(n_samp, 0);
-                        s_ao[ac.alt_nt][ac.sample] = ac.plus + ac.minus;
-                    }
-                }
-                char left_ch = (pm.flank_l < 4) ? "ACGT"[pm.flank_l] : 'N';
-                char right_ch = (pm.flank_r < 4) ? "ACGT"[pm.flank_r] : 'N';
-                int hp_ref = (pm.hp_mask & (1u << pm.ref_nt)) ? 4 : 1;
-                for (int ant = 0; ant < 4; ++ant) {
-                    if (!(cmask & (1u << ant))) continue;
-                    int hp_alt = (pm.hp_mask & (1u << ant)) ? 4 : 0;
-                    int sub6 = 0;
-                    int ctx = pg::encode_snv_ctx192(left_ch, pm.ref_nt, ant, right_ch,
-                                                    std::max(hp_ref, hp_alt), sub6);
-                    int sub12 = pg::encode_subst12(pm.ref_nt, ant);
-                    for (size_t s : unlisted_ext_samples) {
-                        int32_t dp = row[s].dp;
-                        int32_t ao = s_ao[size_t(ant)].empty() ? 0 : s_ao[size_t(ant)][s];
-                        if (dp <= 0 || double(ao) / double(dp) > outlier_cut) continue;
-                        for (int hb = 0; hb < n_blocks; ++hb) {
-                            if (hb == int(pm.block_id)) continue;
-                            double rate = (ctx >= 0) ? trained.ext_pass1_rate192[size_t(hb)][size_t(ctx)]
-                                                     : trained.ext_pass1_rate6[size_t(hb)][size_t(sub6)];
-                            double mu0 = double(dp) * rate;
-                            E_sb[s][size_t(hb)][size_t(sub12)] += mu0;
-                            if (ao > 0) {
-                                double yw = (ao <= 4)
-                                                ? double(ao)
-                                                : std::min(double(ao),
-                                                           mu0 + 4.0 * std::sqrt(mu0 + 1.0));
-                                O_sb[s][size_t(hb)][size_t(sub12)] += yw;
-                            }
-                        }
-                    }
-                }
-            }
-            pi = pj;
-        }
-
-        for (int hb = 0; hb < n_blocks; ++hb) {
-            const auto& ext_fp = trained.fold(n_bg_units, hb);
-            pg::MultiplierFoldFit mf;
-            mf.hard_gated = ext_fp.hard_gated;
-            mf.snapped_identity = ext_fp.hard_gated;
-            mf.kappa0 = ext_fp.kappa0;
-            mf.c0 = ext_fp.c0;
-            mf.kappa_m = ext_fp.kappa_m;
-            mf.c_m = ext_fp.c_m;
-            for (size_t s : unlisted_ext_samples) {
-                auto st = mf.score_sample(O_sb[s][size_t(hb)], E_sb[s][size_t(hb)]);
-                for (int m = 0; m < pg::N_SUB12; ++m) {
-                    target_mult[(s * size_t(n_blocks) + size_t(hb)) * pg::N_SUB12 + size_t(m)] =
-                        st[size_t(m)];
-                }
-            }
-        }
+        pg::fit_frozen_external_multipliers(art, panel, fplan, target_mult, compute_threads);
 
         auto hdr = call_header(o, ref.contigs, names);
         Writer out(o, hdr.get(), io);
-        score_panel_positions(o, ref, trained, panel, target_excl, target_mult, true, &art,
-                              hdr.get(), out, workers, stats);
+        score_panel_positions(o, ref, trained, panel, fplan.target_excl_unit, target_mult, true,
+                              &art, hdr.get(), out, workers, stats);
         for (const auto& s : samples) {
             stats.capped += s.capped;
             stats.ambiguous_overlaps += s.ambiguous;
@@ -1502,25 +1467,11 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
     run_tile_batches(
         count_opt, ref, intervals, samples, n_handles, cache_bytes, workers,
         [&](const Tile& t, auto state_at) {
-            // Verify all target A/C/G/T coordinates in tile exist in --bg-model
-            auto bg_recs = pg::read_bg_locus_slice(art, t.rid, t.begin, t.end);
-            size_t bi = 0;
-            for (size_t off = 0; off < t.bases.size(); ++off) {
-                if (t.bases[off] >= 4) continue;
-                Pos pos = t.begin + Pos(off);
-                while (bi < bg_recs.size() && bg_recs[bi].pos0 < pos) ++bi;
-                if (bi >= bg_recs.size() || bg_recs[bi].pos0 != pos) {
-                    throw runtime_error("target coordinate " +
-                                        ref.contigs[size_t(t.rid)].first + ":" +
-                                        std::to_string(pos + 1) +
-                                        " is not covered by --bg-model");
-                }
-            }
             pg::PanelCounts tile_panel;
             tile_panel.n_samples = n_samp;
             append_tile_to_panel(t, trained.block_plan, n_samp, state_at, tile_panel, stats);
-            score_panel_positions(o, ref, trained, tile_panel, target_excl, target_mult, true,
-                                  &art, hdr.get(), out, workers, stats);
+            score_panel_positions(o, ref, trained, tile_panel, fplan.target_excl_unit, target_mult,
+                                  true, &art, hdr.get(), out, workers, stats);
         });
     for (const auto& s : samples) {
         stats.capped += s.capped;
@@ -1532,6 +1483,7 @@ Stats call_pg(const Options& o, BgzfPool& io, Workers& workers, int compute_thre
 } // namespace
 
 Stats call(const Options& o) {
+    pg::validate_output_destinations(o);
     BgzfPool io;
     int compute_threads = io.configure(o);
     Workers workers(compute_threads);

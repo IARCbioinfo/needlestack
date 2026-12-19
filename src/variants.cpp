@@ -225,6 +225,11 @@ void protect_inputs(const Options& opt, const struct stat& output) {
         protect(jp);
         protect(cp);
     }
+    if (!opt.export_bg_model.empty()) {
+        auto [ej, ec] = pg::resolve_bg_model_paths(opt.export_bg_model);
+        protect(ej);
+        protect(ec);
+    }
 }
 
 int open_output(const Options& opt, string& tmp) {
@@ -852,7 +857,7 @@ Record pg_variant(const Options& o, const bcf_hdr_t* h, const Allele& a,
         alt.merge(c.alt);
         Bias bias(c.ref, c.alt);
         int ao_i = c.alt.total();
-        bool cand_i = c.depth >= o.min_dp && ao_i >= o.min_ao &&
+        bool cand_i = ao_i > 0 && c.depth >= o.min_dp && ao_i >= o.min_ao &&
                       (double(ao_i) / double(c.depth) >= o.min_af);
 
         if (sc.insufficient_bg) any_insuff = true;

@@ -119,6 +119,7 @@ void annotate_site(const Options& o, const bcf_hdr_t* h, bcf1_t* r, Stats& stats
 }
 } // namespace
 Stats annotate(const Options& opt) {
+    pg::validate_output_destinations(opt);
     BgzfPool io;
     File input(bcf_open(opt.files.front().c_str(), "r"), hts_close);
     if (!input) throw runtime_error("cannot open " + opt.files.front());
