@@ -1887,13 +1887,14 @@ def test_pg_lodo_engine(root: Path):
         ["call", "-f", ref, "-L", bed, "--min-pgq", "20", *bams],  # --min-pgq with default compat
         ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20", "--bg-unit", "library", "--donor-map", dmap, *bams],
         ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--export-bg-model", work / "x.bg", "--shard", "1/2", *bams],
-        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--solver", "legacy", *bams],
-        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--solver", "profile", *bams],
-        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--p-adjust", "bh", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--no-indels", "--solver", "legacy", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--no-indels", "--solver", "profile", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--no-indels", "--p-adjust", "bh", *bams],
         ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--legacy-model", *bams],
-        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--min-qval", "999", *bams],
-        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20", "--no-extra-robust", *bams],
-        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20", "--extra-af", "0.1", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--no-indels", "--legacy-model", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo", "--min-pgq", "20", "--no-indels", "--min-qval", "999", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20", "--no-indels", "--no-extra-robust", *bams],
+        ["call", "-f", ref, "-L", bed, "--model", "pg-lodo-m2", "--min-pgq", "20", "--no-indels", "--extra-af", "0.1", *bams],
     ):
         res = fail(*bad_args)
         assert res.returncode != 0
@@ -2347,6 +2348,1090 @@ def test_pg_lodo_engine(root: Path):
             assert ("chr1", 2, "C", "A") not in r_q30, "held-out donor depth change must not flip PGQ 30"
 
 
+def test_pg_integration(d: Path):
+    """Milestone 3: mixed SNV+indel calling, biological-donor paired STATUS, discrete QVAL_minAF,
+    BCF/VCF Number=A round-trips, S_EXTRAP, and needlestack annotate PG integration."""
+    work = d / "pg_m3"
+    work.mkdir(exist_ok=True)
+
+    rng = random.Random(20261221)
+    non_hp = ["ACGT", "CGTA", "GTAC", "TACG", "ATCG", "CTAG", "GATC", "TCGA"]
+    s1_list = list("".join(rng.choice(non_hp) for _ in range(250)))
+    s2_list = list("".join(rng.choice(non_hp) for _ in range(250)))
+
+    # Pin deterministic local contexts on chr1 (Interval 0: 100..220, 1-based 101..220)
+    # 120: REF=A (SNV A>C)
+    s1_list[116:124] = list("GTCATGCG")
+    # 135: REF=T (multiallelic SNVs T>C with high-AF carrier, T>G clean zero-ALT)
+    s1_list[131:139] = list("CGATCGTA")
+    # 150: REF=TC (1-bp deletion TC>T deleting C at 1-based 151)
+    s1_list[146:155] = list("ACGTCGTAC")
+    # 165: REF=T (2-bp insertion T>TGA after 1-based 165)
+    s1_list[162:170] = list("CGTACGTA")
+    # 180: REF=CA (co-located SNV C>T and 1-bp deletion CA>C at exact coordinate 180)
+    s1_list[177:185] = list("GTCATGCG")
+    # 195: REF=G (germline SNV G>A in D0 across multiple tumours + shared normal)
+    s1_list[192:200] = list("TAGCTAGC")
+    # 205: REF=C (somatic SNV C>A in T1 with StrandBias in same-donor replicate normal N1_b)
+    s1_list[202:208] = list("GTCATG")
+    # 212: REF=G (somatic SNV G>T in T1 with StrandBias in unrelated donor S5 -> contamination flag)
+    s1_list[209:216] = list("TAGCTAG")
+
+    # Pin deterministic local contexts on chr2 (Interval 3: 100..220, 1-based 101..220)
+    s2_list[117:123] = list("CGATCG")  # 120: REF=A (A>C in T2 vs LowPower N2)
+    s2_list[132:138] = list("CGATCG")  # 135: REF=A (A>G in T3 vs NoDepth N3)
+    s2_list[147:153] = list("ATCGAT")  # 150: REF=C (C>T in T4 vs StrandBias N4)
+    s2_list[162:168] = list("CGTCGA")  # 165: REF=T (T>G in unpaired T6)
+
+    seq1 = "".join(s1_list)
+    seq2 = "".join(s2_list)
+    ref = work / "ref.fa"
+    ref.write_text(f">chr1\n{seq1}\n>chr2\n{seq2}\n")
+    run(sam, "faidx", ref)
+
+    blocks = [
+        ("chr1", 100, 220),
+        ("chr1", 300, 420),
+        ("chr1", 500, 620),
+        ("chr2", 100, 220),
+        ("chr2", 300, 420),
+        ("chr2", 500, 620),
+    ]
+    bed = work / "panel.bed"
+    bed.write_text("".join(f"{c}\t{a}\t{b}\n" for c, a, b in blocks))
+
+    protected_chr1 = {120, 135, 150, 151, 165, 166, 180, 181, 195, 205, 212}
+    protected_chr2 = {120, 135, 150, 165}
+
+    def build_bam(name: str, dp_fn, snvs=(), indels=(), err_per_blk: int = 7):
+        """snvs: (chrom, pos1, alt_base, count, fwd_only)
+        indels: (chrom, pos1_anchor, kind['1D'|'2I'], ins_seq, count)"""
+        hdr = [
+            "@HD\tVN:1.6\tSO:coordinate",
+            f"@SQ\tSN:chr1\tLN:{len(seq1)}",
+            f"@SQ\tSN:chr2\tLN:{len(seq2)}",
+            f"@RG\tID:{name}\tSM:{name}",
+        ]
+        rows = list(hdr)
+        qid = 0
+        for b_idx, (chrom, a0, b0) in enumerate(blocks):
+            dp = dp_fn(chrom, a0)
+            if dp <= 0:
+                continue
+            fseq = seq1 if chrom == "chr1" else seq2
+            prot = protected_chr1 if chrom == "chr1" else protected_chr2
+            seg = list(fseq[a0:b0])
+            blk_indels = [x for x in indels if x[0] == chrom and a0 < x[1] <= b0]
+            blk_snvs = [x for x in snvs if x[0] == chrom and a0 < x[1] <= b0]
+
+            for ri in range(dp):
+                # Check if this read carries an indel (keep indel reads separate from SNV indices)
+                used_indel = None
+                cur_slot = dp - 1 - ri
+                for ic, ipos1, ikind, iseq, icnt in blk_indels:
+                    if cur_slot < icnt:
+                        used_indel = (ipos1, ikind, iseq)
+                        break
+                    cur_slot -= icnt
+
+                if used_indel is not None:
+                    ipos1, ikind, iseq = used_indel
+                    anchor_off = ipos1 - 1 - a0  # 0-based offset of anchor base inside [a0, b0)
+                    if ikind == "1D":
+                        left_len = anchor_off + 1
+                        right_len = (b0 - a0) - left_len - 1
+                        r_seq = "".join(seg[:left_len] + seg[left_len + 1 :])
+                        cigar = f"{left_len}M1D{right_len}M"
+                    else:
+                        left_len = anchor_off + 1
+                        right_len = (b0 - a0) - left_len
+                        r_seq = "".join(seg[:left_len]) + iseq + "".join(seg[left_len:])
+                        cigar = f"{left_len}M{len(iseq)}I{right_len}M"
+                    flag = 16 if (ri % 2 == 1) else 0
+                    rows.append(
+                        f"r_{name}_{qid}\t{flag}\t{chrom}\t{a0 + 1}\t60\t{cigar}\t*\t0\t0\t"
+                        f"{r_seq}\t{'I' * len(r_seq)}\tRG:Z:{name}"
+                    )
+                    qid += 1
+                    continue
+
+                arr = list(seg)
+                if err_per_blk > 0 and ri < err_per_blk:
+                    off = (17 * b_idx + 23 * ri + sum(ord(c) for c in name)) % 95 + 10
+                    if (a0 + off + 1) not in prot:
+                        arr[off] = {"A": "C", "C": "A", "G": "T", "T": "G"}[arr[off]]
+                force_fwd = False
+                for _, spos1, salt, scnt, sfwd in blk_snvs:
+                    if ri < scnt:
+                        arr[spos1 - 1 - a0] = salt
+                        if sfwd:
+                            force_fwd = True
+                rev = False if force_fwd else (ri % 2 == 1)
+                flag = 16 if rev else 0
+                r_seq = "".join(arr)
+                rows.append(
+                    f"r_{name}_{qid}\t{flag}\t{chrom}\t{a0 + 1}\t60\t{b0 - a0}M\t*\t0\t0\t"
+                    f"{r_seq}\t{'I' * len(r_seq)}\tRG:Z:{name}"
+                )
+                qid += 1
+        bam_p = work / f"{name}.bam"
+        run(sam, "view", "-b", "-o", bam_p, "-", stdin=("\n".join(rows) + "\n").encode())
+        run(sam, "index", bam_p)
+        return bam_p
+
+    def parse_vcf_full(txt: str):
+        hdrs = []
+        shdr = []
+        out_list = []
+        by_key = {}
+        for ln in txt.splitlines():
+            if ln.startswith("##"):
+                hdrs.append(ln)
+            elif ln.startswith("#CHROM"):
+                shdr = ln.split("\t")[9:]
+            elif ln:
+                c = ln.split("\t")
+                inf = {}
+                if c[7] != ".":
+                    for kv in c[7].split(";"):
+                        if "=" in kv:
+                            k, v = kv.split("=", 1)
+                            inf[k] = v
+                        else:
+                            inf[kv] = True
+                fkeys = c[8].split(":") if len(c) > 8 else []
+                smap = {sn: dict(zip(fkeys, sv.split(":"))) for sn, sv in zip(shdr, c[9:])}
+                rec = {
+                    "chrom": c[0],
+                    "pos": int(c[1]),
+                    "id": c[2],
+                    "ref": c[3],
+                    "alt": c[4],
+                    "qual": c[5],
+                    "filter": c[6],
+                    "info": inf,
+                    "format": c[8] if len(c) > 8 else "",
+                    "samples": smap,
+                    "raw": ln,
+                }
+                out_list.append(rec)
+                by_key[(c[0], int(c[1]), c[3], c[4])] = rec
+        return hdrs, out_list, by_key
+
+    # Construct multi-donor cohort exercising:
+    # - D0: shared normal N0 + tumours T0_a, T0_b, T0_c (T0_c has 0 depth on chr1:100-220)
+    # - D1: replicate normals N1_a, N1_b + tumour T1 (T1 omitted from --donor-map, merged via --pairs!)
+    # - D2: T2 + low-power normal N2_low (DP=32 on chr2:100-220)
+    # - D3: T3 + no-depth normal N3_nodp (DP=0 on chr2:100-220)
+    # - D4: T4 + strand-biased normal N4_sb (also 50% T>C carrier at chr1:135 in N4_sb & T4)
+    # - D5..D11: background donors, with D8 duplicated into 4 BAMs (S8_1..S8_4) and S9 noisy (err_per_blk=10)
+    # - D_UNP: unpaired tumour T6_unp (T6_unp\tNA)
+    bams = []
+    bams.append(build_bam("N0", lambda c, a: 200, snvs=[("chr1", 195, "A", 96, False)]))
+    bams.append(
+        build_bam(
+            "T0_a",
+            lambda c, a: 200,
+            snvs=[
+                ("chr1", 120, "C", 18, False),
+                ("chr1", 135, "C", 16, False),
+                ("chr1", 180, "T", 18, False),
+                ("chr1", 195, "A", 92, False),
+            ],
+            indels=[("chr1", 150, "1D", "", 18)],
+        )
+    )
+    bams.append(build_bam("T0_b", lambda c, a: 200, snvs=[("chr1", 135, "G", 16, False)]))
+    bams.append(build_bam("T0_c", lambda c, a: 0 if (c == "chr1" and a == 100) else 160))
+
+    bams.append(build_bam("N1_a", lambda c, a: 180))
+    bams.append(build_bam("N1_b", lambda c, a: 180, snvs=[("chr1", 205, "A", 14, True)]))
+    bams.append(
+        build_bam(
+            "T1",
+            lambda c, a: 200,
+            snvs=[("chr1", 205, "A", 18, False), ("chr1", 212, "T", 18, False)],
+            indels=[("chr1", 165, "2I", "GA", 18), ("chr1", 180, "1D", "", 18)],
+        )
+    )
+
+    bams.append(build_bam("N2_low", lambda c, a: 32 if (c == "chr2" and a == 100) else 180))
+    bams.append(build_bam("T2", lambda c, a: 200, snvs=[("chr2", 120, "C", 55, False)]))
+
+    bams.append(build_bam("N3_nodp", lambda c, a: 0 if (c == "chr2" and a == 100) else 180))
+    bams.append(build_bam("T3", lambda c, a: 200, snvs=[("chr2", 135, "G", 26, False)]))
+
+    bams.append(
+        build_bam(
+            "N4_sb",
+            lambda c, a: 200,
+            snvs=[("chr1", 135, "C", 100, False), ("chr2", 150, "T", 16, True)],
+        )
+    )
+    bams.append(
+        build_bam(
+            "T4",
+            lambda c, a: 200,
+            snvs=[("chr1", 135, "C", 100, False), ("chr2", 150, "T", 26, False)],
+        )
+    )
+
+    bams.append(build_bam("S5", lambda c, a: 200, snvs=[("chr1", 212, "T", 14, True)]))
+    bams.append(build_bam("S6", lambda c, a: 190))
+    bams.append(build_bam("S7", lambda c, a: 190))
+    for rep in range(1, 5):
+        bams.append(build_bam(f"S8_{rep}", lambda c, a: 120))
+    bams.append(build_bam("S9_noisy", lambda c, a: 220, err_per_blk=52))
+    bams.append(build_bam("S10", lambda c, a: 185, err_per_blk=22))
+    bams.append(build_bam("S11", lambda c, a: 185, err_per_blk=25))
+    bams.append(build_bam("T6_unp", lambda c, a: 200, snvs=[("chr2", 165, "G", 26, False)]))
+
+    # Donor map: maps N1_a & N1_b -> D1 (omitting T1 so --pairs merges T1 into D1) and S8_1..S8_4 -> D8
+    # (omitting D0, D2, D3, D4 pairs so --pairs merges each pair cleanly without redundant rows!)
+    dmap = work / "donors_m3.tsv"
+    dmap.write_text(
+        "SAMPLE\tDONOR\n"
+        "N1_a\tD1\n"
+        "N1_b\tD1\n"
+        "S8_1\tD8\n"
+        "S8_2\tD8\n"
+        "S8_3\tD8\n"
+        "S8_4\tD8\n"
+    )
+    pairs_f = work / "pairs_m3.tsv"
+    pairs_f.write_text(
+        "TUMOR\tNORMAL\n"
+        "T0_a\tN0\n"
+        "T0_b\tN0\n"
+        "T0_c\tN0\n"
+        "T1\tN1_a\n"
+        "T2\tN2_low\n"
+        "T3\tN3_nodp\n"
+        "T4\tN4_sb\n"
+        "T6_unp\tNA\n"
+    )
+    bg_normals = work / "bg_normals.txt"
+    bg_normals.write_text(
+        "\n".join(
+            [
+                "N0",
+                "N1_a",
+                "N1_b",
+                "N2_low",
+                "N3_nodp",
+                "N4_sb",
+                "S5",
+                "S6",
+                "S7",
+                "S8_1",
+                "S8_2",
+                "S8_3",
+                "S8_4",
+                "S9_noisy",
+                "S10",
+                "S11",
+            ]
+        )
+        + "\n"
+    )
+    # Distinct background biological donors = 12:
+    # {N0(D0), D1(N1_a+N1_b), N2_low, N3_nodp, N4_sb, S5, S6, S7, D8(S8_1..4), S9_noisy, S10, S11}
+
+    bg_pref = work / "m3_panel.bg"
+    p_mix = subprocess.run(
+        [
+            ns,
+            *map(
+                str,
+                [
+                    "call",
+                    "-f",
+                    ref,
+                    "-L",
+                    bed,
+                    "--model",
+                    "pg-lodo",
+                    "--min-pgq",
+                    "55",
+                    "--min-qval",
+                    "30",
+                    "--min-ao",
+                    "3",
+                    "--donor-map",
+                    dmap,
+                    "--pairs",
+                    pairs_f,
+                    "--bg-samples",
+                    bg_normals,
+                    "--export-bg-model",
+                    bg_pref,
+                    "-t",
+                    "4",
+                    *bams,
+                ],
+            ),
+        ],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    p_compat = subprocess.run(
+        [
+            ns,
+            *map(
+                str,
+                [
+                    "call",
+                    "-f",
+                    ref,
+                    "-L",
+                    bed,
+                    "--model",
+                    "compat",
+                    "--min-qval",
+                    "30",
+                    "--min-ao",
+                    "3",
+                    "--pairs",
+                    pairs_f,
+                    "-t",
+                    "4",
+                    *bams,
+                ],
+            ),
+        ],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    hdr_mix, list_mix, by_mix = parse_vcf_full(p_mix.stdout)
+    _, _, by_compat = parse_vcf_full(p_compat.stdout)
+
+    # --- 1. Mixed SNV (PG_LODO) + Indel (COMPAT) verification (Section 15 & Acceptance Test #4) ---
+    # Clean somatic SNV chr1:120 A>C
+    snv_120 = by_mix[("chr1", 120, "A", "C")]
+    assert snv_120["info"]["TYPE"] == "snv"
+    assert snv_120["info"]["MODEL"] == "PG_LODO"
+    assert "FIT" not in snv_120["info"]
+    assert "PG_CTX" in snv_120["info"] and "|" in snv_120["info"]["PG_PRIOR"]
+    assert "PGQ" in snv_120["samples"]["T0_a"] and "QVAL" not in snv_120["samples"]["T0_a"]
+    assert snv_120["samples"]["T0_a"]["STATUS"] == "SOMATIC"
+    # D0 (N0) is excluded once; D1 (2 BAMs) and D8 (4 BAMs) each count once -> 11 remaining donors!
+    assert int(snv_120["samples"]["T0_a"]["BG_DON"]) == 11
+    assert int(snv_120["samples"]["S8_1"]["BG_DON"]) == 11
+    # Duplicating D8 into 4 BAMs (4 * 120 = 480) excludes all 4 BAMs when scoring S8_1 vs N0 (200)
+    assert int(snv_120["samples"]["T0_a"]["BG_DP"]) - int(snv_120["samples"]["S8_1"]["BG_DP"]) == 480 - 200
+
+    # S_EXTRAP diagnostic flag on elevated-error sample S9_noisy
+    assert "S_EXTRAP" in snv_120["samples"]["S9_noisy"]["BG_STAT"].split("/")
+    assert float(snv_120["samples"]["S9_noisy"]["S_MULT"]) > 1.5
+
+    # Indel records: 1-bp deletion chr1:150 TC>T, 2-bp insertion chr1:165 T>TGA, and co-located chr1:180 CA>C
+    for ikey, exp_type, carrier in (
+        (("chr1", 150, "TC", "T"), "del", "T0_a"),
+        (("chr1", 165, "T", "TGA"), "ins", "T1"),
+        (("chr1", 180, "CA", "C"), "del", "T1"),
+    ):
+        irec = by_mix[ikey]
+        crec = by_compat[ikey]
+        assert irec["info"]["TYPE"] == exp_type
+        assert irec["info"]["MODEL"] == "COMPAT"
+        assert irec["info"]["FIT"] == crec["info"]["FIT"] == "COMPAT"
+        assert "PG_CTX" not in irec["info"] and "PG_PRIOR" not in irec["info"]
+        assert "PGQ" not in irec["samples"][carrier] and "BG_STAT" not in irec["samples"][carrier]
+        for snm in irec["samples"]:
+            assert irec["samples"][snm]["QVAL"] == crec["samples"][snm]["QVAL"]
+            assert irec["samples"][snm]["QVAL_minAF"] == crec["samples"][snm]["QVAL_minAF"]
+            assert irec["samples"][snm]["GT"] == crec["samples"][snm]["GT"]
+            assert irec["samples"][snm]["STATUS"] == crec["samples"][snm]["STATUS"]
+
+    # Co-located SNV chr1:180 C>T and deletion chr1:180 CA>C at exact same coordinate
+    snv_180 = by_mix[("chr1", 180, "C", "T")]
+    assert snv_180["info"]["MODEL"] == "PG_LODO" and snv_180["samples"]["T0_a"]["STATUS"] == "SOMATIC"
+    pos180_models = [r["info"]["MODEL"] for r in list_mix if r["chrom"] == "chr1" and r["pos"] == 180]
+    assert pos180_models == ["PG_LODO", "COMPAT"]
+
+    # --min-qval / --solver / --p-adjust control compat-scored indels without altering SNV PGQ
+    p_hi_qval = subprocess.run(
+        [
+            ns,
+            *map(
+                str,
+                [
+                    "call",
+                    "-f",
+                    ref,
+                    "-L",
+                    bed,
+                    "--model",
+                    "pg-lodo",
+                    "--min-pgq",
+                    "55",
+                    "--min-qval",
+                    "999",
+                    "--solver",
+                    "profile",
+                    "--p-adjust",
+                    "bh",
+                    "--min-ao",
+                    "3",
+                    "--donor-map",
+                    dmap,
+                    "--pairs",
+                    pairs_f,
+                    "--bg-samples",
+                    bg_normals,
+                    *bams,
+                ],
+            ),
+        ],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    _, _, by_hi_qval = parse_vcf_full(p_hi_qval.stdout)
+    assert ("chr1", 150, "TC", "T") not in by_hi_qval
+    assert ("chr1", 165, "T", "TGA") not in by_hi_qval
+    assert by_hi_qval[("chr1", 120, "A", "C")]["samples"]["T0_a"]["PGQ"] == snv_120["samples"]["T0_a"]["PGQ"]
+
+    # --- 2. Biological donor safeguards, paired STATUS, and discrete power (Sections 16 & 17) ---
+    # Shared normal N0 with 3 tumours: T0_a (Positive -> GERMLINE_CONFIRMED),
+    # T0_b (Negative -> GERMLINE_UNCONFIRMED), T0_c (NoDepth -> GERMLINE_UNCONFIRMABLE)
+    germ_195 = by_mix[("chr1", 195, "G", "A")]["samples"]
+    assert germ_195["T0_a"]["STATUS"] == "GERMLINE_CONFIRMED"
+    assert germ_195["T0_b"]["STATUS"] == "GERMLINE_UNCONFIRMED"
+    assert germ_195["T0_c"]["FT"] == "NoDepth" and germ_195["T0_c"]["STATUS"] == "GERMLINE_UNCONFIRMABLE"
+    assert germ_195["N0"]["STATUS"] == "GERMLINE_CONFIRMED"
+
+    # Replicated normal N1_b (same donor D1 as T1 via --donor-map + --pairs union-find):
+    # T1 excludes BOTH N1_a (180) and N1_b (180), and N1_b's StrandBias does NOT flag cross-sample contamination!
+    som_205 = by_mix[("chr1", 205, "C", "A")]["samples"]
+    assert int(som_205["T1"]["BG_DON"]) == 11
+    assert int(snv_120["samples"]["T0_a"]["BG_DP"]) - int(som_205["T1"]["BG_DP"]) == (180 + 180) - 200
+    assert som_205["N1_b"]["FT"] == "StrandBias"
+    assert som_205["T1"]["STATUS"] == "SOMATIC"
+
+    # Unrelated donor S5 carrying StrandBias DOES trigger POSSIBLE_CONTAMINATION_FROM_S5
+    som_212 = by_mix[("chr1", 212, "G", "T")]["samples"]
+    assert som_212["S5"]["FT"] == "StrandBias"
+    assert som_212["T1"]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_S5"
+
+    # Uninterpretable matched normals MUST NEVER produce SOMATIC:
+    # (a) LowPower matched normal N2_low: at --min-pgq 55, DP=32 has QVAL_minAF ~ 130 (SOMATIC);
+    # raising --min-pgq to 200 puts 0 < QVAL_minAF < min_pgq on N2_low while T2 (55/200) stays Positive -> LowPower + UNKNOWN!
+    r_okp = by_mix[("chr2", 120, "A", "C")]["samples"]
+    n2_pwr = float(r_okp["N2_low"]["QVAL_minAF"])
+    t2_pgq = float(r_okp["T2"]["PGQ"])
+    assert 55.0 < n2_pwr < 200.0 < t2_pgq
+    assert r_okp["N2_low"]["FT"] == "PASS" and r_okp["T2"]["STATUS"] == "SOMATIC"
+    p_lowp = subprocess.run(
+        [
+            ns,
+            *map(
+                str,
+                [
+                    "call",
+                    "-f",
+                    ref,
+                    "-r",
+                    "chr2:120-120",
+                    "--no-indels",
+                    "--model",
+                    "pg-lodo",
+                    "--min-pgq",
+                    "200",
+                    "--min-ao",
+                    "3",
+                    "--donor-map",
+                    dmap,
+                    "--pairs",
+                    pairs_f,
+                    "--bg-model",
+                    bg_pref,
+                    *bams,
+                ],
+            ),
+        ],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    _, _, by_lowp = parse_vcf_full(p_lowp.stdout)
+    r_lowp = by_lowp[("chr2", 120, "A", "C")]["samples"]
+    assert r_lowp["N2_low"]["FT"] == "LowPower"
+    assert float(r_lowp["N2_low"]["QVAL_minAF"]) == n2_pwr
+    assert r_lowp["T2"]["FT"] == "PASS" and r_lowp["T2"]["STATUS"] == "UNKNOWN"
+    assert r_lowp["N2_low"]["STATUS"] == "UNKNOWN"
+
+    # (b) NoDepth matched normal N3_nodp (DP=0 -> FT=NoDepth, QVAL_minAF=0 -> UNKNOWN)
+    r_nodp = by_mix[("chr2", 135, "A", "G")]["samples"]
+    assert r_nodp["N3_nodp"]["FT"] == "NoDepth" and float(r_nodp["N3_nodp"]["QVAL_minAF"]) == 0.0
+    assert r_nodp["T3"]["FT"] == "PASS" and r_nodp["T3"]["STATUS"] == "UNKNOWN"
+
+    # (c) StrandBias matched normal N4_sb (FT=StrandBias -> UNKNOWN)
+    r_sbn = by_mix[("chr2", 150, "C", "T")]["samples"]
+    assert r_sbn["N4_sb"]["FT"] == "StrandBias"
+    assert r_sbn["T4"]["FT"] == "PASS" and r_sbn["T4"]["STATUS"] == "UNKNOWN"
+
+    # (d) Unpaired tumour T6_unp (paired with NA -> UNKNOWN)
+    r_unp = by_mix[("chr2", 165, "T", "G")]["samples"]
+    assert r_unp["T6_unp"]["FT"] == "PASS" and r_unp["T6_unp"]["STATUS"] == "UNKNOWN"
+
+    # (e) Insufficient background after LODO donor exclusion (3 background donors {N0, S5, S6}, --min-bg-donors 3):
+    # Excluding D0 drops T0_a & N0 to BG_DON=2 < 3 -> InsufficientBg, PGQ=., QVAL_minAF=0, never SOMATIC!
+    bg3 = work / "bg3.txt"
+    bg3.write_text("N0\nS5\nS6\n")
+    p_insuff = subprocess.run(
+        [
+            ns,
+            *map(
+                str,
+                [
+                    "call",
+                    "-f",
+                    ref,
+                    "-L",
+                    bed,
+                    "--no-indels",
+                    "--model",
+                    "pg-lodo-m2",
+                    "--min-pgq",
+                    "25",
+                    "--min-ao",
+                    "3",
+                    "--donor-map",
+                    dmap,
+                    "--pairs",
+                    pairs_f,
+                    "--bg-samples",
+                    bg3,
+                    *bams,
+                ],
+            ),
+        ],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    _, _, by_insuff = parse_vcf_full(p_insuff.stdout)
+    r_ib = by_insuff[("chr1", 120, "A", "C")]
+    assert r_ib["filter"] == "InsufficientBg"
+    assert int(r_ib["samples"]["T0_a"]["BG_DON"]) == 2
+    assert r_ib["samples"]["T0_a"]["FT"] == "InsufficientBg"
+    assert r_ib["samples"]["T0_a"]["PGQ"] == "."
+    assert float(r_ib["samples"]["T0_a"]["QVAL_minAF"]) == 0.0
+    assert r_ib["samples"]["T0_a"]["STATUS"] == "."
+    # Meanwhile T1 (donor D1, not in {N0, S5, S6}) still sees all 3 background donors -> SOMATIC!
+    assert int(by_insuff[("chr1", 205, "C", "A")]["samples"]["T1"]["BG_DON"]) == 3
+    assert by_insuff[("chr1", 205, "C", "A")]["samples"]["T1"]["STATUS"] == "SOMATIC"
+
+    # BCF (-Ob) round-trip of mixed SNV+indel call output through bcftools view
+    mixed_bcf = work / "mixed_call.bcf"
+    run(
+        ns,
+        "call",
+        "-f",
+        ref,
+        "-L",
+        bed,
+        "-Ob",
+        "-o",
+        mixed_bcf,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--min-qval",
+        "30",
+        "--min-ao",
+        "3",
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        "--bg-samples",
+        bg_normals,
+        *bams,
+    )
+    bcf_txt = run(bcf, "view", mixed_bcf).decode()
+    _, _, by_bcf = parse_vcf_full(bcf_txt)
+    assert by_bcf[("chr1", 120, "A", "C")]["samples"]["T0_a"] == snv_120["samples"]["T0_a"]
+    assert by_bcf[("chr1", 150, "TC", "T")]["samples"]["T0_a"] == by_mix[("chr1", 150, "TC", "T")]["samples"]["T0_a"]
+
+    # --- 3. Multiallelic Number=A schema & needlestack annotate PG integration (Sections 18 & 19) ---
+    # Extract exact call records at chr1:135 (T>C has N4_sb high-AF carrier excluded -> BG_DON=10;
+    # T>G has clean zero-ALT background -> BG_DON=11)
+    call_135_c = by_mix[("chr1", 135, "T", "C")]
+    call_135_g = by_mix[("chr1", 135, "T", "G")]
+    assert int(call_135_c["samples"]["T0_a"]["BG_DON"]) == 10
+    assert "BG_CARRIERS_EXCLUDED" in call_135_c["samples"]["T0_a"]["BG_STAT"].split("/")
+    assert int(call_135_g["samples"]["T0_b"]["BG_DON"]) == 11
+    assert "BG_CARRIERS_EXCLUDED" not in call_135_g["samples"]["T0_b"]["BG_STAT"].split("/")
+
+    # Build a variant-only VCF with upstream QUAL, FILTER, ID, INFO/AF, INFO/UPSTREAM_NOTE, GT:DP:AD:GQ
+    # containing:
+    #   Row 1: biallelic SNV chr1:120 A>C
+    #   Row 2: unsplit multiallelic SNV chr1:135 T>C,G (different BG_DON and BG_STAT per ALT!)
+    #   Row 3: pure deletion chr1:150 TC>T (COMPAT)
+    #   Row 4: unsplit mixed SNV + deletion chr1:180 CA>TA,C (PG_LODO,COMPAT on one record!)
+    s_names = [
+        "N0",
+        "T0_a",
+        "T0_b",
+        "T0_c",
+        "N1_a",
+        "N1_b",
+        "T1",
+        "N2_low",
+        "T2",
+        "N3_nodp",
+        "T3",
+        "N4_sb",
+        "T4",
+        "S5",
+        "S6",
+        "S7",
+        "S8_1",
+        "S8_2",
+        "S8_3",
+        "S8_4",
+        "S9_noisy",
+        "S10",
+        "S11",
+        "T6_unp",
+    ]
+
+    def fmt_cell_from_calls(s_nm: str, recs_for_alts):
+        dps = [int(r["samples"][s_nm]["DP"]) for r in recs_for_alts]
+        dp_v = max(dps)
+        if dp_v == 0:
+            return "./.:0:" + ",".join(["0"] * (len(recs_for_alts) + 1)) + ":."
+        aos = [int(r["samples"][s_nm]["AO"]) for r in recs_for_alts]
+        ro_v = max(0, dp_v - sum(aos))
+        gt_v = "0/1" if any(a > 0 for a in aos) else "0/0"
+        return f"{gt_v}:{dp_v}:{ro_v}," + ",".join(map(str, aos)) + ":99"
+
+    ann_hdr = (
+        "##fileformat=VCFv4.3\n"
+        f"##contig=<ID=chr1,length={len(seq1)}>\n"
+        f"##contig=<ID=chr2,length={len(seq2)}>\n"
+        '##FILTER=<ID=UpstreamPass,Description="Upstream caller filter">\n'
+        '##INFO=<ID=AF,Number=A,Type=Float,Description="Upstream allele frequency">\n'
+        '##INFO=<ID=UPSTREAM_NOTE,Number=1,Type=String,Description="Preserved upstream tag">\n'
+        '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths">\n'
+        '##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Upstream genotype quality">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t" + "\t".join(s_names) + "\n"
+    )
+    ann_rows = [
+        "chr1\t120\trs120\tA\tC\t111.5\tUpstreamPass\tAF=0.01;UPSTREAM_NOTE=keep1\tGT:DP:AD:GQ\t"
+        + "\t".join(fmt_cell_from_calls(s, [snv_120]) for s in s_names),
+        "chr1\t135\trs135\tT\tC,G\t222.25\tPASS\tAF=0.05,0.01;UPSTREAM_NOTE=keep2\tGT:DP:AD:GQ\t"
+        + "\t".join(fmt_cell_from_calls(s, [call_135_c, call_135_g]) for s in s_names),
+        "chr1\t150\trs150\tTC\tT\t77.0\tPASS\tAF=0.02;UPSTREAM_NOTE=keep3\tGT:DP:AD:GQ\t"
+        + "\t".join(fmt_cell_from_calls(s, [by_mix[("chr1", 150, "TC", "T")]]) for s in s_names),
+        "chr1\t180\trs180\tCA\tTA,C\t333.75\tUpstreamPass\tAF=0.02,0.02;UPSTREAM_NOTE=keep4\tGT:DP:AD:GQ\t"
+        + "\t".join(
+            fmt_cell_from_calls(s, [snv_180, by_mix[("chr1", 180, "CA", "C")]]) for s in s_names
+        ),
+    ]
+    var_vcf = work / "variants_only.vcf"
+    var_vcf.write_text(ann_hdr + "\n".join(ann_rows) + "\n")
+
+    # Fast failures on needlestack annotate --model pg-lodo* (Acceptance Test #3)
+    no_counts_pref = work / "nocounts.bg"
+    shutil.copyfile(work / "m3_panel.bg.json", work / "nocounts.bg.json")
+    wrong_len_vcf = work / "wrong_len.vcf"
+    wrong_len_vcf.write_text(
+        (ann_hdr + ann_rows[0] + "\n").replace(f"length={len(seq1)}", "length=99999")
+    )
+    wrong_ref_vcf = work / "wrong_ref.vcf"
+    wrong_ref_vcf.write_text((ann_hdr + ann_rows[0] + "\n").replace("\tA\tC\t", "\tG\tC\t"))
+    ext_var_vcf = work / "ext_var.vcf"
+    ext_var_vcf.write_text(
+        (ann_hdr + ann_rows[0] + "\n").replace("\tT0_a\t", "\tEXT_NEW_SAMPLE\t")
+    )
+    # Also test a >500-site sparse variant-only VCF (isolated variants every 10 bp across chr1+chr2)
+    sparse_600_ref = work / "sparse600.fa"
+    s600_seq = "ACGT" * 2000  # 8000 bp
+    sparse_600_ref.write_text(f">chr1\n{s600_seq}\n")
+    run(sam, "faidx", sparse_600_ref)
+    s600_rows = [
+        "##fileformat=VCFv4.3",
+        "##contig=<ID=chr1,length=8000>",
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">',
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="AD">',
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\tS2\tS3\tS4",
+    ]
+    for k_i in range(600):
+        p1 = 1 + k_i * 10
+        rb = s600_seq[p1 - 1]
+        ab = "C" if rb != "C" else "A"
+        s600_rows.append(
+            f"chr1\t{p1}\t.\t{rb}\t{ab}\t.\tPASS\t.\tDP:AD\t200:190,10\t200:200,0\t200:200,0\t200:200,0"
+        )
+    sparse_600_vcf = work / "sparse_600_variants.vcf"
+    sparse_600_vcf.write_text("\n".join(s600_rows) + "\n")
+
+    for bad_ann in (
+        ["annotate", "--model", "pg-lodo", "--min-pgq", "40", "--bg-model", bg_pref, var_vcf],  # no -f
+        ["annotate", "-f", ref, "--model", "pg-lodo", "--bg-model", bg_pref, var_vcf],  # no --min-pgq
+        ["annotate", "-f", ref, "--model", "pg-lodo", "--min-pgq", "40", var_vcf],  # variant-only without --bg-model
+        ["annotate", "-f", ref, "--model", "pg-lodo", "--min-pgq", "40", "--all-sites", var_vcf],  # <500 VCF claiming --all-sites
+        ["annotate", "-f", sparse_600_ref, "--model", "pg-lodo-m2", "--min-pgq", "40", "--all-sites", sparse_600_vcf],  # 600 isolated variants claiming --all-sites
+        ["annotate", "-f", ref, "--model", "pg-lodo", "--min-pgq", "40", "--bg-model", no_counts_pref, var_vcf],  # missing .counts.gz
+        ["annotate", "-f", ref, "--model", "pg-lodo", "--min-pgq", "40", "--bg-model", bg_pref, wrong_len_vcf],  # contig length mismatch
+        ["annotate", "-f", ref, "--model", "pg-lodo", "--min-pgq", "40", "--bg-model", bg_pref, wrong_ref_vcf],  # REF base mismatch
+        ["annotate", "-f", ref, "--model", "pg-lodo", "--min-pgq", "40", "--bg-model", bg_pref, ext_var_vcf],  # unlisted external sample on variant-only VCF under pg-lodo
+        ["annotate", "-f", ref, "--model", "pg-lodo", "--min-pgq", "40", "--bg-model", bg_pref, "--no-indels", var_vcf],  # call-only flag
+    ):
+        unwritten = work / "must_not_create.vcf"
+        r_bad = subprocess.run(
+            [ns, *map(str, [*bad_ann, "-o", unwritten])], text=True, capture_output=True
+        )
+        assert r_bad.returncode != 0, f"expected failure for {bad_ann}"
+        assert not unwritten.exists()
+
+    # External unlisted sample on variant-only VCF succeeds under fixed-multiplier --model pg-lodo-m2!
+    m2_bg_pref = work / "m3_panel_m2.bg"
+    run(
+        ns,
+        "call",
+        "-f",
+        ref,
+        "-L",
+        bed,
+        "--no-indels",
+        "--model",
+        "pg-lodo-m2",
+        "--min-pgq",
+        "40",
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        "--bg-samples",
+        bg_normals,
+        "--export-bg-model",
+        m2_bg_pref,
+        *bams,
+    )
+    ext_m2_out = run(
+        ns,
+        "annotate",
+        "-f",
+        ref,
+        "--model",
+        "pg-lodo-m2",
+        "--min-pgq",
+        "40",
+        "--bg-model",
+        m2_bg_pref,
+        ext_var_vcf,
+    ).decode()
+    _, _, by_ext_m2 = parse_vcf_full(ext_m2_out)
+    assert int(by_ext_m2[("chr1", 120, "A", "C")]["samples"]["EXT_NEW_SAMPLE"]["BG_DON"]) == 12
+    assert float(by_ext_m2[("chr1", 120, "A", "C")]["samples"]["EXT_NEW_SAMPLE"]["PGQ"]) > 50.0
+
+    # Positive annotate --model pg-lodo --bg-model in both VCFv4.3 and BCF (-Ob -> bcftools view)
+    ann_vcf_txt = run(
+        ns,
+        "annotate",
+        "-f",
+        ref,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--bg-model",
+        bg_pref,
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        "-t",
+        "2",
+        var_vcf,
+    ).decode()
+    ann_bcf_path = work / "ann_out.bcf"
+    run(
+        ns,
+        "annotate",
+        "-f",
+        ref,
+        "-Ob",
+        "-o",
+        ann_bcf_path,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--bg-model",
+        bg_pref,
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        "-t",
+        "2",
+        var_vcf,
+    )
+    ann_bcf_txt = run(bcf, "view", ann_bcf_path).decode()
+    _, _, by_ann = parse_vcf_full(ann_vcf_txt)
+    _, _, by_ann_bcf = parse_vcf_full(ann_bcf_txt)
+
+    # Verify upstream preservation & exact 0-ULP parity with needlestack call across VCF and BCF!
+    a120 = by_ann[("chr1", 120, "A", "C")]
+    assert a120["id"] == "rs120" and a120["qual"] == "111.5" and a120["filter"] == "UpstreamPass"
+    assert a120["info"]["AF"] == "0.01" and a120["info"]["UPSTREAM_NOTE"] == "keep1"
+    assert a120["info"]["MODEL"] == "PG_LODO" and "FIT" not in a120["info"]
+    assert a120["info"]["PG_CTX"] == snv_120["info"]["PG_CTX"]
+    assert a120["info"]["PG_PRIOR"] == snv_120["info"]["PG_PRIOR"]
+    for s in s_names:
+        assert a120["samples"][s]["GQ"] == ("99" if int(a120["samples"][s]["DP"]) > 0 else ".")
+        for k_f in ("PGQ", "S_MULT", "BG_DON", "BG_DP", "BG_AO", "BG_STAT"):
+            assert a120["samples"][s][k_f] == snv_120["samples"][s][k_f]
+            assert by_ann_bcf[("chr1", 120, "A", "C")]["samples"][s][k_f] == snv_120["samples"][s][k_f]
+
+    # Multiallelic SNV record chr1:135 T>C,G: Number=A parity per allele in VCF and BCF
+    a135 = by_ann[("chr1", 135, "T", "C,G")]
+    a135_b = by_ann_bcf[("chr1", 135, "T", "C,G")]
+    assert a135["info"]["MODEL"] == "PG_LODO,PG_LODO"
+    assert a135["info"]["PG_CTX"] == f"{call_135_c['info']['PG_CTX']},{call_135_g['info']['PG_CTX']}"
+    assert a135["info"]["PG_PRIOR"] == f"{call_135_c['info']['PG_PRIOR']},{call_135_g['info']['PG_PRIOR']}"
+    for s in ("T0_a", "T0_b", "N0", "N4_sb", "S9_noisy"):
+        for k_f in ("PGQ", "S_MULT", "BG_DON", "BG_DP", "BG_AO", "BG_STAT"):
+            exp_pair = f"{call_135_c['samples'][s][k_f]},{call_135_g['samples'][s][k_f]}"
+            assert a135["samples"][s][k_f] == exp_pair
+            assert a135_b["samples"][s][k_f] == exp_pair
+
+    # Mixed SNV + deletion multiallelic record chr1:180 CA>TA,C: MODEL=PG_LODO,COMPAT & FIT=.,COMPAT
+    a180 = by_ann[("chr1", 180, "CA", "TA,C")]
+    a180_b = by_ann_bcf[("chr1", 180, "CA", "TA,C")]
+    del_180 = by_mix[("chr1", 180, "CA", "C")]
+    assert a180["info"]["MODEL"] == "PG_LODO,COMPAT" and a180_b["info"]["MODEL"] == "PG_LODO,COMPAT"
+    assert a180["info"]["FIT"] == ".,COMPAT" and a180_b["info"]["FIT"] == ".,COMPAT"
+    assert a180["info"]["PG_CTX"] == f"{snv_180['info']['PG_CTX']},."
+    assert a180["info"]["PG_PRIOR"] == f"{snv_180['info']['PG_PRIOR']},."
+    assert a180["samples"]["T0_a"]["PGQ"] == f"{snv_180['samples']['T0_a']['PGQ']},."
+    assert a180_b["samples"]["T0_a"]["PGQ"] == f"{snv_180['samples']['T0_a']['PGQ']},."
+    assert a180["samples"]["T1"]["QVAL"].startswith(".,")
+    assert float(a180["samples"]["T1"]["QVAL"].split(",")[1]) > 40.0
+    assert a180["samples"]["T0_a"]["BG_STAT"] == f"{snv_180['samples']['T0_a']['BG_STAT']},."
+    assert a180_b["samples"]["T0_a"]["BG_STAT"] == f"{snv_180['samples']['T0_a']['BG_STAT']},."
+
+    # Split vs unsplit parity via bcftools norm -m -any
+    split_vcf_bytes = run(bcf, "norm", "-m", "-any", var_vcf)
+    split_ann_txt = run(
+        ns,
+        "annotate",
+        "-f",
+        ref,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--bg-model",
+        bg_pref,
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        "-",
+        stdin=split_vcf_bytes,
+    ).decode()
+    _, _, by_split_ann = parse_vcf_full(split_ann_txt)
+    for s in s_names:
+        assert (
+            by_split_ann[("chr1", 135, "T", "C")]["samples"][s]["PGQ"]
+            == a135["samples"][s]["PGQ"].split(",")[0]
+        )
+        assert (
+            by_split_ann[("chr1", 135, "T", "G")]["samples"][s]["PGQ"]
+            == a135["samples"][s]["PGQ"].split(",")[1]
+        )
+        assert (
+            by_split_ann[("chr1", 180, "CA", "C")]["samples"][s]["QVAL"]
+            == a180["samples"][s]["QVAL"].split(",")[1]
+        )
+
+    # --- 4. Live multi-donor --all-sites VCF annotation without --bg-model (Section 19) ---
+    # First obtain exact per-position counts across all 720 panel bases via --all-snvs call, then emit
+    # an all-sites VCF combining monomorphic ALT=. (DP-only) & ALT=<*> rows with variant rows!
+    p_allsites_call = subprocess.run(
+        [
+            ns,
+            *map(
+                str,
+                [
+                    "call",
+                    "-f",
+                    ref,
+                    "-L",
+                    bed,
+                    "--no-indels",
+                    "--all-snvs",
+                    "--model",
+                    "pg-lodo",
+                    "--min-pgq",
+                    "55",
+                    "--min-ao",
+                    "3",
+                    "--donor-map",
+                    dmap,
+                    "--pairs",
+                    pairs_f,
+                    "--bg-samples",
+                    bg_normals,
+                    *bams,
+                ],
+            ),
+        ],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    _, list_all_call, _ = parse_vcf_full(p_allsites_call.stdout)
+    by_coord = {}
+    for r in list_all_call:
+        by_coord.setdefault((r["chrom"], r["pos"]), []).append(r)
+
+    all_sites_lines = [ann_hdr.rstrip("\n")]
+    for (chrom, pos1), rlist in sorted(
+        by_coord.items(), key=lambda kv: (0 if kv[0][0] == "chr1" else 1, kv[0][1])
+    ):
+        ref_b = rlist[0]["ref"]
+        active_alts = [r for r in rlist if int(r["info"]["AO"]) > 0]
+        if not active_alts:
+            # Exercise both monomorphic ALT=. (DP-only!) and gVCF-style ALT=<*> rows
+            if pos1 % 2 == 0:
+                cells = []
+                for s in s_names:
+                    dp_v = int(rlist[0]["samples"][s]["DP"])
+                    cells.append(f"./.:{dp_v}" if dp_v == 0 else f"0/0:{dp_v}")
+                all_sites_lines.append(
+                    f"{chrom}\t{pos1}\t.\t{ref_b}\t.\t.\tPASS\t.\tGT:DP\t" + "\t".join(cells)
+                )
+            else:
+                cells = []
+                for s in s_names:
+                    dp_v = int(rlist[0]["samples"][s]["DP"])
+                    cells.append("./.:0:0,0:." if dp_v == 0 else f"0/0:{dp_v}:{dp_v},0:99")
+                all_sites_lines.append(
+                    f"{chrom}\t{pos1}\t.\t{ref_b}\t<*>\t.\tPASS\t.\tGT:DP:AD:GQ\t"
+                    + "\t".join(cells)
+                )
+        else:
+            alt_str = ",".join(r["alt"] for r in active_alts)
+            cells = [fmt_cell_from_calls(s, active_alts) for s in s_names]
+            all_sites_lines.append(
+                f"{chrom}\t{pos1}\t.\t{ref_b}\t{alt_str}\t50.0\tPASS\tUPSTREAM_NOTE=allsites\tGT:DP:AD:GQ\t"
+                + "\t".join(cells)
+            )
+    allsites_vcf = work / "panel_allsites.vcf"
+    allsites_vcf.write_text("\n".join(all_sites_lines) + "\n")
+
+    allsites_exp_bg = work / "allsites_exported.bg"
+    allsites_ann_txt = run(
+        ns,
+        "annotate",
+        "-f",
+        ref,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--all-sites",
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        "--bg-samples",
+        bg_normals,
+        "--export-bg-model",
+        allsites_exp_bg,
+        "-t",
+        "4",
+        allsites_vcf,
+    ).decode()
+    _, _, by_as_ann = parse_vcf_full(allsites_ann_txt)
+    as_120 = by_as_ann[("chr1", 120, "A", "C")]
+    assert as_120["info"]["UPSTREAM_NOTE"] == "allsites"
+    for s in s_names:
+        for k_f in ("PGQ", "S_MULT", "BG_DON", "BG_DP", "BG_AO", "BG_STAT"):
+            assert as_120["samples"][s][k_f] == snv_120["samples"][s][k_f]
+
+    # Reload the --all-sites-exported --bg-model on variant-only VCF (regression for sorted sparse bg alts)
+    # AND reload a call-exported -Q 25 --overlap-mode discard-discordant --bg-model in annotate!
+    reloaded_from_as = run(
+        ns,
+        "annotate",
+        "-f",
+        ref,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--bg-model",
+        allsites_exp_bg,
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        var_vcf,
+    ).decode()
+    _, _, by_rel_as = parse_vcf_full(reloaded_from_as)
+    assert by_rel_as[("chr1", 135, "T", "C,G")]["samples"]["T0_a"]["PGQ"] == a135["samples"]["T0_a"]["PGQ"]
+
+    q25_bg = work / "q25_modeb.bg"
+    run(
+        ns,
+        "call",
+        "-f",
+        ref,
+        "-L",
+        bed,
+        "-Q",
+        "25",
+        "--overlap-mode",
+        "discard-discordant",
+        "--no-indels",
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        "--bg-samples",
+        bg_normals,
+        "--export-bg-model",
+        q25_bg,
+        *bams,
+    )
+    q25_ann = run(
+        ns,
+        "annotate",
+        "-f",
+        ref,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--bg-model",
+        q25_bg,
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        var_vcf,
+    ).decode()
+    _, _, by_q25_ann = parse_vcf_full(q25_ann)
+    assert by_q25_ann[("chr1", 120, "A", "C")]["samples"]["T0_a"]["PGQ"] == snv_120["samples"]["T0_a"]["PGQ"]
+
+
 if __name__ == "__main__":
     test_sparse()
     test_split_depth()
@@ -2360,3 +3445,4 @@ if __name__ == "__main__":
         test_v2_contracts(Path(folder))
         test_overlap_modes(Path(folder))
         test_pg_lodo_engine(Path(folder))
+        test_pg_integration(Path(folder))

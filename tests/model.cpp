@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <boost/math/special_functions/beta.hpp>
 #include <boost/math/special_functions/gamma.hpp>
 #include <boost/multiprecision/cpp_dec_float.hpp>
 #include <cmath>
@@ -1068,6 +1069,99 @@ int main() {
                        f00.s_bg_lib == base_f00.s_bg_lib,
                    "0-ULP invariance of trained fold (0, 0) to held-out donor/block/non-bg changes");
         }
+    }
+
+    // 9. Milestone 3 discrete first-percentile detection power (FORMAT/QVAL_minAF)
+    {
+        // Exact discrete Binomial CDF crossing at 0.01 (no continuous approximation)
+        const int dp = 1000;
+        expect(pg::discrete_alt_p01_count(dp, 0.01, 0.1) == 3,
+               "Binomial(1000, 0.01) discrete 1st percentile is y=3");
+        // Solve exact af* where P(Y <= 3 | Binomial(1000, af*)) == 0.01 via bisection
+        double lo_af = 0.009, hi_af = 0.012;
+        for (int it = 0; it < 64; ++it) {
+            double mid_af = 0.5 * (lo_af + hi_af);
+            double cdf3 = boost::math::ibetac(4.0, double(dp - 3), mid_af);
+            if (cdf3 >= 0.01)
+                lo_af = mid_af;
+            else
+                hi_af = mid_af;
+        }
+        expect(pg::discrete_alt_p01_count(dp, lo_af * (1.0 - 1e-9), 0.1) == 3 &&
+                   pg::discrete_alt_p01_count(dp, hi_af * (1.0 + 1e-9), 0.1) == 4,
+               "exact discrete Binomial 0.01 quantile boundary step");
+
+        // Exact heterozygous Beta-Binomial normal quantile (af < 0) across depths and sigmas
+        for (int ndp : {50, 500, 5000}) {
+            for (double nsig : {0.05, 0.1, 0.25}) {
+                int y01 = pg::discrete_alt_p01_count(ndp, -1.0, nsig);
+                double p_bb = 1.0 / (1.0 + nsig * 0.5 * double(ndp));
+                double cdf_at = boost::math::ibeta(1.0 / nsig, double(y01 + 1), p_bb);
+                double cdf_prev =
+                    y01 > 0 ? boost::math::ibeta(1.0 / nsig, double(y01), p_bb) : 0.0;
+                expect(cdf_prev < 0.01 && cdf_at >= 0.01,
+                       "exact Beta-Binomial 0.01 quantile boundary for matched normal");
+            }
+        }
+
+        // Eligibility gates: dp == 0, dp < min_dp, y01 < min_ao, y01/dp < min_af, insufficient_bg
+        Options popt;
+        popt.min_dp = 30;
+        popt.min_ao = 3;
+        popt.min_af = 0.0;
+        pg::AlleleSampleScore sc_ok;
+        sc_ok.s_mult = 1.25;
+        sc_ok.bg_don = 12;
+        sc_ok.bg_dp = 60000;
+        sc_ok.bg_ao = 1;
+        sc_ok.insufficient_bg = false;
+        sc_ok.post_alpha = 0.35 + 1.0;
+        sc_ok.post_beta = 15000.0 + 60000.0;
+
+        expect(pg::sample_pg_power(0, 0.01, 0.1, popt, sc_ok) == 0.0, "zero depth gives zero power");
+        expect(pg::sample_pg_power(29, 0.5, 0.1, popt, sc_ok) == 0.0,
+               "dp < min_dp gives zero power");
+        expect(pg::sample_pg_power(500, 0.01, 0.1, popt, sc_ok) == 0.0,
+               "y01=1 < min_ao=3 gives zero power");
+        expect(pg::sample_pg_power(1000, 0.01, 0.1, popt, sc_ok) > 0.0,
+               "y01=3 >= min_ao=3 gives positive power");
+
+        Options popt_af = popt;
+        popt_af.min_af = 0.004;
+        expect(pg::sample_pg_power(1000, 0.01, 0.1, popt_af, sc_ok) == 0.0,
+               "y01/dp = 0.003 < min_af = 0.004 gives zero power");
+
+        pg::AlleleSampleScore sc_insuff = sc_ok;
+        sc_insuff.insufficient_bg = true;
+        expect(pg::sample_pg_power(5000, 0.05, 0.1, popt, sc_insuff) == 0.0,
+               "insufficient background gives zero power");
+
+        // Small VAFs and extreme depths (200k @ 0.05%, 500k @ 0.025%, 1M @ 1%) stay finite and exact
+        for (auto [edp, eaf] : std::vector<std::pair<int, double>>{
+                 {200000, 0.0005}, {500000, 0.00025}, {1000000, 0.01}}) {
+            int y01 = pg::discrete_alt_p01_count(edp, eaf, 0.1);
+            double pw = pg::sample_pg_power(edp, eaf, 0.1, popt, sc_ok);
+            double ref_pw =
+                pg::predictive_pgq(y01, double(edp) * sc_ok.s_mult, 0, sc_ok.post_beta,
+                                   sc_ok.post_alpha, 0.0);
+            expect(std::isfinite(pw) && pw > 40.0 && pw == ref_pw,
+                   "extreme-depth small-VAF power is finite and exact");
+        }
+
+        // Conservative minimum across multiple tested ALT alleles (Number=1 contract)
+        pg::AlleleSampleScore sc_noisy = sc_ok;
+        sc_noisy.post_alpha = 0.35 + 18.0;
+        double pw_clean = pg::sample_pg_power(5000, 0.01, 0.1, popt, sc_ok);
+        double pw_noisy = pg::sample_pg_power(5000, 0.01, 0.1, popt, sc_noisy);
+        expect(pw_clean > pw_noisy && pw_noisy > 0.0, "noisy ALT has lower power than clean ALT");
+        std::array<pg::AlleleSampleScore, 2> two_alts = {sc_ok, sc_noisy};
+        expect(pg::sample_pg_power(5000, 0.01, 0.1, popt, two_alts.data(), two_alts.size()) ==
+                   pw_noisy,
+               "multi-ALT power takes conservative minimum across tested ALTs");
+        std::array<pg::AlleleSampleScore, 3> three_alts = {sc_ok, sc_noisy, sc_insuff};
+        expect(pg::sample_pg_power(5000, 0.01, 0.1, popt, three_alts.data(), three_alts.size()) ==
+                   0.0,
+               "multi-ALT power drops to zero if any tested ALT lacks usable background");
     }
 
     return 0;
