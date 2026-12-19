@@ -173,6 +173,7 @@ def test_call(d):
     assert b'##needlestackModel=<ID=needlestack,minDP="30",' in result
     assert b',solver="compat",p_adjust="none">' in result
     assert b'##needlestackCall=<ID=needlestack,minQVAL="65",' in result
+    assert b',dedupOverlap="1",overlapMode="htslib",' in result
     assert b',legacyGT="0">' in result
     assert b"##needlestackQUAL=Phred upper-tail score for ALT (REF at INV_REF)" in result
     assert b"##INFO=<ID=AF," not in result and b"##INFO=<ID=NS_QVAL," not in result
@@ -1193,6 +1194,401 @@ def test_v2_contracts(d):
     assert bad_proc.returncode != 0 and not partial.exists()
 
 
+def test_overlap_modes(d):
+    # Exercise --overlap-mode htslib|discard-discordant|independent across CLI
+    # conflicts, unequal qualities, both strand orientations, -Q 0, ambiguous
+    # templates, deletions/refskips/indel junctions, depth caps + mixed replay,
+    # BAQ modes (stored BQ, -E, -B), tile boundaries (65536/65537), and shards.
+    sub = d / "overlap_modes"
+    sub.mkdir()
+    ref_len = 131072
+    rng = random.Random(20261219)
+    # Keep fixed homopolymer-free A/C/G/T blocks around test loci and the 65536 boundary.
+    seq_list = [rng.choice("ACGT") for _ in range(ref_len)]
+    for p0 in range(0, 1200):
+        seq_list[p0] = "ACGT"[p0 % 4]
+    for p0 in range(65480, 65600):
+        seq_list[p0] = "ACGT"[p0 % 4]
+    seq = "".join(seq_list)
+    ref = sub / "ref.fa"
+    ref.write_text(">m\n" + seq + "\n")
+    run(sam, "faidx", ref)
+
+    def alt_at(pos1, step=1):
+        r = seq[pos1 - 1]
+        return "ACGT"[("ACGT".index(r) + step) % 4]
+
+    def mut(start1, length, edits):
+        arr = list(seq[start1 - 1 : start1 - 1 + length])
+        for p1, ch in edits.items():
+            arr[p1 - start1] = ch
+        return "".join(arr)
+
+    bams = []
+    for i in range(12):
+        hdr = (
+            f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:{ref_len}\n"
+            f"@RG\tID:r\tSM:O{i:02}\n@RG\tID:r2\tSM:O{i:02}\n"
+        )
+        lines = []
+
+        def add(qname, flag, pos1, cigar, rnext, pnext, tlen, bases, quals, rg="r", extra=""):
+            tag_rg = f"\tRG:Z:{rg}" if rg is not None else ""
+            lines.append(
+                f"{qname}\t{flag}\tm\t{pos1}\t60\t{cigar}\t{rnext}\t{pnext}\t{tlen}\t{bases}\t{quals}{tag_rg}{extra}\n"
+            )
+
+        # Baseline non-overlapping depth=40 across 1..1100 and 65500..65580 in every sample.
+        for block_start in (1, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720, 780, 840, 900, 65501):
+            bs = seq[block_start - 1 : block_start - 1 + 80]
+            for j in range(36):
+                add(f"bg_{block_start}_{j}", 16 * (j % 2), block_start, "80M", "*", 0, 0, bs, "I" * 80)
+
+        if i == 0:
+            # 1) Pos 30 & 35: discordant valid pairs with unequal qualities and both orientations.
+            #    Pos 30: R1 fwd (99) Q=40 ALT, R2 rev (147) Q=18 (<25) REF -> htslib keeps ALT, discard-discordant drops both.
+            #    Pos 35: R1 rev (147) Q=18 (<25) REF, R2 fwd (99) Q=40 ALT -> htslib keeps ALT (- strand on R1? R2 fwd +), discard-discordant drops both.
+            #    Pos 40: concordant valid pair with Q1=16 + Q2=16 (each <25, HTSlib sum 32 >= 25) supporting ALT!
+            a30, a35, a40 = alt_at(30), alt_at(35), alt_at(40)
+            for j in range(10):
+                s1 = mut(15, 35, {30: a30, 40: a40})
+                q1 = list("I" * 35)
+                q1[40 - 15] = "1"  # Phred 16
+                s2 = mut(20, 35, {40: a40})
+                q2 = list("I" * 35)
+                q2[30 - 20] = "3"  # Phred 18
+                q2[40 - 20] = "1"  # Phred 16
+                add(f"d_fwd_{j}", 99, 15, "35M", "=", 20, 40, s1, "".join(q1))
+                add(f"d_fwd_{j}", 147, 20, "35M", "=", 15, -40, s2, "".join(q2))
+
+                sr1 = mut(16, 35, {})
+                qr1 = list("I" * 35)
+                qr1[35 - 16] = "3"
+                sr2 = mut(21, 35, {35: a35})
+                add(f"d_rev_{j}", 147, 16, "35M", "=", 21, 40, sr1, "".join(qr1))
+                add(f"d_rev_{j}", 99, 21, "35M", "=", 16, -40, sr2, "I" * 35)
+
+            # 2) Pos 150: Q=0 discordant pair + Q=0 concordant pair + Q=0 singleton (for -Q 0 test).
+            a150 = alt_at(150)
+            add("q0_disc", 99, 140, "25M", "=", 145, 30, mut(140, 25, {150: a150}), "!" * 25)
+            add("q0_disc", 147, 145, "25M", "=", 140, -30, mut(145, 25, {}), "!" * 25)
+            add("q0_conc", 99, 140, "25M", "=", 145, 30, mut(140, 25, {150: a150}), "!" * 25)
+            add("q0_conc", 147, 145, "25M", "=", 140, -30, mut(145, 25, {150: a150}), "!" * 25)
+            add("q0_solo", 0, 140, "25M", "*", 0, 0, mut(140, 25, {150: a150}), "!" * 25)
+
+            # 3) Ambiguous / invalid pair fallbacks (each must match htslib, NOT be discarded):
+            #    Pos 210: count == 3 alignments sharing QNAME.
+            a210 = alt_at(210)
+            add("amb_gt2", 99, 200, "25M", "=", 205, 30, mut(200, 25, {210: a210}), "I" * 25)
+            add("amb_gt2", 147, 205, "25M", "=", 200, -30, mut(205, 25, {}), "5" * 25)
+            add("amb_gt2", 99 | 2048, 202, "25M", "=", 205, 28, mut(202, 25, {}), "5" * 25)
+            #    Pos 270: 2 alignments where second is supplementary (2048).
+            a270 = alt_at(270)
+            add("amb_supp", 99, 260, "25M", "=", 265, 30, mut(260, 25, {270: a270}), "I" * 25)
+            add("amb_supp", 147 | 2048, 265, "25M", "=", 260, -30, mut(265, 25, {}), "5" * 25)
+            #    Pos 330: same READ1 flag on both mates (and R1|R2 malformed flag at Pos 335).
+            a330, a335 = alt_at(330), alt_at(335)
+            add("amb_r11", 99, 320, "25M", "=", 325, 30, mut(320, 25, {330: a330}), "I" * 25)
+            add("amb_r11", 83, 325, "25M", "=", 320, -30, mut(325, 25, {}), "5" * 25)
+            add("amb_r12both", 99 | 128, 320, "25M", "=", 325, 30, mut(320, 25, {335: a335}), "I" * 25)
+            add("amb_r12both", 147, 325, "25M", "=", 320, -30, mut(325, 25, {}), "5" * 25)
+            #    Pos 390: non-reciprocal mpos (pnext points to 386 instead of 385).
+            a390 = alt_at(390)
+            add("amb_mpos", 99, 380, "25M", "=", 386, 30, mut(380, 25, {390: a390}), "I" * 25)
+            add("amb_mpos", 147, 385, "25M", "=", 380, -30, mut(385, 25, {}), "5" * 25)
+            #    Pos 450: RG mismatch (r vs r2), Pos 455: one RG missing (r vs None), Pos 460: N base vs ALT.
+            a450, a455, a460 = alt_at(450), alt_at(455), alt_at(460)
+            add("amb_rg", 99, 440, "30M", "=", 445, 35, mut(440, 30, {450: a450}), "I" * 30, rg="r")
+            add("amb_rg", 147, 445, "30M", "=", 440, -35, mut(445, 30, {}), "5" * 30, rg="r2")
+            add("amb_rg1", 99, 440, "30M", "=", 445, 35, mut(440, 30, {455: a455}), "I" * 30, rg="r")
+            add("amb_rg1", 147, 445, "30M", "=", 440, -35, mut(445, 30, {}), "5" * 30, rg=None)
+            add("amb_n", 99, 440, "30M", "=", 445, 35, mut(440, 30, {460: a460}), "I" * 30)
+            add("amb_n", 147, 445, "30M", "=", 440, -35, mut(445, 30, {460: "N"}), "5" * 30)
+
+            # 4) Deletions, refskips, and indel junctions (500..650):
+            #    Pos 505: concordant 2D deletion carried by both mates -> AO == 6 in both modes.
+            #    Pos 511: deleted on R1 (11M2D13M anchored at 510) while R2 carries ALT -> is_del is not
+            #    aligned-base discordance, so discard-discordant matches htslib identically!
+            a511 = alt_at(511)
+            for j in range(6):
+                rc1 = seq[495 - 1 : 505] + seq[507:520]  # 11M2D13M anchored at 505, deletes 506..507
+                rc2 = seq[499 - 1 : 505] + seq[507:522]  # 7M2D15M anchored at 505, deletes 506..507
+                add(f"del_conc_{j}", 99, 495, "11M2D13M", "=", 499, 28, rc1, "I" * 24)
+                add(f"del_conc_{j}", 147, 499, "7M2D15M", "=", 495, -28, rc2, "3" * 22)
+                r1_del = seq[500 - 1 : 510] + seq[512:525]  # 11M2D13M anchored at 510, deletes 511..512
+                add(f"del_ov_{j}", 99, 500, "11M2D13M", "=", 504, 26, r1_del, "3" * 24)
+                add(f"del_ov_{j}", 147, 504, "21M", "=", 500, -26, mut(504, 21, {511: a511}), "I" * 21)
+            #    Pos 570: R1 has REF + 2I ("GT") insertion (Q=40), R2 has discordant ALT at 570 (Q=18) ->
+            #    discard-discordant must drop BOTH the SNV base AND the +2GT junction evidence at 570!
+            #    Pos 580: R1 has REF + 2I ("CA") insertion (Q=40), R2 has concordant REF at 580 (Q=18) ->
+            #    discard-discordant keeps both SNV REF and the +2CA insertion identically to htslib!
+            a570 = alt_at(570)
+            for j in range(8):
+                r1_d = seq[560 - 1 : 570] + "GT" + seq[570 : 585]  # 11M2I15M anchored at 570
+                add(f"j_disc_{j}", 99, 560, "11M2I15M", "=", 564, 26, r1_d, "I" * 28)
+                add(f"j_disc_{j}", 147, 564, "21M", "=", 560, -26, mut(564, 21, {570: a570}), "3" * 21)
+
+                r1_c = seq[570 - 1 : 580] + "CA" + seq[580:595]  # 11M2I15M anchored at 580
+                r2_c = seq[574 - 1 : 580] + "CA" + seq[580:595]  # 7M2I15M anchored at 580
+                add(f"j_conc_{j}", 99, 570, "11M2I15M", "=", 574, 26, r1_c, "I" * 28)
+                add(f"j_conc_{j}", 147, 574, "7M2I15M", "=", 570, -26, r2_c, "3" * 24)
+
+            #    Pos 630: discordant valid pair + 3rd supplementary record with 10N refskip jumping over 630 ->
+            #    refskip is not an aligned base at 630, so the discordant valid pair is still discarded!
+            a630 = alt_at(630)
+            for j in range(5):
+                add(f"sk_disc_{j}", 99, 620, "25M", "=", 624, 29, mut(620, 25, {630: a630}), "I" * 25)
+                add(f"sk_disc_{j}", 147, 624, "25M", "=", 620, -29, mut(624, 25, {}), "3" * 25)
+                sk_b = seq[614:624] + seq[634:644]  # 10M10N10M skips 625..634 (covers 630 as refskip)
+                add(f"sk_disc_{j}", 99 | 2048, 615, "10M10N10M", "=", 624, 30, sk_b, "I" * 20)
+
+            # 5) Pos 740: Depth-cap & >256 pileup batching + mixed contiguous/pileup replay:
+            #    300 discordant valid pairs at 730..754 (>256 batch size!) + 14 concordant ALT pairs at 732..756.
+            #    Together with the 36 baseline contiguous REF reads at 720..799, total usable non-discordant
+            #    depth at Pos 740 is 36 + 14 = 50 (AO = 14).
+            a740 = alt_at(740)
+            for j in range(300):
+                add(f"cap_disc_{j}", 99, 730, "25M", "=", 731, 26, mut(730, 25, {740: a740}), "I" * 25)
+                add(f"cap_disc_{j}", 147, 731, "25M", "=", 730, -26, mut(731, 25, {}), "3" * 25)
+            for j in range(14):
+                add(f"cap_conc_{j}", 99, 732, "25M", "=", 733, 26, mut(732, 25, {740: a740}), "I" * 25)
+                add(f"cap_conc_{j}", 147, 733, "25M", "=", 732, -26, mut(733, 25, {740: a740}), "I" * 25)
+
+            # 6) Pos 860: BAQ interaction (stored high BQ tag vs -E fresh BAQ vs -B):
+            #    Near a shifted homopolymer/indel context, attach stored BQ:Z:'~'*25 (no penalty) vs raw Q=30 ('?').
+            #    Also test a discordant pair with stored BQ tags to confirm BAQ runs before overlap discard.
+            a860 = alt_at(860)
+            for j in range(6):
+                add(
+                    f"baq_disc_{j}", 99, 850, "25M", "=", 852, 27,
+                    mut(850, 25, {860: a860}), "?" * 25, extra="\tBQ:Z:" + ("~" * 25),
+                )
+                add(
+                    f"baq_disc_{j}", 147, 852, "25M", "=", 850, -27,
+                    mut(852, 25, {}), "5" * 25, extra="\tBQ:Z:" + ("~" * 25),
+                )
+
+            # 7) Native tile boundary 65536 (end of tile 1) & 65537 (start of tile 2):
+            #    8 discordant pairs + 9 concordant ALT2 pairs straddling 65536..65537.
+            a65536_1, a65536_2 = alt_at(65536, 1), alt_at(65536, 2)
+            a65537_1, a65537_2 = alt_at(65537, 1), alt_at(65537, 2)
+            for j in range(8):
+                add(
+                    f"tb_disc_{j}", 99, 65520, "30M", "=", 65525, 35,
+                    mut(65520, 30, {65536: a65536_1, 65537: a65537_1}), "I" * 30,
+                )
+                add(
+                    f"tb_disc_{j}", 147, 65525, "30M", "=", 65520, -35,
+                    mut(65525, 30, {}), "3" * 30,
+                )
+            for j in range(9):
+                add(
+                    f"tb_conc_{j}", 99, 65521, "30M", "=", 65526, 35,
+                    mut(65521, 30, {65536: a65536_2, 65537: a65537_2}), "I" * 30,
+                )
+                add(
+                    f"tb_conc_{j}", 147, 65526, "30M", "=", 65521, -35,
+                    mut(65526, 30, {65536: a65536_2, 65537: a65537_2}), "I" * 30,
+                )
+
+        # Coordinate-sort via samtools sort so mixed start positions are valid indexed BAMs.
+        unsorted = (hdr + "".join(lines)).encode()
+        bam = sub / f"O{i:02}.bam"
+        p_view = subprocess.Popen([sam, "view", "-u", "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        p_sort = subprocess.Popen([sam, "sort", "-o", str(bam), "-"], stdin=p_view.stdout, stderr=subprocess.PIPE)
+        p_view.stdout.close()
+        p_view.stdin.write(unsorted)
+        p_view.stdin.close()
+        _, err_s = p_sort.communicate()
+        assert p_view.wait() == 0 and p_sort.returncode == 0, err_s.decode()
+        run(sam, "index", bam)
+        bams.append(bam)
+
+    # A. CLI option aliases, VCF header provenance, annotate rejection, and order-independent conflicts.
+    base_cmd = [ns, "call", "-f", ref, "-B", "-Q", "25", "-r", "m:1-100", "--all-snvs"]
+    out_default = run(*base_cmd, *bams)
+    out_hts = run(*base_cmd, "--overlap-mode", "htslib", *bams)
+    assert out_default == out_hts
+    assert b',dedupOverlap="1",overlapMode="htslib",' in out_default
+
+    out_x = run(*base_cmd, "-x", *bams)
+    for alias in (
+        ["--count-overlaps"],
+        ["--overlap-mode", "independent"],
+        ["-x", "--overlap-mode", "independent"],
+        ["--overlap-mode", "independent", "--count-overlaps"],
+    ):
+        assert run(*base_cmd, *alias, *bams) == out_x
+    assert b',dedupOverlap="0",overlapMode="independent",' in out_x
+
+    out_dd = run(*base_cmd, "--overlap-mode", "discard-discordant", *bams)
+    assert out_dd == run(*base_cmd, "--overlap-mode", "discard-discordant", "--overlap-mode", "discard-discordant", *bams)
+    assert b',dedupOverlap="1",overlapMode="discard-discordant",' in out_dd
+
+    for bad_opts in (
+        ["-x", "--overlap-mode", "htslib"],
+        ["--overlap-mode", "htslib", "-x"],
+        ["--count-overlaps", "--overlap-mode", "discard-discordant"],
+        ["--overlap-mode", "discard-discordant", "--count-overlaps"],
+        ["--overlap-mode", "htslib", "--overlap-mode", "discard-discordant"],
+        ["--overlap-mode", "discard-discordant", "--overlap-mode", "htslib"],
+        ["--overlap-mode", "independent", "--overlap-mode", "htslib"],
+        ["--overlap-mode", "htslib", "--overlap-mode", "independent"],
+        ["--overlap-mode", "independent", "--overlap-mode", "discard-discordant"],
+        ["--overlap-mode", "discard-discordant", "--overlap-mode", "independent"],
+        ["--overlap-mode", "mode-b"],
+        ["--overlap-mode", ""],
+    ):
+        bad_p = subprocess.run([*base_cmd, *bad_opts, *bams], capture_output=True)
+        assert bad_p.returncode == 2, (bad_opts, bad_p.returncode, bad_p.stderr)
+
+    ann_min = (
+        "##fileformat=VCFv4.3\n##contig=<ID=m,length=100>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Counts">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t"
+        + "\t".join(f"O{i:02}" for i in range(12))
+        + "\nm\t10\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+        + "\t".join(["50:40,10"] + ["50:50,0"] * 11)
+        + "\n"
+    ).encode()
+    ann_rej = subprocess.run([ns, "annotate", "--overlap-mode", "discard-discordant", "-"], input=ann_min, capture_output=True)
+    assert ann_rej.returncode == 2 and b"calling option used with annotate" in ann_rej.stderr
+
+    def by_pos_alt(vcf_bytes):
+        return {(int(r[1]), r[3], r[4]): samples(r)[0] for r in records(vcf_bytes)}
+
+    # B. Discordant vs concordant aligned bases, unequal qualities, both orientations, and combined Q.
+    m_hts, m_dd, m_ind = by_pos_alt(out_hts), by_pos_alt(out_dd), by_pos_alt(out_x)
+    for pos1 in (30, 35):
+        key = (pos1, seq[pos1 - 1], alt_at(pos1))
+        # Baseline has 36 REF + 10 concordant REF pairs from the other pair set (counted once in htslib/dd = 46, twice in -x = 56).
+        # At pos 30/35 the 10 discordant pairs add +10 ALT in htslib (Q=40 beats Q=18 -> 0.8*40=32 >= 25),
+        # +10 ALT in independent (only the Q=40 mate passes -Q 25), and 0 DP / 0 AO in discard-discordant!
+        assert (int(m_hts[key]["DP"]), int(m_hts[key]["RO"]), int(m_hts[key]["AO"])) == (56, 46, 10)
+        assert (int(m_dd[key]["DP"]), int(m_dd[key]["RO"]), int(m_dd[key]["AO"])) == (46, 46, 0)
+        assert (int(m_ind[key]["DP"]), int(m_ind[key]["RO"]), int(m_ind[key]["AO"])) == (66, 56, 10)
+    # Pos 40: concordant Q1=16 + Q2=16 -> HTSlib combined Q=32 >= 25 in both htslib and discard-discordant (0 AO in independent, where d_rev adds 20 REF -> DP 56!).
+    k40 = (40, seq[39], alt_at(40))
+    assert m_dd[k40] == m_hts[k40]
+    assert (int(m_dd[k40]["DP"]), int(m_dd[k40]["AO"])) == (56, 10)
+    assert (int(m_ind[k40]["DP"]), int(m_ind[k40]["AO"])) == (56, 0)
+
+    # C. -Q 0 behavior: Q=0 discordant pair dropped (0), Q=0 concordant pair counted once (1), Q=0 singleton counted (1).
+    q0_cmd = [ns, "call", "-f", ref, "-B", "-Q", "0", "-r", "m:150-150", "--all-snvs"]
+    s_q0_hts = by_pos_alt(run(*q0_cmd, "--overlap-mode", "htslib", *bams))[(150, seq[149], alt_at(150))]
+    s_q0_dd = by_pos_alt(run(*q0_cmd, "--overlap-mode", "discard-discordant", *bams))[(150, seq[149], alt_at(150))]
+    s_q0_ind = by_pos_alt(run(*q0_cmd, "-x", *bams))[(150, seq[149], alt_at(150))]
+    # Baseline = 36 REF; q0_conc = 1 ALT (2 in -x); q0_solo = 1 ALT; q0_disc = 1 in htslib, 0 in discard-discordant, 2 (1 REF + 1 ALT) in -x.
+    assert (int(s_q0_hts["DP"]), int(s_q0_dd["DP"]), int(s_q0_ind["DP"])) == (39, 38, 41)
+    assert (int(s_q0_dd["RO"]), int(s_q0_dd["AO"])) == (36, 2)
+    assert (int(s_q0_ind["RO"]), int(s_q0_ind["AO"])) == (37, 4)
+
+    # D. Ambiguous templates and pair-validation fallbacks (210, 270, 330, 335, 390, 450, 455, 460) + no-RG valid pair.
+    amb_hts = by_pos_alt(run(ns, "call", "-f", ref, "-B", "-Q", "13", "-r", "m:200-470", "--all-snvs", *bams))
+    amb_dd = by_pos_alt(
+        run(ns, "call", "-f", ref, "-B", "-Q", "13", "-r", "m:200-470", "--all-snvs", "--overlap-mode", "discard-discordant", *bams)
+    )
+    for pos1 in (210, 270, 330, 335, 390, 450, 455, 460):
+        k = (pos1, seq[pos1 - 1], alt_at(pos1))
+        assert amb_dd[k] == amb_hts[k] and int(amb_dd[k]["AO"]) == 1, (pos1, amb_dd[k], amb_hts[k])
+
+    # Also verify a valid discordant pair where BOTH mates lack RG tags (--use-file-name) IS discarded.
+    norg_bams = []
+    for idx in range(10):
+        nh = f"@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:m\tLN:{ref_len}\n"
+        nl = [f"u{j}\t{16*(j%2)}\tm\t1\t60\t60M\t*\t0\t0\t{seq[:60]}\t{'I'*60}\n" for j in range(32)]
+        if idx == 0:
+            nl.append(f"p_norg\t99\tm\t10\t60\t30M\t=\t15\t35\t{mut(10, 30, {25: alt_at(25)})}\t{'I'*30}\n")
+            nl.append(f"p_norg\t147\tm\t15\t60\t30M\t=\t10\t-35\t{mut(15, 30, {})}\t{'5'*30}\n")
+        nb = sub / f"NORG{idx:02}.bam"
+        run(sam, "view", "-b", "-o", nb, "-", stdin=(nh + "".join(nl)).encode())
+        run(sam, "index", nb)
+        norg_bams.append(nb)
+    norg_hts = by_pos_alt(run(ns, "call", "-f", ref, "-B", "--use-file-name", "--all-snvs", "-r", "m:25-25", *norg_bams))
+    norg_dd = by_pos_alt(
+        run(ns, "call", "-f", ref, "-B", "--use-file-name", "--all-snvs", "--overlap-mode", "discard-discordant", "-r", "m:25-25", *norg_bams)
+    )
+    k25 = (25, seq[24], alt_at(25))
+    assert (int(norg_hts[k25]["DP"]), int(norg_hts[k25]["AO"])) == (33, 1)
+    assert (int(norg_dd[k25]["DP"]), int(norg_dd[k25]["AO"])) == (32, 0)
+
+    # E. Deletions, refskips, and indel junctions (500..650).
+    ind_cmd = [ns, "call", "-f", ref, "-B", "-Q", "13", "-r", "m:500-650", "--all-snvs", "--min-ao", "1", "--min-qval", "0"]
+    ind_hts = by_pos_alt(run(*ind_cmd, *bams))
+    ind_dd = by_pos_alt(run(*ind_cmd, "--overlap-mode", "discard-discordant", *bams))
+    # Pos 505 concordant 2D deletion (AO == 6) & Pos 510/511 asymmetric deletion overlap: preserved identically!
+    k_del505 = (505, seq[504:507], seq[504])
+    k_del510 = (510, seq[509:512], seq[509])
+    k_snv511 = (511, seq[510], alt_at(511))
+    assert ind_dd[k_del505] == ind_hts[k_del505] and int(ind_dd[k_del505]["AO"]) == 6
+    assert ind_dd.get(k_del510) == ind_hts.get(k_del510)
+    assert ind_dd[k_snv511] == ind_hts[k_snv511] and int(ind_dd[k_snv511]["AO"]) > 0
+    # Pos 570 +2GT insertion on discordant anchor: present in htslib (AO=8), completely absent (0 junction AO, 0 SNV AO) in discard-discordant!
+    k_ins570 = (570, seq[569], seq[569] + "GT")
+    k_snv570 = (570, seq[569], alt_at(570))
+    assert int(ind_hts[k_ins570]["AO"]) == 8 and k_ins570 not in ind_dd
+    assert int(ind_dd[k_snv570]["AO"]) == 0 and int(ind_dd[k_snv570]["DP"]) == 44  # 36 bg + 8 j_conc covering 570
+    # Pos 580 +2CA insertion on concordant REF anchor: preserved identically!
+    k_ins580 = (580, seq[579], seq[579] + "CA")
+    assert ind_dd[k_ins580] == ind_hts[k_ins580] and int(ind_dd[k_ins580]["AO"]) == 8
+    # Pos 630 discordant valid pair with 3rd supplementary 10N refskip: discordant pair still discarded!
+    k_snv630 = (630, seq[629], alt_at(630))
+    assert int(ind_hts[k_snv630]["AO"]) == 5 and int(ind_dd[k_snv630]["AO"]) == 0 and int(ind_dd[k_snv630]["DP"]) == 36
+
+    # F. Depth caps (-d 50 and -d 40), >256 pileup batching, and mixed direct+pileup replay.
+    cap50_hts = subprocess.run(
+        [ns, "call", "-f", ref, "-B", "-Q", "13", "-d", "50", "-r", "m:740-740", "--all-snvs", *bams],
+        capture_output=True, check=True,
+    )
+    cap50_dd = subprocess.run(
+        [ns, "call", "-f", ref, "-B", "-Q", "13", "-d", "50", "-r", "m:740-740", "--all-snvs", "--overlap-mode", "discard-discordant", *bams],
+        capture_output=True, check=True,
+    )
+    assert cap50_hts.stderr.endswith(b", 1 sample depths capped\n"), cap50_hts.stderr
+    assert cap50_dd.stderr.endswith(b", 0 sample depths capped\n"), cap50_dd.stderr
+    s740_dd50 = by_pos_alt(cap50_dd.stdout)[(740, seq[739], alt_at(740))]
+    assert (int(s740_dd50["DP"]), int(s740_dd50["RO"]), int(s740_dd50["AO"])) == (50, 36, 14)
+
+    cap40_cmd = [
+        ns, "call", "-f", ref, "-B", "-Q", "13", "-d", "40", "-r", "m:735-745",
+        "--all-snvs", "--overlap-mode", "discard-discordant",
+    ]
+    cap40_dd = subprocess.run([*cap40_cmd, *bams], capture_output=True, check=True)
+    assert b"sample depths capped\n" in cap40_dd.stderr and not cap40_dd.stderr.endswith(b", 0 sample depths capped\n")
+    s740_dd40 = by_pos_alt(cap40_dd.stdout)[(740, seq[739], alt_at(740))]
+    # Strict BAM file order at 740: 36 bg REF (pos 720) -> 300 skipped discordant (pos 730..731) -> first 4 of 14 concordant ALT (pos 732..733)!
+    assert (int(s740_dd40["DP"]), int(s740_dd40["RO"]), int(s740_dd40["AO"])) == (40, 36, 4)
+    assert records(cap40_dd.stdout) == [
+        r for k in range(1, 4) for r in records(run(*cap40_cmd, "--shard", f"{k}/3", *bams))
+    ]
+
+    # G. BAQ modes (default stored BQ, -E fresh BAQ, -B disabled) + threading (-t 1 vs -t 4).
+    for baq_flags in ([], ["-E"], ["-B"]):
+        baq_cmd = [ns, "call", "-f", ref, *baq_flags, "-Q", "20", "-r", "m:850-870", "--all-snvs", "--overlap-mode", "discard-discordant"]
+        b_t1 = run(*baq_cmd, "-t", "1", *bams)
+        b_t4 = run(*baq_cmd, "-t", "4", *bams)
+        assert b_t1 == b_t4
+        s860 = by_pos_alt(b_t1)[(860, seq[859], alt_at(860))]
+        assert (int(s860["DP"]), int(s860["AO"])) == (36, 0)
+
+    # H. Native tile boundary (65536 / 65537), multi-tile threading, and sharding invariance.
+    tb_bed = sub / "tb.bed"
+    tb_bed.write_text("m\t20\t50\nm\t65520\t65550\n")
+    tb_cmd = [ns, "call", "-f", ref, "-B", "-Q", "25", "-L", tb_bed, "--all-snvs", "--overlap-mode", "discard-discordant"]
+    tb_t1 = run(*tb_cmd, "-t", "1", *bams)
+    assert tb_t1 == run(*tb_cmd, "-t", "4", *bams)
+    tb_map = by_pos_alt(tb_t1)
+    for pos1 in (65536, 65537):
+        k_disc = (pos1, seq[pos1 - 1], alt_at(pos1, 1))
+        k_conc = (pos1, seq[pos1 - 1], alt_at(pos1, 2))
+        assert (int(tb_map[k_disc]["DP"]), int(tb_map[k_disc]["AO"])) == (45, 0)  # 36 bg + 9 conc
+        assert (int(tb_map[k_conc]["DP"]), int(tb_map[k_conc]["AO"])) == (45, 9)
+    for n_sh in (2, 3, 5):
+        sh_rows = [r for k in range(1, n_sh + 1) for r in records(run(*tb_cmd, "-t", "2", "--shard", f"{k}/{n_sh}", *bams))]
+        assert sh_rows == records(tb_t1)
+
+
 if __name__ == "__main__":
     test_sparse()
     test_split_depth()
@@ -1204,3 +1600,4 @@ if __name__ == "__main__":
         test_fit_states(Path(folder))
         test_annotation(Path(folder))
         test_v2_contracts(Path(folder))
+        test_overlap_modes(Path(folder))

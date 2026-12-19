@@ -33,7 +33,9 @@ Calling (one coordinate-sorted, indexed BAM or CRAM per sample):
   -d, --max-depth INT    Per-sample usable depth limit [0, unlimited]
   -B, --no-baq           Disable base alignment quality adjustment
   -E, --redo-baq         Recompute BAQ ignoring stored BQ tags (incompatible with -B)
-  -x, --count-overlaps   Count overlapping mates independently
+      --overlap-mode M   Overlapping mate handling: htslib [default],
+                         discard-discordant or independent
+  -x, --count-overlaps   Alias for --overlap-mode independent
       --no-indels        Only consider SNVs
       --all-snvs         Emit three SNV records at each covered A/C/G/T site
       --min-qval FLOAT   Minimum Phred score for a call [65]
@@ -140,7 +142,8 @@ Options parse(int argc, char** argv, bool ann) {
         POWER,
         SIGMA,
         SHARD,
-        LEGACY_GT
+        LEGACY_GT,
+        OVERLAP
     };
     const option flags[] = {{"help", 0, nullptr, 'h'},
                             {"version", 0, nullptr, 'V'},
@@ -171,6 +174,7 @@ Options parse(int argc, char** argv, bool ann) {
                             {"max-depth", 1, nullptr, 'd'},
                             {"no-baq", 0, nullptr, 'B'},
                             {"redo-baq", 0, nullptr, 'E'},
+                            {"overlap-mode", 1, nullptr, OVERLAP},
                             {"count-overlaps", 0, nullptr, 'x'},
                             {"use-file-name", 0, nullptr, NAMES},
                             {"no-indels", 0, nullptr, SNVS},
@@ -187,7 +191,7 @@ Options parse(int argc, char** argv, bool ann) {
                             {nullptr, 0, nullptr, 0}};
     int c;
     bool solver_set = false, legacy_model = false, padj_set = false, qval_set = false,
-         extra_set = false, emin_set = false;
+         extra_set = false, emin_set = false, overlap_set = false;
     opterr = 0;
     while ((c = getopt_long(argc, argv, "hVt:o:O:f:b:r:L:q:Q:d:BEx", flags, nullptr)) != -1) {
         if (ann && (c >= NAMES || (c < 256 && std::string_view("fbrLqQdBEx").find(char(c)) !=
@@ -243,8 +247,25 @@ Options parse(int argc, char** argv, bool ann) {
             o.redo_baq = true;
             break;
         case 'x':
-            o.overlaps = false;
+        case OVERLAP: {
+            Overlap mode = Overlap::Independent;
+            if (c == OVERLAP) {
+                std::string_view m = optarg;
+                if (m == "htslib")
+                    mode = Overlap::Htslib;
+                else if (m == "discard-discordant")
+                    mode = Overlap::DiscardDiscordant;
+                else if (m == "independent")
+                    mode = Overlap::Independent;
+                else
+                    throw Usage("--overlap-mode must be htslib, discard-discordant or independent");
+            }
+            if (overlap_set && o.overlap != mode)
+                throw Usage("conflicting overlap options");
+            o.overlap = mode;
+            overlap_set = true;
             break;
+        }
         case NAMES:
             o.filenames = true;
             break;

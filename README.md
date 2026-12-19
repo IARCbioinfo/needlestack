@@ -40,7 +40,7 @@ needlestack --version
 needlestack --help
 ```
 
-For v2.0.0, check that the version line starts with `needlestack 2.0.0`. To install the executable, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. Alternatively, [run Needlestack in a container](USAGE.md#containers). Calling and annotation run without R, samtools or Nextflow.
+For v2.0.0, check that the version line starts with `needlestack 2.0.0` (or `needlestack 2.1.0-dev` from a development checkout). To install the executable, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. Alternatively, [run Needlestack in a container](USAGE.md#containers). Calling and annotation run without R, samtools or Nextflow.
 
 ### Try it on TP53
 
@@ -88,7 +88,7 @@ Each point represents one sample. The three red points stand out above the fitte
 
 ### Call variants from alignments
 
-Use coordinate-sorted, indexed alignments and the indexed FASTA used for alignment. The contig names and lengths must match. Needlestack counts the events in the alignments without local haplotype assembly. See [read filtering, realignment and BAQ](USAGE.md#read-counts).
+Use coordinate-sorted, indexed alignments and the indexed FASTA used for alignment. The contig names and lengths must match. Needlestack counts the events in the alignments without local haplotype assembly. On paired-end libraries with overlapping mates, HTSlib deduplicates the overlap by default; add `--overlap-mode discard-discordant` to drop positions where overlapping primary mates disagree on an aligned base. See [read filtering, overlapping mates and BAQ](USAGE.md#read-counts).
 
 By default, each file supplies one unique sample name from the read group `SM` tag. Use `--use-file-name` to take the name from the filename instead.
 

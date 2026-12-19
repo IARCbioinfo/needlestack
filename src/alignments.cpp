@@ -411,7 +411,7 @@ struct Reader {
         }
         if (!len) return false;
         if (qstart + len > b->core.l_qseq) throw runtime_error("invalid CIGAR in " + handle.path);
-        if (opt.overlaps && (b->core.flag & BAM_FPROPER_PAIR)) {
+        if (opt.overlap != Overlap::Independent && (b->core.flag & BAM_FPROPER_PAIR)) {
             // Keep possible overlaps together in HTSlib. A left mate ending
             // before the right starts cannot overlap. In coordinate order a
             // right mate beyond all pending left ends cannot overlap either.
@@ -457,7 +457,7 @@ struct Reader {
                 if ((flag & BAM_FPAIRED) && !(flag & BAM_FPROPER_PAIR)) continue;
                 if (!b->core.l_qseq || b->core.qual < self.opt.mapq) continue;
                 const auto& c = b->core;
-                bool paired = self.opt.overlaps && (flag & BAM_FPROPER_PAIR);
+                bool paired = self.opt.overlap != Overlap::Independent && (flag & BAM_FPROPER_PAIR);
                 if (self.opt.max_depth && (!paired || c.pos >= self.pending_end) &&
                     self.saturated(c.pos, bam_endpos(b)))
                     continue;
@@ -543,7 +543,7 @@ struct Reader {
         std::unique_ptr<bam_mplp_s, decltype(&bam_mplp_destroy)> pile(bam_mplp_init(1, next, &data),
                                                                       bam_mplp_destroy);
         if (!pile) throw std::bad_alloc();
-        if (opt.overlaps)
+        if (opt.overlap != Overlap::Independent)
             check(bam_mplp_init_overlaps(pile.get()), "cannot initialize overlap removal");
         // An admission limit would discard later usable bases after filtering.
         bam_mplp_set_maxcnt(pile.get(), INT_MAX);
@@ -555,10 +555,48 @@ struct Reader {
             paused = false;
         }
     }
+    static int aligned_base(const bam_pileup1_t& p, int ref) {
+        if (p.is_del || p.is_refskip || p.qpos < 0 || p.qpos >= p.b->core.l_qseq) return -1;
+        int nt = bam_seqi(bam_get_seq(p.b), p.qpos);
+        int base = nt ? seq_nt16_int[nt] : ref;
+        return base < 4 ? base : -1;
+    }
+    static const char* read_group(const bam1_t* b, bool& present) {
+        uint8_t* tag = bam_aux_get(b, "RG");
+        present = tag != nullptr;
+        if (!tag) return "";
+        return *tag == 'Z' ? bam_aux2Z(tag) : nullptr;
+    }
+    static bool valid_primary_mates(const bam1_t* a, const bam1_t* b) {
+        constexpr uint16_t bad =
+            BAM_FUNMAP | BAM_FSECONDARY | BAM_FQCFAIL | BAM_FDUP | BAM_FSUPPLEMENTARY;
+        constexpr uint16_t r12 = BAM_FREAD1 | BAM_FREAD2;
+        const auto &ca = a->core, &cb = b->core;
+        const uint16_t fa = ca.flag, fb = cb.flag;
+        if ((fa & bad) || (fb & bad) || !(fa & BAM_FPAIRED) || !(fb & BAM_FPAIRED)) return false;
+        if ((fa & r12) == 0 || (fa & r12) == r12 || ((fa & r12) ^ (fb & r12)) != r12) return false;
+        if (ca.tid < 0 || ca.tid != cb.tid || ca.mtid != ca.tid || cb.mtid != cb.tid) return false;
+        if (ca.mpos != cb.pos || cb.mpos != ca.pos) return false;
+        bool has_a = false, has_b = false;
+        const char* rga = read_group(a, has_a);
+        const char* rgb = read_group(b, has_b);
+        return rga && rgb && has_a == has_b && std::strcmp(rga, rgb) == 0;
+    }
     void count_batch(bam_mplp_t pile) {
         int rc, tid, n;
         Pos pos;
         const bam_pileup1_t* reads;
+        const bool dedup = opt.overlap != Overlap::Independent;
+        const bool discard_discordant = opt.overlap == Overlap::DiscardDiscordant;
+        struct Group {
+            std::string_view qname;
+            uint32_t epoch = 0;
+            int first = -1, second = -1, count = 0;
+        };
+        vector<Group> table;
+        vector<size_t> pairs;
+        vector<uint8_t> skip;
+        uint32_t epoch = 0;
         std::unordered_map<std::string_view, int> mates;
         while ((rc = bam_mplp64_auto(pile, &tid, &pos, &n, &reads)) > 0) {
             if (pos >= tile.end) break;
@@ -567,11 +605,65 @@ struct Reader {
             if (!target(off)) continue;
             int ref = tile.bases[off];
             auto& row = state.rows[off];
+            bool has_discordant = false;
+            if (discard_discordant && n > 1) {
+                int paired = 0;
+                for (int i = 0; i < n && paired < 2; ++i)
+                    paired += (reads[i].b->core.flag & BAM_FPAIRED) != 0;
+                if (paired >= 2) {
+                    size_t cap = 64;
+                    while (cap < 2 * size_t(n)) cap <<= 1;
+                    if (table.size() < cap) {
+                        table.assign(cap, {});
+                        epoch = 0;
+                    }
+                    if (++epoch == 0) {
+                        for (auto& g : table) g.epoch = 0;
+                        epoch = 1;
+                    }
+                    pairs.clear();
+                    const size_t mask = table.size() - 1;
+                    for (int i = 0; i < n; ++i) {
+                        const auto& p = reads[i];
+                        if (p.is_del || p.is_refskip || p.qpos < 0 || p.qpos >= p.b->core.l_qseq)
+                            continue;
+                        std::string_view qname(bam_get_qname(p.b));
+                        size_t slot = std::hash<std::string_view>{}(qname) & mask;
+                        while (table[slot].epoch == epoch && table[slot].qname != qname)
+                            slot = (slot + 1) & mask;
+                        auto& g = table[slot];
+                        if (g.epoch != epoch) {
+                            g = {qname, epoch, i, -1, 1};
+                        } else if (g.count == 1) {
+                            g.second = i;
+                            g.count = 2;
+                            pairs.push_back(slot);
+                        } else {
+                            ++g.count;
+                        }
+                    }
+                    for (size_t slot : pairs) {
+                        const auto& g = table[slot];
+                        if (g.count != 2) continue;
+                        int b1 = aligned_base(reads[g.first], ref);
+                        int b2 = aligned_base(reads[g.second], ref);
+                        if (b1 < 0 || b2 < 0 || b1 == b2) continue;
+                        if (!valid_primary_mates(reads[g.first].b, reads[g.second].b)) continue;
+                        if (!has_discordant) {
+                            skip.assign(size_t(n), 0);
+                            has_discordant = true;
+                        }
+                        skip[size_t(g.first)] = 1;
+                        skip[size_t(g.second)] = 1;
+                    }
+                }
+            }
             // HTSlib marks the discarded mate with Q0. At -Q0 distinguish
             // an actual overlap from a genuine zero-quality singleton.
-            if (opt.overlaps && !opt.baseq) {
+            if (dedup && !opt.baseq) {
                 mates.clear();
                 for (int i = 0; i < n; ++i) {
+                    if (has_discordant && skip[size_t(i)]) continue;
                     const auto& p = reads[i];
                     if (!(p.b->core.flag & BAM_FPROPER_PAIR) || p.is_del || p.is_refskip ||
                         p.qpos < 0 || p.qpos >= p.b->core.l_qseq)
@@ -581,11 +673,12 @@ struct Reader {
                 }
             }
             for (int i = 0; i < n; ++i) {
+                if (has_discordant && skip[size_t(i)]) continue;
                 const auto& p = reads[i];
                 if (p.is_del || p.is_refskip || p.qpos < 0 || p.qpos >= p.b->core.l_qseq) continue;
                 auto q = bam_get_qual(p.b)[p.qpos];
                 if (q < opt.baseq) continue;
-                if (!q && opt.overlaps && (p.b->core.flag & BAM_FPROPER_PAIR) &&
+                if (!q && dedup && (p.b->core.flag & BAM_FPROPER_PAIR) &&
                     mates.at(bam_get_qname(p.b)) != i)
                     continue;
                 int nt = bam_seqi(bam_get_seq(p.b), p.qpos);

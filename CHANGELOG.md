@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Overlapping mates (`needlestack call`).** Added `--overlap-mode htslib|discard-discordant|independent`, keeping `htslib` as the default and preserving `-x` / `--count-overlaps` as aliases for `independent`. `discard-discordant` drops overlapping primary mate observations before base-quality filtering or depth capping when both mates carry aligned A, C, G or T bases and disagree, while preserving `htslib` handling for concordant pairs, deletions, reference skips, indel junctions on concordant anchors and ambiguous templates. Conflicting overlap flags are rejected regardless of argument order, and `##needlestackCall` now records `overlapMode`. See [overlapping mates](USAGE.md#overlapping-mates) for details and benchmark uncertainty.
+
 ## v2.0.0 (2026-12-17)
 
 [Changes since v1.1](https://github.com/IARCbioinfo/needlestack/compare/v1.1...v2.0.0) · [Migration guide](USAGE.md#moving-from-v1) · [TP53 example](README.md#try-it-on-tp53) · [Validation results](benchmarks/README.md)

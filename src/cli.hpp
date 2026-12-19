@@ -7,6 +7,7 @@
 #include <vector>
 
 namespace ns {
+enum class Overlap { Htslib, DiscardDiscordant, Independent };
 struct Options : ModelOptions {
     std::vector<std::string> files, lists;
     std::string reference, region, bed, pairs;
@@ -16,8 +17,9 @@ struct Options : ModelOptions {
     int threads = 1, io_threads = 0, mapq = 0, baseq = 13, max_depth = 0;
     int shard = 1, shards = 1;
     double threshold = 65, snv_bias = -1, indel_bias = -1, power_af = -1, normal_sigma = .1;
-    bool filenames = false, baq = true, redo_baq = false, overlaps = true, indels = true, all = false,
-         quiet = false, force = false, ad_depth = false, legacy_gt = false;
+    Overlap overlap = Overlap::Htslib;
+    bool filenames = false, baq = true, redo_baq = false, indels = true, all = false, quiet = false,
+         force = false, ad_depth = false, legacy_gt = false;
 };
 struct Stats {
     uint64_t positions = 0, fitted = 0, limited = 0, capped = 0, written = 0;

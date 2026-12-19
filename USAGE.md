@@ -15,7 +15,7 @@ The v1.1 Nextflow pipeline ran samtools, a pileup converter and R. Version 2 rea
 | `--output_folder`, `--output_vcf` | `-o results/calls.vcf.gz` accepts a relative or absolute path |
 | `--bed`, `--region` | `-L targets.bed` or `-r contig:start-end`. Supplying both is an error. |
 | `--use_file_name` | `--use-file-name` |
-| `--map_qual`, `--base_qual`, `--max_dp` | `-q`, `-Q`, `-d` |
+| `--map_qual`, `--base_qual`, `--max_dp` | `-q`, `-Q`, `-d` (plus `--overlap-mode` or `-x` on `call` for overlapping mates) |
 | `--min_dp`, `--min_ao`, `--min_af` | `--min-dp`, `--min-ao`, `--min-af` |
 | `--min_qval`, `--sb_type`, `--sb_snv`, `--sb_indel` | `--min-qval`, `--sb-type`, `--sb-snv`, `--sb-indel` for `call` |
 | `--tn_pairs`, `--power_min_af`, `--sigma_normal` | `--pairs`, `--power-min-af`, `--sigma-normal` |
@@ -45,7 +45,21 @@ Supply a FASTA index (`.fai`) and, for BGZF FASTA, a `.gzi`. Put the alignment i
 
 If `SM` is missing or inconsistent, check the read groups before choosing `--use-file-name`. It removes the final extension, so `P01.bam` becomes `P01`. Names must be unique and cannot include whitespace, colons, commas or semicolons. `-b -` reads a list of paths from stdin. Samples from lists precede any positional arguments.
 
-The caller skips reads with absent sequence (`SEQ=*`), unmapped, secondary, QC-failed and duplicate reads, and improperly paired reads. Mapping quality must be at least 0 and base quality at least 13 by default. Overlapping mates count once, even at `-Q 0`, where a zero-quality singleton can also contribute. Use `-x` to count mates independently.
+The caller skips reads with absent sequence (`SEQ=*`), unmapped, secondary, QC-failed and duplicate reads, and improperly paired reads. Mapping quality must be at least 0 and base quality at least 13 by default.
+
+### Overlapping mates
+
+`--overlap-mode` controls how `needlestack call` counts proper-pair reads that overlap at a genomic coordinate:
+
+| `--overlap-mode` | Behaviour at an overlapping position |
+|---|---|
+| `htslib` (default) | HTSlib combines concordant base qualities and, when mates disagree, retains the higher-quality mate at reduced quality while setting the other mate to quality 0. Overlapping mates count at most once, even at `-Q 0`, where a zero-quality singleton can still contribute. |
+| `discard-discordant` | Checks overlapping primary mates after BAQ adjustment, before applying `-Q` or `-d`. When a template has two primary alignments with opposing `READ1` and `READ2` flags, reciprocal mate coordinates on the same contig and matching `RG` tags (or absent `RG` tags on both mates), and both mates carry aligned A, C, G or T bases that disagree, both observations are dropped. They contribute zero to `DP`, `RO`, `AO` and indel junction counts at that coordinate. Concordant pairs, deletions, reference skips, indel junctions on concordant anchors and ambiguous templates (such as supplementary chimeric splits with more than two overlapping records) keep `htslib` behaviour. |
+| `independent` | Alias of `-x` and `--count-overlaps`. Disables overlap deduplication and counts each passing mate separately. Contradictory options such as `-x --overlap-mode htslib` fail regardless of order. |
+
+In short-fragment paired-end capture such as cell-free DNA, a single-strand sequencing error or end-repair lesion inside the mate overlap appears on only one read. When both mates have high base qualities, `htslib` can retain the discordant alternate base above `-Q 25`. Across four harmonized SEQC2 technical-negative libraries (`SampleBf`, 20,602 bp negative mask per library) scored against 76 conventional position-deduplicated cfDNA controls (`-Q 25`, `--min-ao 3`), `discard-discordant` reduced default `Q65` negative-control calls from 306 to 200 while detections across 212 spike-in SNV opportunities below 0.5% expected allele fraction in four matched `SampleEf` libraries went from 63 to 69. At a matched budget of at most 36 negative-control calls across the four negative libraries, detections below 0.5% allele fraction increased from 7 of 212 (`htslib`) to 16 of 212 (`discard-discordant`), with a paired locus-bootstrap 95% interval of +1 to +17 detections at fixed score cutoffs and -4 to +21 when reselecting the cutoff on resampled negative loci.
+
+These single-panel intervals remain wide at strict false-positive budgets, and `discard-discordant` does not guarantee higher sensitivity on every dataset. Dropping discordant bases lowers effective depth slightly at positions with mate errors, leaves single-end and non-overlapping reads unchanged, and cannot remove double-stranded errors introduced before amplification or substitute for UMI or duplex consensus.
 
 ### Alignment and BAQ
 
@@ -236,7 +250,7 @@ Start with the defaults and check a representative set of positive and negative 
 | Whole genomes at about 30× | Try `--min-dp 15` or `20` | Informative indel depth often fell just below 30. Check the number of loci that now qualify for fitting. |
 | Deep tumour with much shallower controls | Match protocol and depth where possible. Compare `--min-qval 65` to `80` | With a 200× tumour and 30× controls, check high scores at `SIG=0.001`. |
 | Fewer than 25 samples | Compare with `--no-extra-robust` | Check how many covered controls remain after excluding likely carriers. |
-| Deep cfDNA without molecular consensus | Keep BAQ enabled and compare `-Q 25` and `-Q 30` with the default 13 | On the AVENIO panel, fewer background calls recurred across donors. Disabling BAQ reduced runtime but increased the number of strand-filtered candidates. |
+| Deep cfDNA without molecular consensus | Keep BAQ enabled, compare `-Q 25` and `-Q 30` with the default 13, and consider `--overlap-mode discard-discordant` on paired-end reads | On the AVENIO panel, higher `-Q` reduced calls recurring across donors and `discard-discordant` removed single-mate overlap disagreements in short fragments (see [overlapping mates](#overlapping-mates)). Disabling BAQ reduced runtime but increased strand-filtered candidates. |
 | UMI consensus reads | Process samples and controls consistently. Check `-Q 25` and review calls supported by only three or four molecules. | Sparse background errors can inflate scores. Consider increasing `--min-ao` or `--min-qval` if negative controls show excess calls. |
 
 In the UMI comparison, only the background donors underwent consensus processing. The spike-in and negative control remained position-deduplicated. Raising `-Q` from 13 to 25 reduced negative-control calls about four- to fivefold in those runs. A cohort in which every sample undergoes consensus processing may behave differently.
@@ -312,7 +326,7 @@ needlestack call -f ref.fa -b files.txt -r 17:7572815-7579962 -Ou |
 
 Create the parent directory first. Named regular files appear only after a successful close. Use `--force` to replace them atomically, then rebuild external indexes. Never use shell redirection onto an input. The shell can truncate it before Needlestack starts. Diagnostics go to stderr. Exit codes are 0 for success, 2 for usage errors and 1 for processing errors.
 
-Record `needlestack --version`, the command, the reference build and the input list in the run log. The VCF records `##source` and `##needlestackModel`, plus `##needlestackCall` (including `minMAPQ`, `minBQ`, `BAQ` and `redoBAQ`) or `##needlestackAnnotation`. Keep local working paths in the run log because they can identify samples or projects.
+Record `needlestack --version`, the command, the reference build and the input list in the run log. The VCF records `##source` and `##needlestackModel`, plus `##needlestackCall` (including `minMAPQ`, `minBQ`, `BAQ`, `redoBAQ`, `dedupOverlap` and `overlapMode`) or `##needlestackAnnotation`. Keep local working paths in the run log because they can identify samples or projects.
 
 <details>
 <summary>File descriptors, permissions and failed writes</summary>

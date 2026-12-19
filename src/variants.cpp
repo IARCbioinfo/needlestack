@@ -416,11 +416,15 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     for (const auto& [name, len] : contigs)
         line(hdr, "##contig=<ID=" + name + ",length=" + std::to_string(len) + ">");
     model_header(hdr, o);
+    const char* overlap = o.overlap == Overlap::Htslib              ? "htslib"
+                          : o.overlap == Overlap::DiscardDiscordant ? "discard-discordant"
+                                                                    : "independent";
     std::ostringstream args;
     args.precision(15);
     args << "##needlestackCall=<ID=needlestack,minQVAL=\"" << o.threshold << "\",minMAPQ=\"" << o.mapq
          << "\",minBQ=\"" << o.baseq << "\",maxDepth=\"" << o.max_depth << "\",BAQ=\"" << o.baq
-         << "\",redoBAQ=\"" << o.redo_baq << "\",dedupOverlap=\"" << o.overlaps << "\",indels=\""
+         << "\",redoBAQ=\"" << o.redo_baq << "\",dedupOverlap=\""
+         << (o.overlap != Overlap::Independent) << "\",overlapMode=\"" << overlap << "\",indels=\""
          << o.indels << "\",allSNVs=\"" << o.all << "\",bias=\"" << o.bias << "\",snvLimit=\""
          << o.snv_bias << "\",indelLimit=\"" << o.indel_bias << "\",powerAF=\"" << o.power_af
          << "\",normalSigma=\"" << o.normal_sigma << "\",paired=\"" << !o.pairs.empty()
