@@ -113,15 +113,16 @@ A tumour call can be `SOMATIC` if the matched normal is negative and has enough 
 
 ### Low-frequency SNV calling (`--model pg-lodo`)
 
-For deep targeted capture and UMI consensus panels where many positions have zero or sparse background errors, `needlestack call` also offers an opt-in conjugate Poisson-Gamma leave-one-donor-out (`LODO`) SNV model while keeping `--model compat` as the default:
+For deep targeted capture and UMI consensus panels where many positions have zero or sparse background errors, `needlestack call` and `needlestack annotate` provide an opt-in conjugate Poisson-Gamma leave-one-donor-out (`LODO`) SNV model while keeping `--model compat` as the default:
 
 ```sh
-needlestack call -f reference.fa -L panel.bed --no-indels \
+needlestack call -f reference.fa -L panel.bed \
     --model pg-lodo --min-pgq 40 --donor-map donors.tsv \
-    -t 8 -o results/pg_snvs.vcf.gz cohort/*.bam
+    --export-bg-model results/panel.bg \
+    -t 8 -o results/pg_calls.vcf.gz cohort/*.bam
 ```
 
-`pg-lodo` cross-fits 192-context Gamma error priors and donor-aware sample error multipliers across genomic blocks (`pg-lodo-m2` fixes multipliers at `1`). Scores are written to `FORMAT/PGQ` separately from `FORMAT/QVAL`, and sites without at least `--min-bg-donors` (`3` by default) usable background donors after carrier exclusion are withheld as `InsufficientBg` rather than called from the prior alone. Multi-shard (`--shard I/N`) and single-region (`-r`) runs require a pre-fitted `--bg-model` artifact. In this development milestone, `pg-lodo` and `pg-lodo-m2` apply to `needlestack call --no-indels`; see [Poisson-Gamma LODO SNV calling](USAGE.md#poisson-gamma-lodo-snv-calling) for background requirements and score calibration caveats.
+`pg-lodo` cross-fits 192-context Gamma error priors and donor-aware sample error multipliers across genomic blocks (`pg-lodo-m2` fixes multipliers at `1`), while scoring indels in the same run with the `compat` negative-binomial model unless `--no-indels` is set. SNV scores are written to `FORMAT/PGQ` (`INFO/MODEL=PG_LODO` or `PG_LODO_M2`) separately from `FORMAT/QVAL` (`INFO/MODEL=COMPAT`), and alleles with fewer than `--min-bg-donors` (`3` by default) usable background donors after high-AF carrier exclusion are withheld as `InsufficientBg` rather than called from the prior alone. `PGQ` is a background-null tail evidence score rather than a calibrated false-positive probability or FDR; calibrate `--min-pgq` on assay-matched negative controls. Multi-shard (`--shard I/N`), single-region (`-r`) and variant-only `needlestack annotate` runs require a pre-fitted `--bg-model` artifact. See [Poisson-Gamma LODO SNV calling](USAGE.md#poisson-gamma-lodo-snv-calling) for assay-matching rules, donor safeguards and frozen-model workflows.
 
 ### Annotate an existing VCF or BCF
 
