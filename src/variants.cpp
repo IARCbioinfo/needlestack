@@ -117,7 +117,8 @@ struct Sample {
 };
 
 void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector<Evidence>& counts,
-              const bcf_hdr_t* h, vector<Sample>& s) {
+              const bcf_hdr_t* h, vector<Sample>& s,
+              const vector<string>* sample_donors = nullptr) {
     if (!fit) return;
     vector<Power> powers;
     powers.emplace_back(fit, o.p_adjust);
@@ -173,6 +174,9 @@ void classify(const Options& o, const Pairs& pairs, const Fit& fit, const vector
         string others;
         for (auto i : donors) {
             if (matched[i] == n) continue;
+            if (sample_donors && sample_donors->size() == s.size() &&
+                (*sample_donors)[i] == (*sample_donors)[size_t(t)])
+                continue;
             others += '_';
             for (char c : std::string_view(h->samples[i])) {
                 if (c == '%')
@@ -202,9 +206,13 @@ void pg_classify(const Options& o, const Pairs& pairs, const vector<string>& sam
         }
     }
     for (size_t i = 0; i < s.size(); ++i) {
+        bool eligible =
+            pg::sample_pg_power_eligible(counts[i].depth, af[i], o.normal_sigma, o, pg_scores[i]);
         s[i].power =
-            pg::sample_pg_power(counts[i].depth, af[i], o.normal_sigma, o, pg_scores[i]);
-        if (s[i].state == State::Negative && s[i].power < o.min_pgq) s[i].state = State::LowPower;
+            eligible ? pg::sample_pg_power(counts[i].depth, af[i], o.normal_sigma, o, pg_scores[i])
+                     : 0.0;
+        if (s[i].state == State::Negative && (!eligible || s[i].power < o.min_pgq))
+            s[i].state = State::LowPower;
     }
     for (auto [t, n] : pairs) {
         bool tumor = t >= 0 && s[t].state == State::Positive;
@@ -610,8 +618,7 @@ Header call_header(const Options& o, const vector<std::pair<string, int64_t>>& c
     field(hdr, "FORMAT", "SB", "4", "Integer", "Strand counts SRF,SRR,SAF,SAR");
     field(hdr, "FORMAT", "QVAL_minAF", "1", "Float",
           o.model != CallingModel::Compat
-              ? "Lowest Phred detection-power score across alternate alleles at the discrete first "
-                "percentile of the alternative"
+              ? "Phred detection-power score at the discrete first percentile of the alternative"
               : (o.p_adjust == PAdjust::None
                      ? "Lowest Phred power score across fits at the first percentile of the "
                        "alternative"
@@ -728,7 +735,8 @@ string warning(const Fit& fit) {
 }
 
 Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const Allele& a,
-               const vector<Evidence>& counts, Stats& stats) {
+               const vector<Evidence>& counts, Stats& stats,
+               const vector<string>* sample_donors) {
     Record empty(nullptr, bcf_destroy);
     const bool all = a.snv() && o.all;
     const size_t n = counts.size();
@@ -782,7 +790,7 @@ Record variant(const Options& o, const Pairs& pairs, const bcf_hdr_t* h, const A
         }
     }
     if (!called && !all && !conflicts && !m.failed()) return empty;
-    classify(o, pairs, m, counts, h, samples);
+    classify(o, pairs, m, counts, h, samples, sample_donors);
 
     auto rec = record();
     auto r = rec.get();

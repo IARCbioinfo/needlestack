@@ -3431,6 +3431,686 @@ def test_pg_integration(d: Path):
     _, _, by_q25_ann = parse_vcf_full(q25_ann)
     assert by_q25_ann[("chr1", 120, "A", "C")]["samples"]["T0_a"]["PGQ"] == snv_120["samples"]["T0_a"]["PGQ"]
 
+    # --- 5. Audit counterexample regressions (Findings A-J) ---
+    import gzip
+    import hashlib
+    import json
+    import struct
+
+    # A & C: All-sites validator (sparse, consecutive variant-only, positive symbolic <*>, AD-only)
+    # and padded/split/multiallelic SNV exposure reconciliation.
+    fa_a = work / "audit_a.fa"
+    fa_a.write_text(">chr1\n" + "A" * 3200 + "\n")
+    run(sam, "faidx", fa_a)
+    hdr_a = (
+        "##fileformat=VCFv4.3\n"
+        "##contig=<ID=chr1,length=3200>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="ad">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tT\tN1\tN2\tN3\tN4\n"
+    )
+
+    def run_allsites_case(tag, row_builder, expect_ok):
+        vp = work / f"as_{tag}.vcf"
+        rows = [hdr_a]
+        for pos in range(1, 3001):
+            built = row_builder(pos)
+            if built is not None:
+                if isinstance(built, list):
+                    rows.extend(x + "\n" for x in built)
+                else:
+                    rows.append(built + "\n")
+        vp.write_text("".join(rows))
+        out_p = work / f"as_{tag}.out.vcf"
+        bg_p = work / f"as_{tag}.bg"
+        res = subprocess.run(
+            [
+                ns,
+                "annotate",
+                "-f",
+                str(fa_a),
+                "--model",
+                "pg-lodo-m2",
+                "--min-pgq",
+                "30",
+                "--all-sites",
+                "--export-bg-model",
+                str(bg_p),
+                "-o",
+                str(out_p),
+                str(vp),
+            ],
+            text=True,
+            capture_output=True,
+        )
+        assert (res.returncode == 0) == expect_ok, (tag, res.returncode, res.stderr)
+        if not expect_ok:
+            assert not out_p.exists()
+            assert not (work / f"as_{tag}.bg.json").exists()
+        return res, out_p, bg_p
+
+    # Reject sparse every-2nd-coordinate, consecutive variant-only, single-carrier variant-only, and positive <*>
+    run_allsites_case(
+        "odd",
+        lambda i: f"chr1\t{i}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:99,1"] * 5)
+        if i % 2
+        else None,
+        False,
+    )
+    run_allsites_case(
+        "every",
+        lambda i: f"chr1\t{i}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:99,1"] * 5),
+        False,
+    )
+    run_allsites_case(
+        "dense_gap",
+        lambda i: f"chr1\t{i}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:99,1"] * 5)
+        if i % 100 != 0
+        else None,
+        False,
+    )
+    run_allsites_case(
+        "one_of_five_var",
+        lambda i: f"chr1\t{i}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+        + "\t".join("100:99,1" if j == (i % 5) else "100:100,0" for j in range(5)),
+        False,
+    )
+    run_allsites_case(
+        "symbol_pos",
+        lambda i: f"chr1\t{i}\t.\tA\t<*>\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:99,1"] * 5),
+        False,
+    )
+    # Accept legitimate zero-support ALT=<*> and FORMAT=AD-only all-sites inputs
+    run_allsites_case(
+        "symbol_zero",
+        lambda i: f"chr1\t11\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:990,10"] * 5)
+        if i == 11
+        else f"chr1\t{i}\t.\tA\t<*>\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100,0"] * 5),
+        True,
+    )
+    run_allsites_case(
+        "ad_only",
+        lambda i: f"chr1\t11\t.\tA\tC\t.\tPASS\t.\tAD\t" + "\t".join(["990,10"] * 5)
+        if i == 11
+        else f"chr1\t{i}\t.\tA\t.\t.\tPASS\t.\tAD\t" + "\t".join(["100"] * 5),
+        True,
+    )
+
+    # C: Equivalent normalized vs padded SNVs (direct2 == same == noref), conflicting destination DP,
+    # conflicting duplicate AO, split AO sum > DP, and multiallelic padded SNV + deletion.
+    _, out_dir2, bg_dir2 = run_allsites_case(
+        "direct2",
+        lambda i: (
+            f"chr1\t10\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:1000"] * 5)
+            if i == 10
+            else f"chr1\t11\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:970,30"] * 5)
+            if i == 11
+            else f"chr1\t{i}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5)
+        ),
+        True,
+    )
+    _, out_same, bg_same = run_allsites_case(
+        "same",
+        lambda i: (
+            f"chr1\t10\t.\tAA\tAC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:970,30"] * 5)
+            if i == 10
+            else f"chr1\t11\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:1000"] * 5)
+            if i == 11
+            else f"chr1\t{i}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5)
+        ),
+        True,
+    )
+    _, out_noref, bg_noref = run_allsites_case(
+        "noref",
+        lambda i: (
+            f"chr1\t10\t.\tAA\tAC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:970,30"] * 5)
+            if i == 10
+            else None
+            if i == 11
+            else f"chr1\t{i}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5)
+        ),
+        True,
+    )
+    _, _, by_dir2 = parse_vcf_full(out_dir2.read_text())
+    _, _, by_same = parse_vcf_full(out_same.read_text())
+    _, _, by_noref = parse_vcf_full(out_noref.read_text())
+    t_dir2 = by_dir2[("chr1", 11, "A", "C")]["samples"]["T"]
+    t_same = by_same[("chr1", 10, "AA", "AC")]["samples"]["T"]
+    t_noref = by_noref[("chr1", 10, "AA", "AC")]["samples"]["T"]
+    assert (t_dir2["BG_DON"], t_dir2["BG_DP"], t_dir2["BG_AO"]) == ("4", "4000", "120")
+    assert t_dir2["PGQ"] == t_same["PGQ"] == t_noref["PGQ"]
+    assert (
+        Path(f"{bg_dir2}.counts.gz").read_bytes()
+        == Path(f"{bg_same}.counts.gz").read_bytes()
+        == Path(f"{bg_noref}.counts.gz").read_bytes()
+    )
+    # Frozen-model annotation parity between normalized A>C and padded AA>AC (including multiallelic AA>AC,A)
+    pad_frozen_vcf = work / "pad_frozen.vcf"
+    pad_frozen_vcf.write_text(
+        hdr_a.replace("#CHROM", '##INFO=<ID=UPSTREAM,Number=1,Type=String,Description="u">\n#CHROM')
+        + "chr1\t11\t.\tA\tC\t.\tPASS\tUPSTREAM=keep1\tDP:AD\t"
+        + "\t".join(["1000:970,30"] * 5)
+        + "\n"
+        + "chr1\t10\t.\tAA\tAC,A\t.\tPASS\tUPSTREAM=keep2\tDP:AD\t1000:950,30,20\t"
+        + "\t".join(["1000:970,30,0"] * 4)
+        + "\n"
+    )
+    pad_frozen_out = run(
+        ns,
+        "annotate",
+        "-f",
+        fa_a,
+        "--model",
+        "pg-lodo-m2",
+        "--min-pgq",
+        "30",
+        "--bg-model",
+        bg_dir2,
+        pad_frozen_vcf,
+    ).decode()
+    _, _, by_pf = parse_vcf_full(pad_frozen_out)
+    assert by_pf[("chr1", 11, "A", "C")]["info"]["UPSTREAM"] == "keep1"
+    assert by_pf[("chr1", 10, "AA", "AC,A")]["info"]["UPSTREAM"] == "keep2"
+    assert by_pf[("chr1", 10, "AA", "AC,A")]["info"]["MODEL"] == "PG_LODO_M2,COMPAT"
+    assert (
+        by_pf[("chr1", 10, "AA", "AC,A")]["samples"]["T"]["PGQ"].split(",")[0]
+        == by_pf[("chr1", 11, "A", "C")]["samples"]["T"]["PGQ"]
+    )
+
+    # Reject conflicting destination DP, conflicting duplicate AO, and split AO sum > DP
+    run_allsites_case(
+        "padded_dp_conflict",
+        lambda i: (
+            f"chr1\t10\t.\tAA\tAC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:970,30"] * 5)
+            if i == 10
+            else f"chr1\t{i}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5)
+        ),
+        False,
+    )
+    run_allsites_case(
+        "dup_ao_conflict",
+        lambda i: (
+            [
+                f"chr1\t11\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:970,30"] * 5),
+                f"chr1\t11\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:950,50"] * 5),
+            ]
+            if i == 11
+            else f"chr1\t{i}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5)
+        ),
+        False,
+    )
+    run_allsites_case(
+        "split_ao_exceeds_dp",
+        lambda i: (
+            [
+                f"chr1\t11\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:40,60"] * 5),
+                f"chr1\t11\t.\tA\tT\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:40,60"] * 5),
+            ]
+            if i == 11
+            else f"chr1\t{i}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5)
+        ),
+        False,
+    )
+
+    # B: 6 canonical bases padded with 119 N bases per interval must fail live BAM training
+    six_fa = work / "six_n.fa"
+    six_fa.write_text("".join(f">c{i}\nA" + "N" * 199 + "\n" for i in range(6)))
+    run(sam, "faidx", six_fa)
+    six_bed = work / "six_n.bed"
+    six_bed.write_text("".join(f"c{i}\t0\t120\n" for i in range(6)))
+    bams_six = []
+    for s_idx in range(5):
+        sam_six = (
+            "@HD\tVN:1.6\tSO:coordinate\n"
+            + "".join(f"@SQ\tSN:c{i}\tLN:200\n" for i in range(6))
+            + f"@RG\tID:r\tSM:S{s_idx}\n"
+            + "".join(
+                f"r{i}_{k}\t0\tc{i}\t1\t60\t1M\t*\t0\t0\t{'C' if (s_idx == 0 and i == 0 and k < 10) else 'A'}\tI\tRG:Z:r\n"
+                for i in range(6)
+                for k in range(50)
+            )
+        )
+        bp_six = work / f"six_{s_idx}.bam"
+        run(sam, "sort", "-o", bp_six, "-", stdin=sam_six.encode())
+        run(sam, "index", bp_six)
+        bams_six.append(bp_six)
+    res_six = subprocess.run(
+        [
+            ns,
+            "call",
+            "-f",
+            str(six_fa),
+            "-L",
+            str(six_bed),
+            "-B",
+            "--model",
+            "pg-lodo-m2",
+            "--min-pgq",
+            "20",
+            "--export-bg-model",
+            str(work / "six.bg"),
+            *map(str, bams_six),
+        ],
+        text=True,
+        capture_output=True,
+    )
+    assert res_six.returncode != 0 and "500 callable" in res_six.stderr
+    assert not (work / "six.bg.json").exists()
+
+    # D: Frozen-model donor collision when external sample named D1 is paired (TUMOR=D1, NORMAL=NEW)
+    d1_pair_vcf = work / "d1_pair.vcf"
+    d1_lines = []
+    for ln in var_vcf.read_text().splitlines():
+        cols = ln.split("\t")
+        if ln.startswith("##"):
+            d1_lines.append(ln)
+        elif ln.startswith("#CHROM"):
+            cols[9], cols[10] = "D1", "NEW"
+            d1_lines.append("\t".join(cols[:11]))
+        else:
+            d1_lines.append("\t".join(cols[:11]))
+    d1_pair_vcf.write_text("\n".join(d1_lines) + "\n")
+    pair_d1 = work / "pair_d1.tsv"
+    pair_d1.write_text("TUMOR\tNORMAL\nD1\tNEW\n")
+    for bg_cand in (m2_bg_pref, bg_pref):
+        r_amb = subprocess.run(
+            [
+                ns,
+                "annotate",
+                "-f",
+                str(ref),
+                "--model",
+                "pg-lodo-m2" if bg_cand == m2_bg_pref else "pg-lodo",
+                "--min-pgq",
+                "40",
+                "--bg-model",
+                str(bg_cand),
+                "--pairs",
+                str(pair_d1),
+                str(d1_pair_vcf),
+            ],
+            text=True,
+            capture_output=True,
+        )
+        assert r_amb.returncode != 0 and "matches a donor identifier" in r_amb.stderr
+    map_d1_same = work / "map_d1_same.tsv"
+    map_d1_same.write_text("SAMPLE\tDONOR\nD1\tD1\n")
+    map_d1_ext = work / "map_d1_ext.tsv"
+    map_d1_ext.write_text("SAMPLE\tDONOR\nD1\tEXT_DONOR\n")
+    ann_d1_same = run(
+        ns,
+        "annotate",
+        "-f",
+        ref,
+        "--model",
+        "pg-lodo-m2",
+        "--min-pgq",
+        "40",
+        "--bg-model",
+        m2_bg_pref,
+        "--pairs",
+        pair_d1,
+        "--donor-map",
+        map_d1_same,
+        d1_pair_vcf,
+    ).decode()
+    ann_d1_ext = run(
+        ns,
+        "annotate",
+        "-f",
+        ref,
+        "--model",
+        "pg-lodo-m2",
+        "--min-pgq",
+        "40",
+        "--bg-model",
+        m2_bg_pref,
+        "--pairs",
+        pair_d1,
+        "--donor-map",
+        map_d1_ext,
+        d1_pair_vcf,
+    ).decode()
+    _, _, by_d1_same = parse_vcf_full(ann_d1_same)
+    _, _, by_d1_ext = parse_vcf_full(ann_d1_ext)
+    assert by_d1_same[("chr1", 120, "A", "C")]["samples"]["D1"]["BG_DON"] == "11"
+    assert by_d1_same[("chr1", 120, "A", "C")]["samples"]["NEW"]["BG_DON"] == "11"
+    assert by_d1_ext[("chr1", 120, "A", "C")]["samples"]["D1"]["BG_DON"] == "12"
+    assert by_d1_ext[("chr1", 120, "A", "C")]["samples"]["NEW"]["BG_DON"] == "12"
+
+    # E: Zero-power normals must remain LowPower and produce STATUS=UNKNOWN even at --min-pgq 0
+    pgq0_ao10 = run(
+        ns,
+        "call",
+        "-f",
+        ref,
+        "-L",
+        bed,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "0",
+        "--min-qval",
+        "30",
+        "--min-ao",
+        "10",
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        "--bg-samples",
+        bg_normals,
+        "-t",
+        "4",
+        *bams,
+    ).decode()
+    _, _, by_q0 = parse_vcf_full(pgq0_ao10)
+    r_q0_120_c2 = by_q0[("chr2", 120, "A", "C")]["samples"]
+    assert r_q0_120_c2["N2_low"]["FT"] == "LowPower"
+    assert r_q0_120_c2["N2_low"]["GT"] == "./."
+    assert float(r_q0_120_c2["N2_low"]["QVAL_minAF"]) == 0.0
+    assert r_q0_120_c2["T2"]["STATUS"] == "UNKNOWN"
+    # Eligible normal N0 (DP=200, y01=38 >= 10) still confirms SOMATIC at --min-pgq 0
+    r_q0_120_c1 = by_q0[("chr1", 120, "A", "C")]["samples"]
+    assert r_q0_120_c1["N0"]["FT"] == "PASS" and r_q0_120_c1["N0"]["GT"] == "0/0"
+    assert r_q0_120_c1["T0_a"]["STATUS"] == "SOMATIC"
+    # NoDepth, StrandBias, and absent-normal pairs also remain UNKNOWN at --min-pgq 0
+    k_c2_135 = [k for k in by_q0 if k[0] == "chr2" and k[1] == 135][0]
+    k_c2_150 = [k for k in by_q0 if k[0] == "chr2" and k[1] == 150][0]
+    k_c2_165 = [k for k in by_q0 if k[0] == "chr2" and k[1] == 165][0]
+    assert by_q0[k_c2_135]["samples"]["T3"]["STATUS"] == "UNKNOWN"
+    assert by_q0[k_c2_150]["samples"]["T4"]["STATUS"] == "UNKNOWN"
+    assert by_q0[k_c2_165]["samples"]["T6_unp"]["STATUS"] == "UNKNOWN"
+    # --min-af gate (y01/DP = 38/200 = 0.19 < 0.25) also keeps normal LowPower at --min-pgq 0
+    pgq0_af25 = run(
+        ns,
+        "call",
+        "-f",
+        ref,
+        "-L",
+        bed,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "0",
+        "--min-qval",
+        "30",
+        "--min-af",
+        "0.25",
+        "--donor-map",
+        dmap,
+        "--pairs",
+        pairs_f,
+        "--bg-samples",
+        bg_normals,
+        "-t",
+        "2",
+        *bams,
+    ).decode()
+    _, _, by_q0_af = parse_vcf_full(pgq0_af25)
+    assert by_q0_af[("chr2", 120, "A", "C")]["samples"]["T2"]["STATUS"] == "UNKNOWN"
+    assert by_q0_af[("chr2", 120, "A", "C")]["samples"]["N2_low"]["FT"] == "LowPower"
+
+    # F: Donor-aware contamination check applies consistently to mixed SNVs and compat indels
+    rep_bam = build_bam(
+        "Rep",
+        lambda c, a: 200,
+        snvs=[("chr1", 120, "C", 18, False)],
+        indels=[("chr1", 150, "1D", "", 18)],
+    )
+    dmap_same_don = work / "donors_rep_same.tsv"
+    dmap_same_don.write_text(dmap.read_text() + "Rep\tN0\n")
+    dmap_unrel_don = work / "donors_rep_unrel.tsv"
+    dmap_unrel_don.write_text(dmap.read_text() + "Rep\tD_UNRELATED\n")
+    vcf_rep_same = run(
+        ns,
+        "call",
+        "-f",
+        ref,
+        "-L",
+        bed,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--min-qval",
+        "30",
+        "--donor-map",
+        dmap_same_don,
+        "--pairs",
+        pairs_f,
+        "--bg-samples",
+        bg_normals,
+        "-t",
+        "2",
+        *bams,
+        rep_bam,
+    ).decode()
+    _, _, by_rep_same = parse_vcf_full(vcf_rep_same)
+    assert by_rep_same[("chr1", 120, "A", "C")]["samples"]["T0_a"]["STATUS"] == "SOMATIC"
+    del_150_key = [k for k in by_rep_same if k[0] == "chr1" and k[1] == 150][0]
+    assert by_rep_same[del_150_key]["samples"]["T0_a"]["STATUS"] == "SOMATIC"
+
+    vcf_rep_unrel = run(
+        ns,
+        "call",
+        "-f",
+        ref,
+        "-L",
+        bed,
+        "--model",
+        "pg-lodo",
+        "--min-pgq",
+        "55",
+        "--min-qval",
+        "30",
+        "--donor-map",
+        dmap_unrel_don,
+        "--pairs",
+        pairs_f,
+        "--bg-samples",
+        bg_normals,
+        "-t",
+        "2",
+        *bams,
+        rep_bam,
+    ).decode()
+    _, _, by_rep_unrel = parse_vcf_full(vcf_rep_unrel)
+    assert by_rep_unrel[("chr1", 120, "A", "C")]["samples"]["T0_a"]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_Rep"
+    assert by_rep_unrel[del_150_key]["samples"]["T0_a"]["STATUS"] == "POSSIBLE_CONTAMINATION_FROM_Rep"
+
+    # H: Checked 64-bit donor DP/AO aggregation (zero UBSan overflow at 1.2e9 + 1.2e9, explicit
+    # 32-bit VCF output schema guard above INT32_MAX, and valid execution at 9e8 + 9e8).
+    dmap_h = work / "dmap_h64.tsv"
+    dmap_h.write_text("SAMPLE\tDONOR\nR1\tD0\nR2\tD0\nN1\tN1\nN2\tN2\nN3\tN3\nN4\tN4\n")
+    hdr_h = (
+        "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=3200>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="ad">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tR1\tR2\tN1\tN2\tN3\tN4\n"
+    )
+    for tag_h, dp_rep, ok_h in (("h_over", 1200000000, False), ("h_ok", 900000000, True)):
+        vh = work / f"{tag_h}.vcf"
+        vh.write_text(
+            hdr_h
+            + "".join(
+                f"chr1\t10\t.\tA\tC\t.\tPASS\t.\tDP:AD\t{dp_rep}:{dp_rep - 10},10\t{dp_rep}:{dp_rep},0\t100:100,0\t100:100,0\t100:100,0\t100:100,0\n"
+                if p_i == 10
+                else f"chr1\t{p_i}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t{dp_rep}:{dp_rep}\t{dp_rep}:{dp_rep}\t100:100\t100:100\t100:100\t100:100\n"
+                for p_i in range(1, 2601)
+            )
+        )
+        res_h = subprocess.run(
+            [
+                ns,
+                "annotate",
+                "-f",
+                str(fa_a),
+                "--model",
+                "pg-lodo-m2",
+                "--min-pgq",
+                "20",
+                "--all-sites",
+                "--donor-map",
+                str(dmap_h),
+                "--export-bg-model",
+                str(work / f"{tag_h}.bg"),
+                "-o",
+                str(work / f"{tag_h}.out.vcf"),
+                str(vh),
+            ],
+            text=True,
+            capture_output=True,
+        )
+        assert "runtime error:" not in res_h.stderr and "UndefinedBehaviorSanitizer" not in res_h.stderr
+        assert (res_h.returncode == 0) == ok_h, (tag_h, res_h.returncode, res_h.stderr)
+        if not ok_h:
+            assert "exceeds 32-bit VCF integer limit" in res_h.stderr
+
+    # I: --bg-unit library combined with --pairs rejected at startup in both call and annotate
+    for bad_lib_pairs in (
+        [
+            "call",
+            "-f",
+            ref,
+            "-L",
+            bed,
+            "--model",
+            "pg-lodo-m2",
+            "--min-pgq",
+            "30",
+            "--bg-unit",
+            "library",
+            "--pairs",
+            pairs_f,
+            *bams,
+        ],
+        [
+            "annotate",
+            "-f",
+            ref,
+            "--model",
+            "pg-lodo-m2",
+            "--min-pgq",
+            "30",
+            "--bg-unit",
+            "library",
+            "--pairs",
+            pairs_f,
+            "--all-sites",
+            var_vcf,
+        ],
+    ):
+        r_lp = subprocess.run([ns, *map(str, bad_lib_pairs)], text=True, capture_output=True)
+        assert r_lp.returncode == 2 and "--pairs cannot be combined with --bg-unit library" in r_lp.stderr
+
+    # J: Artifact integrity checks with recomputed SHA-256 checksums:
+    # (1) missing 28-byte BGZF EOF, (2) truncated terminal chunk when querying chr1 only,
+    # (3) summed sparse AO > library DP, and (4) JSON \u014e0 escape vs valid \u004e0.
+    raw_pay = Path(f"{m2_bg_pref}.json").read_text().strip().split('"payload":')[1][:-1]
+    raw_cnt = Path(f"{m2_bg_pref}.counts.gz").read_bytes()
+    meta_j = json.loads(raw_pay)
+    chr1_only_vcf = work / "chr1_only_audit.vcf"
+    chr1_only_vcf.write_text(
+        "\n".join(
+            ln for ln in var_vcf.read_text().splitlines() if ln.startswith("#") or ln.startswith("chr1\t")
+        )
+        + "\n"
+    )
+
+    def run_tampered_bg(tag_j, pay_txt, cnt_bytes):
+        cp = work / f"tamper_{tag_j}.bg.counts.gz"
+        jp = work / f"tamper_{tag_j}.bg.json"
+        cp.write_bytes(cnt_bytes)
+        pay2 = pay_txt.replace(
+            hashlib.sha256(raw_cnt).hexdigest(), hashlib.sha256(cnt_bytes).hexdigest()
+        )
+        jp.write_text(
+            '{"needlestack_bg_meta_sha256":"'
+            + hashlib.sha256(pay2.encode()).hexdigest()
+            + '","payload":'
+            + pay2
+            + "}\n"
+        )
+        return subprocess.run(
+            [
+                ns,
+                "annotate",
+                "-f",
+                str(ref),
+                "--model",
+                "pg-lodo-m2",
+                "--min-pgq",
+                "40",
+                "--bg-model",
+                str(work / f"tamper_{tag_j}.bg"),
+                str(chr1_only_vcf),
+            ],
+            text=True,
+            capture_output=True,
+        )
+
+    assert run_tampered_bg("no_eof28", raw_pay, raw_cnt[:-28]).returncode != 0
+
+    # Truncate terminal chunk and re-compress with valid 28-byte BGZF EOF via Python gzip/BGZF block
+    # or raw BGZF EOF trailer appended to truncated terminal chunk
+    BGZF_EOF = b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff\x06\x00BC\x02\x00\x1b\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    o1, o2 = [ck["voff"] >> 16 for ck in meta_j["chunks"]]
+    assert run_tampered_bg("trunc_term_with_eof", raw_pay, raw_cnt[:o2] + BGZF_EOF).returncode != 0
+
+    # Craft valid BGZF block via bcftools/htslib or Python zlib raw deflate for (1) truncated terminal
+    # chunk payload and (2) ao_sum 110 + 110 = 220 > DP 200 in chunk 0
+    import zlib
+
+    def bgzf_block(uncompressed: bytes) -> bytes:
+        comp_obj = zlib.compressobj(6, zlib.DEFLATED, -15)
+        cdata = comp_obj.compress(uncompressed) + comp_obj.flush()
+        bsize = 18 + len(cdata) + 8 - 1
+        crc = zlib.crc32(uncompressed) & 0xFFFFFFFF
+        hdr_b = struct.pack("<BBBBIBBHBBHH", 31, 139, 8, 4, 0, 0, 255, 6, 66, 67, 2, bsize)
+        trl_b = struct.pack("<II", crc, len(uncompressed) & 0xFFFFFFFF)
+        return hdr_b + cdata + trl_b
+
+    term_plain = gzip.decompress(raw_cnt[o2:])
+    assert (
+        run_tampered_bg(
+            "trunc_term_deflated", raw_pay, raw_cnt[:o2] + bgzf_block(term_plain[:-40]) + BGZF_EOF
+        ).returncode
+        != 0
+    )
+
+    c0_plain = bytearray(gzip.decompress(raw_cnt[o1:o2]))
+    nbl_j = sum(1 for s_it in meta_j["cohort_samples"] if s_it["is_bg"])
+    ofs_j = 4
+    while ofs_j < len(c0_plain):
+        pos_j = struct.unpack_from("<q", c0_plain, ofs_j + 4)[0]
+        nz_ofs = ofs_j + 19 + 4 * nbl_j
+        nz_cnt = struct.unpack_from("<H", c0_plain, nz_ofs)[0]
+        ent_ofs = nz_ofs + 2
+        if pos_j == 119:
+            bad_ents = [(0, 1, 110), (0, 2, 110)]
+            mod_c0 = (
+                bytes(c0_plain[:nz_ofs])
+                + struct.pack("<H", len(bad_ents))
+                + b"".join(struct.pack("<HBi", * row_e) for row_e in bad_ents)
+                + bytes(c0_plain[ent_ofs + 7 * nz_cnt :])
+            )
+            z_c0 = bgzf_block(mod_c0)
+            mod_pay = raw_pay.replace(str(o2 << 16), str((o1 + len(z_c0)) << 16))
+            r_aosum = run_tampered_bg("ao_sum", mod_pay, raw_cnt[:o1] + z_c0 + raw_cnt[o2:])
+            assert r_aosum.returncode != 0 and "exceeds library depth" in r_aosum.stderr
+            break
+        ofs_j = ent_ofs + 7 * nz_cnt
+
+    assert (
+        run_tampered_bg("unicode_u014e0", raw_pay.replace('"unit":"N0"', '"unit":"\\u014e0"', 1), raw_cnt).returncode
+        != 0
+    )
+    assert (
+        run_tampered_bg("unicode_u004e0", raw_pay.replace('"unit":"N0"', '"unit":"\\u004e0"', 1), raw_cnt).returncode
+        == 0
+    )
+
 
 if __name__ == "__main__":
     test_sparse()

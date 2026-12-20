@@ -1420,7 +1420,8 @@ void score_panel_positions(
             for (size_t ii = sw.indel_begin; ii < sw.indel_end; ++ii) {
                 const auto& ci = indels[ii];
                 try {
-                    auto rec = variant(o, pairs, hdr, ci.allele, ci.counts, result.stats);
+                    auto rec =
+                        variant(o, pairs, hdr, ci.allele, ci.counts, result.stats, &sample_donors);
                     if (rec) result.records.push_back(std::move(rec));
                 } catch (const std::exception& e) {
                     throw runtime_error(ref.contigs[size_t(ci.rid)].first + ":" +

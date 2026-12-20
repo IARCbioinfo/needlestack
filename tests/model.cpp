@@ -1091,24 +1091,41 @@ int main() {
                    pg::discrete_alt_p01_count(dp, hi_af * (1.0 + 1e-9), 0.1) == 4,
                "exact discrete Binomial 0.01 quantile boundary step");
 
-        // Exact heterozygous Beta-Binomial normal quantile (af < 0) across depths and sigmas
-        for (int ndp : {50, 500, 5000}) {
+        // Independent exact reference values for heterozygous Negative-Binomial normal power
+        // (af < 0, mean = 0.5 * dp, dispersion = sigma, matching v2.0.0 germline power)
+        for (auto [ndp, expected_y01] :
+             std::vector<std::pair<int, int>>{{32, 4}, {100, 18}, {200, 38}, {500, 100}, {5000, 1030}}) {
+            expect(pg::discrete_alt_p01_count(ndp, -1.0, 0.1) == expected_y01,
+                   "independent Negative-Binomial(0.5*dp, sigma=0.1) 0.01 quantile matches reference");
+        }
+        // Direct long-double Negative-Binomial PMF recurrence (independent of boost::math::ibeta)
+        for (int ndp : {32, 50, 100, 200, 500}) {
             for (double nsig : {0.05, 0.1, 0.25}) {
                 int y01 = pg::discrete_alt_p01_count(ndp, -1.0, nsig);
-                double p_bb = 1.0 / (1.0 + nsig * 0.5 * double(ndp));
-                double cdf_at = boost::math::ibeta(1.0 / nsig, double(y01 + 1), p_bb);
-                double cdf_prev =
-                    y01 > 0 ? boost::math::ibeta(1.0 / nsig, double(y01), p_bb) : 0.0;
-                expect(cdf_prev < 0.01 && cdf_at >= 0.01,
-                       "exact Beta-Binomial 0.01 quantile boundary for matched normal");
+                long double r = 1.0L / static_cast<long double>(nsig);
+                long double mu = 0.5L * static_cast<long double>(ndp);
+                long double q = r / (r + mu);
+                long double pmf = std::exp(r * std::log(q));
+                long double cdf_prev = 0.0L;
+                long double cdf_at = pmf;
+                for (int y = 1; y <= y01; ++y) {
+                    cdf_prev = cdf_at;
+                    pmf *= (r + static_cast<long double>(y - 1)) / static_cast<long double>(y) *
+                           (1.0L - q);
+                    cdf_at += pmf;
+                }
+                expect(cdf_prev < 0.01L && cdf_at >= 0.01L,
+                       "direct Negative-Binomial PMF summation brackets 0.01 quantile for normal");
             }
         }
 
-        // Eligibility gates: dp == 0, dp < min_dp, y01 < min_ao, y01/dp < min_af, insufficient_bg
+        // Eligibility gates: dp == 0, dp < min_dp, y01 < min_ao (including at threshold 0),
+        // y01/dp < min_af, and insufficient_bg
         Options popt;
         popt.min_dp = 30;
         popt.min_ao = 3;
         popt.min_af = 0.0;
+        popt.min_pgq = 0.0;
         pg::AlleleSampleScore sc_ok;
         sc_ok.s_mult = 1.25;
         sc_ok.bg_don = 12;
@@ -1118,23 +1135,39 @@ int main() {
         sc_ok.post_alpha = 0.35 + 1.0;
         sc_ok.post_beta = 15000.0 + 60000.0;
 
-        expect(pg::sample_pg_power(0, 0.01, 0.1, popt, sc_ok) == 0.0, "zero depth gives zero power");
-        expect(pg::sample_pg_power(29, 0.5, 0.1, popt, sc_ok) == 0.0,
-               "dp < min_dp gives zero power");
-        expect(pg::sample_pg_power(500, 0.01, 0.1, popt, sc_ok) == 0.0,
-               "y01=1 < min_ao=3 gives zero power");
-        expect(pg::sample_pg_power(1000, 0.01, 0.1, popt, sc_ok) > 0.0,
-               "y01=3 >= min_ao=3 gives positive power");
+        expect(!pg::sample_pg_power_eligible(0, 0.01, 0.1, popt, sc_ok) &&
+                   pg::sample_pg_power(0, 0.01, 0.1, popt, sc_ok) == 0.0,
+               "zero depth is ineligible and gives zero power");
+        expect(!pg::sample_pg_power_eligible(29, 0.5, 0.1, popt, sc_ok) &&
+                   pg::sample_pg_power(29, 0.5, 0.1, popt, sc_ok) == 0.0,
+               "dp < min_dp is ineligible and gives zero power");
+        expect(!pg::sample_pg_power_eligible(500, 0.01, 0.1, popt, sc_ok) &&
+                   pg::sample_pg_power(500, 0.01, 0.1, popt, sc_ok) == 0.0,
+               "y01=1 < min_ao=3 is ineligible and gives zero power");
+        expect(pg::sample_pg_power_eligible(1000, 0.01, 0.1, popt, sc_ok) &&
+                   pg::sample_pg_power(1000, 0.01, 0.1, popt, sc_ok) > 0.0,
+               "y01=3 >= min_ao=3 is eligible and gives positive power");
+
+        Options popt_ao10 = popt;
+        popt_ao10.min_ao = 10;
+        expect(!pg::sample_pg_power_eligible(32, -1.0, 0.1, popt_ao10, sc_ok) &&
+                   pg::sample_pg_power(32, -1.0, 0.1, popt_ao10, sc_ok) == 0.0,
+               "DP=32 normal (y01=4 < min_ao=10) remains ineligible even when min_pgq=0");
+        expect(pg::sample_pg_power_eligible(200, -1.0, 0.1, popt_ao10, sc_ok) &&
+                   pg::sample_pg_power(200, -1.0, 0.1, popt_ao10, sc_ok) > 0.0,
+               "DP=200 normal (y01=38 >= min_ao=10) is eligible");
 
         Options popt_af = popt;
         popt_af.min_af = 0.004;
-        expect(pg::sample_pg_power(1000, 0.01, 0.1, popt_af, sc_ok) == 0.0,
-               "y01/dp = 0.003 < min_af = 0.004 gives zero power");
+        expect(!pg::sample_pg_power_eligible(1000, 0.01, 0.1, popt_af, sc_ok) &&
+                   pg::sample_pg_power(1000, 0.01, 0.1, popt_af, sc_ok) == 0.0,
+               "y01/dp = 0.003 < min_af = 0.004 is ineligible and gives zero power");
 
         pg::AlleleSampleScore sc_insuff = sc_ok;
         sc_insuff.insufficient_bg = true;
-        expect(pg::sample_pg_power(5000, 0.05, 0.1, popt, sc_insuff) == 0.0,
-               "insufficient background gives zero power");
+        expect(!pg::sample_pg_power_eligible(5000, 0.05, 0.1, popt, sc_insuff) &&
+                   pg::sample_pg_power(5000, 0.05, 0.1, popt, sc_insuff) == 0.0,
+               "insufficient background is ineligible and gives zero power");
 
         // Small VAFs and extreme depths (200k @ 0.05%, 500k @ 0.025%, 1M @ 1%) stay finite and exact
         for (auto [edp, eaf] : std::vector<std::pair<int, double>>{

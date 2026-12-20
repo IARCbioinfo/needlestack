@@ -39,6 +39,7 @@ constexpr std::array<const char*, N_SUB6> SUB6_NAMES = {"C>A", "C>G", "C>T", "T>
 constexpr std::array<const char*, N_SUB12> SUB12_NAMES = {
     "A>C", "A>G", "A>T", "C>A", "C>G", "C>T", "G>A", "G>C", "G>T", "T>A", "T>C", "T>G"};
 constexpr char NT_CHARS[5] = {'A', 'C', 'G', 'T', 'N'};
+constexpr size_t MAX_PG_SAMPLES = 32767;
 
 constexpr uint32_t SHA256_K[64] = {
     0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u,
@@ -384,22 +385,37 @@ int discrete_alt_p01_count(int dp, double af, double normal_sigma) {
     return lower;
 }
 
-double sample_pg_power(int dp, double af, double normal_sigma, const Options& opt,
-                       const AlleleSampleScore& sc) {
+bool sample_pg_power_eligible(int dp, double af, double normal_sigma, const Options& opt,
+                              const AlleleSampleScore& sc) {
     if (dp <= 0 || dp < opt.min_dp || sc.insufficient_bg || !(sc.post_beta > 0.0) ||
         !(sc.post_alpha > 0.0)) {
-        return 0.0;
+        return false;
     }
     int y01 = discrete_alt_p01_count(dp, af, normal_sigma);
     int req_ao = std::max(1, opt.min_ao);
-    if (y01 < req_ao || (double(y01) / double(dp)) < opt.min_af) return 0.0;
+    return y01 >= req_ao && (double(y01) / double(dp)) >= opt.min_af;
+}
+
+bool sample_pg_power_eligible(int dp, double af, double normal_sigma, const Options& opt,
+                              const AlleleSampleScore* scores, size_t n_alts) {
+    if (!scores || n_alts == 0) return false;
+    for (size_t a = 0; a < n_alts; ++a) {
+        if (!sample_pg_power_eligible(dp, af, normal_sigma, opt, scores[a])) return false;
+    }
+    return true;
+}
+
+double sample_pg_power(int dp, double af, double normal_sigma, const Options& opt,
+                       const AlleleSampleScore& sc) {
+    if (!sample_pg_power_eligible(dp, af, normal_sigma, opt, sc)) return 0.0;
+    int y01 = discrete_alt_p01_count(dp, af, normal_sigma);
     double u_test = double(dp) * sc.s_mult;
     return phred_from_logp(predictive_logp(y01, u_test, 0, sc.post_beta, sc.post_alpha, 0.0));
 }
 
 double sample_pg_power(int dp, double af, double normal_sigma, const Options& opt,
                        const AlleleSampleScore* scores, size_t n_alts) {
-    if (!scores || n_alts == 0) return 0.0;
+    if (!sample_pg_power_eligible(dp, af, normal_sigma, opt, scores, n_alts)) return 0.0;
     double best = std::numeric_limits<double>::infinity();
     for (size_t a = 0; a < n_alts; ++a) {
         best = std::min(best, sample_pg_power(dp, af, normal_sigma, opt, scores[a]));
@@ -1231,8 +1247,15 @@ CohortGrouping build_cohort_grouping(
     const vector<std::pair<int, int>>& tumor_normal_pairs, const string& bg_samples_path,
     const vector<string>* extra_known_samples) {
     const size_t n = sample_names.size();
+    if (n > MAX_PG_SAMPLES) {
+        throw runtime_error("PG model supports at most " + std::to_string(MAX_PG_SAMPLES) +
+                            " samples");
+    }
     if (bg_unit == BgUnit::Library && !donor_map_path.empty()) {
         throw runtime_error("--donor-map cannot be combined with --bg-unit library");
+    }
+    if (bg_unit == BgUnit::Library && !tumor_normal_pairs.empty()) {
+        throw runtime_error("--pairs cannot be combined with --bg-unit library");
     }
 
     std::unordered_map<string, size_t> name_to_idx;
@@ -1443,7 +1466,7 @@ struct CleanCand {
 
 struct UnitCount {
     uint16_t unit = 0;
-    int32_t y = 0;
+    int64_t y = 0;
 };
 
 struct HighWinsorObs {
@@ -1513,6 +1536,14 @@ TrainedPgModel fit_panel_model(
     const int n_bg_libs = int(cohort.bg_lib_to_sample.size());
     const size_t n_samp = cohort.sample_names.size();
     const size_t n_pos = panel.positions.size();
+    if (n_samp > MAX_PG_SAMPLES || size_t(n_bg_units) > MAX_PG_SAMPLES ||
+        size_t(n_bg_libs) > MAX_PG_SAMPLES) {
+        throw runtime_error("PG model supports at most " + std::to_string(MAX_PG_SAMPLES) +
+                            " samples or background units");
+    }
+    if (n_pos > size_t(std::numeric_limits<uint32_t>::max() / 4)) {
+        throw runtime_error("PG panel position count exceeds 32-bit index limit");
+    }
     if (n_bg_units < opt.min_bg_donors) {
         throw runtime_error("need at least " + std::to_string(opt.min_bg_donors) +
                             " distinct background " +
@@ -1558,34 +1589,45 @@ TrainedPgModel fit_panel_model(
 
     // Precompute per-unit contiguous position depths unit_pos_dp[u * n_pos + p] (L2-friendly for
     // per-fold LODO subtraction) and per-position bg library depths pos_bg_lib_dp[p * n_bg_libs + k].
-    vector<int32_t> unit_pos_dp(size_t(n_bg_units) * n_pos, 0);
+    vector<int64_t> unit_pos_dp(size_t(n_bg_units) * n_pos, 0);
     vector<int32_t> pos_bg_lib_dp(n_pos * size_t(n_bg_libs), 0);
     vector<int64_t> pos_tot_udp(n_pos, 0);
     vector<uint8_t> block_has_callable(size_t(n_blocks), 0);
+    size_t n_callable_pos = 0;
     for (size_t p = 0; p < n_pos; ++p) {
         const auto& pm = panel.positions[p];
         const BaseCell* row = &panel.base_cells[p * n_samp];
         int32_t* ldp = &pos_bg_lib_dp[p * size_t(n_bg_libs)];
         int64_t tot_u = 0;
+        bool has_bg_ge_mindp = false;
         for (int k = 0; k < n_bg_libs; ++k) {
             int s = cohort.bg_lib_to_sample[size_t(k)];
             int32_t dp = row[size_t(s)].dp;
             if (dp > 0) {
                 ldp[size_t(k)] = dp;
                 int u = cohort.bg_lib_to_unit[size_t(k)];
-                unit_pos_dp[size_t(u) * n_pos + p] += dp;
-                tot_u += dp;
+                unit_pos_dp[size_t(u) * n_pos + p] += int64_t(dp);
+                tot_u += int64_t(dp);
+                if (dp >= opt.min_dp) has_bg_ge_mindp = true;
             }
         }
         pos_tot_udp[p] = tot_u;
-        if (tot_u > 0 && pm.ref_nt < 4 && int(pm.block_id) < n_blocks)
+        if (has_bg_ge_mindp && pm.ref_nt < 4 && int(pm.block_id) < n_blocks) {
+            ++n_callable_pos;
             block_has_callable[pm.block_id] = 1;
+        }
+    }
+    if (n_callable_pos < 500) {
+        throw runtime_error(
+            "fewer than 500 callable A/C/G/T positions have background coverage >= --min-dp (" +
+            std::to_string(n_callable_pos) + "); cannot cross-fit PG model (provide --bg-model)");
     }
     int n_callable_blocks = 0;
     for (uint8_t v : block_has_callable) n_callable_blocks += int(v);
     if (n_callable_blocks < 5) {
-        throw runtime_error("fewer than 5 genomic blocks have positive background coverage (" +
-                            std::to_string(n_callable_blocks) + "); cannot cross-fit PG model");
+        throw runtime_error("fewer than 5 genomic blocks have callable background coverage (" +
+                            std::to_string(n_callable_blocks) +
+                            "); cannot cross-fit PG model (provide --bg-model)");
     }
 
     // Build CleanCand index + exact int64 Pass-2 sufficient-statistic accumulators in one scan.
@@ -1639,7 +1681,7 @@ TrainedPgModel fit_panel_model(
         O_low_tot_mk.assign(size_t(N_SUB12) * n_samp, 0);
     }
 
-    vector<int32_t> tmp_unit_y(size_t(n_bg_units), 0);
+    vector<int64_t> tmp_unit_y(size_t(n_bg_units), 0);
     vector<int> touched_units;
     touched_units.reserve(16);
     std::array<vector<std::pair<uint16_t, int32_t>>, 4> pos_sample_ao;
@@ -1677,7 +1719,7 @@ TrainedPgModel fit_panel_model(
                 if (bg_lib < 0 || row[s_idx].dp <= 0) continue;
                 int u = cohort.bg_lib_to_unit[size_t(bg_lib)];
                 if (tmp_unit_y[size_t(u)] == 0) touched_units.push_back(u);
-                tmp_unit_y[size_t(u)] += ao;
+                tmp_unit_y[size_t(u)] += int64_t(ao);
             }
             if (touched_units.size() > 1) std::sort(touched_units.begin(), touched_units.end());
 
@@ -1685,11 +1727,15 @@ TrainedPgModel fit_panel_model(
             int16_t car_u = -1, out_u0 = -1, out_u1 = -1;
             int64_t y_sum02 = 0;
             int64_t d_out_sum = 0;
+            if (cand_nz_units.size() + touched_units.size() >
+                size_t(std::numeric_limits<uint32_t>::max())) {
+                throw runtime_error("PG panel nonzero unit table exceeds 32-bit index limit");
+            }
             uint32_t nz_beg = uint32_t(cand_nz_units.size());
             for (int u : touched_units) {
-                int32_t y_u = tmp_unit_y[size_t(u)];
+                int64_t y_u = tmp_unit_y[size_t(u)];
                 tmp_unit_y[size_t(u)] = 0;
-                int32_t d_u = unit_pos_dp[size_t(u) * n_pos + p];
+                int64_t d_u = unit_pos_dp[size_t(u) * n_pos + p];
                 if (d_u <= 0) continue;
                 double af_u = double(y_u) / double(d_u);
                 if (af_u > carrier_cut) {
@@ -1899,7 +1945,7 @@ TrainedPgModel fit_panel_model(
                                std::array<PriorMomentSummary, N_SUB6>& sub6_sums,
                                PriorMomentSummary& glob_sum, PriorMomentSummary& tri_sum,
                                BinScratch& bsc) -> PriorHierarchyFit {
-        const int32_t* excl_udp =
+        const int64_t* excl_udp =
             (u_excl < n_bg_units) ? &unit_pos_dp[size_t(u_excl) * n_pos] : nullptr;
 
         if (!exact_oracle) {
@@ -2185,7 +2231,7 @@ TrainedPgModel fit_panel_model(
             thread_local BinScratch tl_bsc;
 
             const int u_excl = active_u_list[ui];
-            const int32_t* excl_udp =
+            const int64_t* excl_udp =
                 (u_excl < n_bg_units) ? &unit_pos_dp[size_t(u_excl) * n_pos] : nullptr;
 
             tl_blk_leaves.resize(size_t(n_blocks) * N_BKT);
@@ -2597,10 +2643,15 @@ void score_snv_allele(
                        ((u_excl < n_bg_units && unit_usable[size_t(u_excl)]) ? unit_Y[size_t(u_excl)]
                                                                              : 0);
 
+        if (d_bg > std::numeric_limits<int32_t>::max() ||
+            y_bg > std::numeric_limits<int32_t>::max()) {
+            throw runtime_error(
+                "aggregated background depth or alternate count exceeds 32-bit VCF integer limit");
+        }
         sc.s_mult = target_s_mult ? target_s_mult[i] : 1.0;
         sc.bg_don = n_don;
-        sc.bg_dp = int32_t(std::min<int64_t>(d_bg, std::numeric_limits<int32_t>::max()));
-        sc.bg_ao = int32_t(std::min<int64_t>(y_bg, std::numeric_limits<int32_t>::max()));
+        sc.bg_dp = int32_t(d_bg);
+        sc.bg_ao = int32_t(y_bg);
         sc.bg_carriers_excluded = (n_car > 0);
         sc.zero_bg_alt = (y_bg == 0);
         sc.insufficient_bg = (n_don < opt.min_bg_donors) || (d_bg < min_bg_dp_req);
@@ -3012,21 +3063,53 @@ class JsonParser {
                     out.push_back('\t');
                     break;
                 case 'u': {
-                    if (i_ + 4 > s_.size()) throw runtime_error("short \\u escape in JSON");
-                    unsigned code = 0;
-                    for (int k = 0; k < 4; ++k) {
-                        char h = s_[i_++];
-                        code <<= 4;
-                        if (h >= '0' && h <= '9')
-                            code |= unsigned(h - '0');
-                        else if (h >= 'a' && h <= 'f')
-                            code |= unsigned(h - 'a' + 10);
-                        else if (h >= 'A' && h <= 'F')
-                            code |= unsigned(h - 'A' + 10);
-                        else
-                            throw runtime_error("invalid hex in JSON \\u escape");
+                    auto read_hex4 = [&]() -> uint32_t {
+                        if (i_ + 4 > s_.size())
+                            throw runtime_error("short \\u escape in JSON");
+                        uint32_t v = 0;
+                        for (int k = 0; k < 4; ++k) {
+                            char h = s_[i_++];
+                            v <<= 4;
+                            if (h >= '0' && h <= '9')
+                                v |= uint32_t(h - '0');
+                            else if (h >= 'a' && h <= 'f')
+                                v |= uint32_t(h - 'a' + 10);
+                            else if (h >= 'A' && h <= 'F')
+                                v |= uint32_t(h - 'A' + 10);
+                            else
+                                throw runtime_error("invalid hex in JSON \\u escape");
+                        }
+                        return v;
+                    };
+                    uint32_t cp = read_hex4();
+                    if (cp == 0)
+                        throw runtime_error("embedded NUL \\u0000 escape in JSON string");
+                    if (cp >= 0xd800u && cp <= 0xdbffu) {
+                        if (i_ + 2 > s_.size() || s_[i_] != '\\' || s_[i_ + 1] != 'u')
+                            throw runtime_error("unpaired UTF-16 surrogate in JSON \\u escape");
+                        i_ += 2;
+                        uint32_t low = read_hex4();
+                        if (low < 0xdc00u || low > 0xdfffu)
+                            throw runtime_error("invalid UTF-16 surrogate pair in JSON \\u escape");
+                        cp = 0x10000u + (((cp - 0xd800u) << 10) | (low - 0xdc00u));
+                    } else if (cp >= 0xdc00u && cp <= 0xdfffu) {
+                        throw runtime_error("unpaired UTF-16 surrogate in JSON \\u escape");
                     }
-                    out.push_back(char(code & 0xffu));
+                    if (cp <= 0x7fu) {
+                        out.push_back(char(cp));
+                    } else if (cp <= 0x7ffu) {
+                        out.push_back(char(0xc0u | (cp >> 6)));
+                        out.push_back(char(0x80u | (cp & 0x3fu)));
+                    } else if (cp <= 0xffffu) {
+                        out.push_back(char(0xe0u | (cp >> 12)));
+                        out.push_back(char(0x80u | ((cp >> 6) & 0x3fu)));
+                        out.push_back(char(0x80u | (cp & 0x3fu)));
+                    } else {
+                        out.push_back(char(0xf0u | (cp >> 18)));
+                        out.push_back(char(0x80u | ((cp >> 12) & 0x3fu)));
+                        out.push_back(char(0x80u | ((cp >> 6) & 0x3fu)));
+                        out.push_back(char(0x80u | (cp & 0x3fu)));
+                    }
                     break;
                 }
                 default:
@@ -3302,8 +3385,8 @@ void export_bg_model(const Options& opt, const TrainedPgModel& model, const Pane
         if (bgzf_flush(fp) != 0) throw runtime_error("BGZF flush failed on " + counts_path);
 
         constexpr size_t CHUNK_MAX = 4096;
-        vector<int32_t> unit_dp(size_t(n_bg_units), 0);
-        std::array<vector<int32_t>, 4> unit_y;
+        vector<int64_t> unit_dp(size_t(n_bg_units), 0);
+        std::array<vector<int64_t>, 4> unit_y;
         for (auto& uy : unit_y) uy.assign(size_t(n_bg_units), 0);
         vector<std::tuple<uint16_t, uint8_t, int32_t>> nz_bg_alts;
 
@@ -3327,7 +3410,8 @@ void export_bg_model(const Options& opt, const TrainedPgModel& model, const Pane
                 for (int k = 0; k < n_bg_libs; ++k) {
                     int s = model.cohort.bg_lib_to_sample[size_t(k)];
                     if (row[size_t(s)].dp > 0)
-                        unit_dp[size_t(model.cohort.bg_lib_to_unit[size_t(k)])] += row[size_t(s)].dp;
+                        unit_dp[size_t(model.cohort.bg_lib_to_unit[size_t(k)])] +=
+                            int64_t(row[size_t(s)].dp);
                 }
                 nz_bg_alts.clear();
                 for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
@@ -3336,7 +3420,8 @@ void export_bg_model(const Options& opt, const TrainedPgModel& model, const Pane
                     int32_t ao = ac.plus + ac.minus;
                     if (bg_lib < 0 || ao <= 0 || ac.alt_nt >= 4 || row[ac.sample].dp <= 0) continue;
                     nz_bg_alts.emplace_back(uint16_t(bg_lib), ac.alt_nt, ao);
-                    unit_y[ac.alt_nt][size_t(model.cohort.bg_lib_to_unit[size_t(bg_lib)])] += ao;
+                    unit_y[ac.alt_nt][size_t(model.cohort.bg_lib_to_unit[size_t(bg_lib)])] +=
+                        int64_t(ao);
                 }
 
                 uint8_t ext_clean_mask = 0;
@@ -3346,7 +3431,7 @@ void export_bg_model(const Options& opt, const TrainedPgModel& model, const Pane
                         int n_car = 0, n_out = 0;
                         int64_t d_ok = 0;
                         for (int u = 0; u < n_bg_units; ++u) {
-                            int32_t du = unit_dp[size_t(u)];
+                            int64_t du = unit_dp[size_t(u)];
                             if (du <= 0) continue;
                             double af = double(unit_y[size_t(ant)][size_t(u)]) / double(du);
                             if (af > carrier_cut) ++n_car;
@@ -3740,6 +3825,12 @@ LoadedBgArtifact load_bg_model_metadata(
     if (tm.cohort.sample_names.empty() || expected_bg_units != tm.cohort.bg_unit_names) {
         throw runtime_error("background units do not match cohort_samples in " + json_path);
     }
+    if (tm.cohort.sample_names.size() > MAX_PG_SAMPLES ||
+        tm.cohort.bg_unit_names.size() > MAX_PG_SAMPLES ||
+        tm.cohort.bg_lib_to_sample.size() > MAX_PG_SAMPLES) {
+        throw runtime_error("background model exceeds maximum supported sample count (" +
+                            std::to_string(MAX_PG_SAMPLES) + ") in " + json_path);
+    }
 
     int64_t declared_npos = pay.at("n_positions").as_i64(0, 1000000000LL, "n_positions");
     int64_t sum_chunk_pos = 0;
@@ -3773,6 +3864,8 @@ LoadedBgArtifact load_bg_model_metadata(
     std::unique_ptr<BGZF, decltype(&bgzf_close)> fp(bgzf_open(counts_path.c_str(), "r"),
                                                     bgzf_close);
     if (!fp) throw runtime_error("cannot open BGZF background counts: " + counts_path);
+    if (bgzf_compression(fp.get()) != 2 || bgzf_check_EOF(fp.get()) != 1)
+        throw runtime_error("missing BGZF compression or EOF marker in " + counts_path);
     char magic[8];
     bg_read_bytes(fp.get(), magic, 8);
     if (std::memcmp(magic, BG_MAGIC, 8) != 0 || bg_read_u32(fp.get()) != BG_FORMAT_VERSION)
@@ -3885,6 +3978,11 @@ LoadedBgArtifact load_bg_model_metadata(
         bg_read_bytes(fp.get(), end_magic, 8);
         if (std::memcmp(end_magic, BG_END_MAGIC, 8) != 0 || bgzf_getc(fp.get()) != -1)
             throw runtime_error("corrupted BGZF footer in " + counts_path);
+    } else {
+        // Validate the terminal chunk and trailing NSBGEND2 footer upfront via a single O(1)
+        // BGZF seek so truncated tails fail even when querying only an earlier chromosome.
+        read_bg_locus_slice(art, art.chunks.back().rid, art.chunks.back().end_pos0 - 1,
+                            art.chunks.back().end_pos0);
     }
 
     if (timings) {
@@ -3943,6 +4041,8 @@ vector<BgLocusRecord> read_bg_locus_slice(const LoadedBgArtifact& art, int32_t r
             }
             uint16_t nnz = bg_read_u16(fp.get());
             int prev_key = -1;
+            int prev_k = -1;
+            int64_t lib_ao_sum = 0;
             for (uint16_t z = 0; z < nnz; ++z) {
                 uint16_t k_idx = bg_read_u16(fp.get());
                 uint8_t ant = bg_read_u8(fp.get());
@@ -3951,6 +4051,17 @@ vector<BgLocusRecord> read_bg_locus_slice(const LoadedBgArtifact& art, int32_t r
                 if (k_idx >= n_bg_libs || ant >= 4 || ant == r.ref_nt || cur_key <= prev_key ||
                     ao <= 0 || ao > r.bg_dp[k_idx]) {
                     throw runtime_error("corrupted sparse background entry in " + art.counts_path);
+                }
+                if (int(k_idx) == prev_k) {
+                    lib_ao_sum += int64_t(ao);
+                } else {
+                    prev_k = int(k_idx);
+                    lib_ao_sum = int64_t(ao);
+                }
+                if (lib_ao_sum > int64_t(r.bg_dp[k_idx])) {
+                    throw runtime_error(
+                        "sum of background alternate counts exceeds library depth in " +
+                        art.counts_path);
                 }
                 prev_key = cur_key;
                 r.bg_alt[ant].push_back({k_idx, ao});
@@ -3972,8 +4083,15 @@ FrozenTargetPlan resolve_frozen_targets(
     const TrainedPgModel& trained, const Options& opt, const vector<string>& sample_names,
     const vector<std::pair<int, int>>& tumor_normal_pairs) {
     const size_t n = sample_names.size();
+    if (n > MAX_PG_SAMPLES) {
+        throw runtime_error("PG model supports at most " + std::to_string(MAX_PG_SAMPLES) +
+                            " samples");
+    }
     if (opt.bg_unit == BgUnit::Library && !opt.donor_map.empty()) {
         throw runtime_error("--donor-map cannot be combined with --bg-unit library");
+    }
+    if (opt.bg_unit == BgUnit::Library && !tumor_normal_pairs.empty()) {
+        throw runtime_error("--pairs cannot be combined with --bg-unit library");
     }
 
     FrozenTargetPlan plan;
@@ -4062,6 +4180,18 @@ FrozenTargetPlan resolve_frozen_targets(
         }
     }
 
+    // Reject unmapped unknown sample names that ambiguously collide with a stored donor ID
+    // before --pairs union-find can overwrite the original sample identity.
+    if (opt.bg_unit == BgUnit::Donor) {
+        for (size_t i : plan.unlisted_samples) {
+            if (!has_constrained_donor[i] && stored_donor_ids.count(sample_names[i])) {
+                throw runtime_error("external sample '" + sample_names[i] +
+                                    "' matches a donor identifier in --bg-model; supply "
+                                    "--donor-map to specify its biological donor explicitly");
+            }
+        }
+    }
+
     // Reconcile and propagate donor identities across --pairs connected components
     if (!tumor_normal_pairs.empty() && n > 0) {
         vector<size_t> parent(n);
@@ -4095,34 +4225,14 @@ FrozenTargetPlan resolve_frozen_targets(
             }
             if (!comp_default.count(r) || is_norm[i]) comp_default[r] = sample_names[i];
         }
-        if (opt.bg_unit == BgUnit::Library) {
-            for (auto [t, norm] : tumor_normal_pairs) {
-                if (t >= 0 && norm >= 0 && sample_names[size_t(t)] != sample_names[size_t(norm)]) {
-                    // Under --bg-unit library each library remains its own exclusion unit,
-                    // while paired classification operates per sample pair.
-                }
-            }
-        } else {
-            for (size_t i = 0; i < n; ++i) {
-                size_t r = find_p(i);
-                auto cit = comp_constrained.find(r);
-                if (cit != comp_constrained.end()) {
-                    plan.donor_names[i] = cit->second;
-                    has_constrained_donor[i] = 1;
-                } else {
-                    plan.donor_names[i] = comp_default[r];
-                }
-            }
-        }
-    }
-
-    // Reject unmapped unknown sample names that ambiguously collide with a stored donor ID
-    if (opt.bg_unit == BgUnit::Donor) {
-        for (size_t i : plan.unlisted_samples) {
-            if (!has_constrained_donor[i] && stored_donor_ids.count(plan.donor_names[i])) {
-                throw runtime_error("external sample '" + sample_names[i] +
-                                    "' matches a donor identifier in --bg-model; supply "
-                                    "--donor-map to specify its biological donor explicitly");
+        for (size_t i = 0; i < n; ++i) {
+            size_t r = find_p(i);
+            auto cit = comp_constrained.find(r);
+            if (cit != comp_constrained.end()) {
+                plan.donor_names[i] = cit->second;
+                has_constrained_donor[i] = 1;
+            } else {
+                plan.donor_names[i] = comp_default[r];
             }
         }
     }
@@ -4198,8 +4308,8 @@ void fit_frozen_external_multipliers(const LoadedBgArtifact& art, const PanelCou
     };
     std::map<int, DonorExclPass1> donor_p1;
     if (!needed_donor_excl.empty()) {
-        vector<int32_t> unit_dp(size_t(n_bg_units), 0);
-        std::array<vector<int32_t>, 4> unit_y;
+        vector<int64_t> unit_dp(size_t(n_bg_units), 0);
+        std::array<vector<int64_t>, 4> unit_y;
         for (auto& uy : unit_y) uy.assign(size_t(n_bg_units), 0);
 
         for (int u_ex : needed_donor_excl) {
@@ -4223,13 +4333,14 @@ void fit_frozen_external_multipliers(const LoadedBgArtifact& art, const PanelCou
                 for (int k = 0; k < n_bg_libs; ++k) {
                     if (br.bg_dp[size_t(k)] > 0)
                         unit_dp[size_t(trained.cohort.bg_lib_to_unit[size_t(k)])] +=
-                            br.bg_dp[size_t(k)];
+                            int64_t(br.bg_dp[size_t(k)]);
                 }
                 for (int a = 0; a < 4; ++a) {
                     std::fill(unit_y[size_t(a)].begin(), unit_y[size_t(a)].end(), 0);
                     for (auto [k_idx, ao] : br.bg_alt[size_t(a)]) {
                         if (br.bg_dp[k_idx] > 0)
-                            unit_y[size_t(a)][size_t(trained.cohort.bg_lib_to_unit[k_idx])] += ao;
+                            unit_y[size_t(a)][size_t(trained.cohort.bg_lib_to_unit[k_idx])] +=
+                                int64_t(ao);
                     }
                 }
                 char left_ch = (pm.flank_l < 4) ? NT_CHARS[pm.flank_l] : 'N';

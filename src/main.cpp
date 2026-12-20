@@ -53,14 +53,16 @@ Poisson-Gamma LODO SNV model (opt-in; indels use compat unless --no-indels):
                          pg-lodo-m2 fixes multipliers at s=1
       --min-pgq FLOAT    Minimum unadjusted PGQ score for a call (required for pg-lodo*)
       --donor-map FILE   Two-column SAMPLE DONOR mapping for leave-one-donor-out background
-      --bg-unit UNIT     donor [default] or library (reference-standard benchmark mode)
+      --bg-unit UNIT     donor [default] or library (unpaired reference-standard mode;
+                         incompatible with --donor-map and --pairs)
       --bg-samples FILE  Restrict background fitting and LODO exposure to listed samples
       --max-bg-af FLOAT  Background high-AF carrier exclusion cutoff [0.2]
       --min-bg-donors N  Minimum distinct usable background units [3]
       --export-bg-model P  Export deterministic frozen background model (<P>.bg.json/.counts.gz)
       --bg-model P       Load frozen background model (required with --shard or --region)
       --amplicon-single-end  Disable bidirectional strand-bias rejection on single-end amplicons (call)
-      --all-sites        Fit or cross-fit PG model on a verified multi-donor all-sites VCF/BCF (annotate)
+      --all-sites        Fit or cross-fit PG model on a verified multi-donor all-sites VCF/BCF
+                         containing callable zero-ALT reference sites (annotate)
 
 Model (both commands, compat requires at least 10 samples above minimum depth):
       --min-dp INT       Minimum median depth [30]
@@ -522,6 +524,10 @@ Options parse(int argc, char** argv, bool ann) {
                 throw Usage("--model pg-lodo* requires explicit --min-pgq FLOAT");
             if (o.min_dp < 1)
                 throw Usage("--min-dp must be at least 1 for --model pg-lodo*");
+            if (o.bg_unit == BgUnit::Library && !o.donor_map.empty())
+                throw Usage("--donor-map cannot be combined with --bg-unit library");
+            if (o.bg_unit == BgUnit::Library && !o.pairs.empty())
+                throw Usage("--pairs cannot be combined with --bg-unit library");
             if (o.bg_model.empty() && !o.all_sites) {
                 throw Usage("annotate --model pg-lodo* requires --bg-model PREFIX or "
                             "--all-sites multi-donor input");
@@ -557,6 +563,10 @@ Options parse(int argc, char** argv, bool ann) {
         }
         if (!min_pgq_set) throw Usage("--model pg-lodo* requires explicit --min-pgq FLOAT");
         if (o.min_dp < 1) throw Usage("--min-dp must be at least 1 for --model pg-lodo*");
+        if (o.bg_unit == BgUnit::Library && !o.donor_map.empty())
+            throw Usage("--donor-map cannot be combined with --bg-unit library");
+        if (o.bg_unit == BgUnit::Library && !o.pairs.empty())
+            throw Usage("--pairs cannot be combined with --bg-unit library");
         if ((o.shards > 1 || !o.region.empty()) && o.bg_model.empty())
             throw Usage("--model pg-lodo* with --shard or --region requires --bg-model");
         if (!o.export_bg_model.empty() &&

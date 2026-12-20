@@ -60,7 +60,8 @@ Header call_header(const Options&, const std::vector<std::pair<std::string, int6
                    const std::vector<std::string>&);
 Pairs read_pairs(const std::string&, const std::vector<std::string>&);
 Record variant(const Options&, const Pairs&, const bcf_hdr_t*, const Allele&,
-               const std::vector<Evidence>&, Stats&);
+               const std::vector<Evidence>&, Stats&,
+               const std::vector<std::string>* sample_donors = nullptr);
 Record pg_variant(const Options&, const Pairs&, const std::vector<std::string>& sample_donors,
                   const bcf_hdr_t*, const Allele&, const std::vector<Evidence>&,
                   const std::vector<pg::AlleleSampleScore>&, const std::string& ctx_label,

@@ -86,7 +86,8 @@ double predictive_logp(int y_obs, double u_test, int64_t Y_bg, double U_bg, doub
 double predictive_pgq(int y_obs, double u_test, int64_t Y_bg, double U_bg, double a_c, double b_c);
 
 // Exact discrete 1st-percentile alternative count y_0.01 = min { y in [0, dp] : F_alt(y) >= 0.01 },
-// using Beta-Binomial(dp, mean=0.5, normal_sigma) when af < 0 and Binomial(dp, af) when af > 0.
+// using Negative-Binomial(mean = 0.5 * dp, dispersion = normal_sigma) when af < 0 (matching
+// v2.0.0 germline power) and Binomial(dp, af) when af > 0.
 int discrete_alt_p01_count(int dp, double af, double normal_sigma);
 
 // Empirical-Bayes marginal Poisson-Gamma MLE of Gamma(a_c, b_c) over locus totals (Y_j, U_j).
@@ -291,7 +292,13 @@ struct AlleleSampleScore {
     std::string bg_stat_str() const;
 };
 
-// Evaluate discrete LODO Negative-Binomial detection power (FORMAT/QVAL_minAF) at y_0.01.
+// Check whether a sample meets detection criteria (depth, usable background, min-AO, min-AF) at
+// the discrete 1st-percentile alternative count y_0.01, and evaluate its LODO Negative-Binomial
+// detection-power score (FORMAT/QVAL_minAF in biallelic `call` output).
+bool sample_pg_power_eligible(int dp, double af, double normal_sigma, const Options& opt,
+                              const AlleleSampleScore& sc);
+bool sample_pg_power_eligible(int dp, double af, double normal_sigma, const Options& opt,
+                              const AlleleSampleScore* scores, size_t n_alts);
 double sample_pg_power(int dp, double af, double normal_sigma, const Options& opt,
                        const AlleleSampleScore& sc);
 double sample_pg_power(int dp, double af, double normal_sigma, const Options& opt,
