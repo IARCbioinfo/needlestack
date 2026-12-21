@@ -8,12 +8,26 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 namespace ns::pg {
+
+inline uint32_t checked_csr_offset(size_t cur_size, size_t reserve_extra = 0,
+                                   const char* what = "PG panel sparse table") {
+    constexpr size_t lim = size_t(std::numeric_limits<uint32_t>::max());
+    if (cur_size > lim || reserve_extra > lim - cur_size)
+        throw std::runtime_error(std::string(what) + " exceeds 32-bit index limit");
+    return static_cast<uint32_t>(cur_size);
+}
+
+inline void checked_panel_positions(size_t n_pos) {
+    if (n_pos > size_t(std::numeric_limits<uint32_t>::max() / 4))
+        throw std::runtime_error("PG panel position count exceeds 32-bit index limit");
+}
 
 constexpr int N_CTX192 = 192;
 constexpr int N_TRI96 = 96;

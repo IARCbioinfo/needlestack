@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "cli.hpp"
+#include <cerrno>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -111,8 +112,9 @@ int integer(std::string_view s, int low = 0, int high = std::numeric_limits<int>
 }
 double number(const char* s, double high = 1) {
     char* end;
+    errno = 0;
     double x = std::strtod(s, &end);
-    if (end == s || *end || !std::isfinite(x) || x < 0 || x > high)
+    if (errno == ERANGE || end == s || *end || !std::isfinite(x) || x < 0 || x > high)
         throw Usage("invalid numeric argument '" + std::string(s) + "'");
     return x;
 }
@@ -468,8 +470,8 @@ Options parse(int argc, char** argv, bool ann) {
             o.bg_samples = optarg;
             break;
         case MAX_BG_AF:
-            o.max_bg_af = number(optarg, 0.5);
-            if (o.max_bg_af <= 0) throw Usage("--max-bg-af must be in (0, 0.5]");
+            o.max_bg_af = number(optarg, MAX_MAX_BG_AF);
+            if (o.max_bg_af < MIN_MAX_BG_AF) throw Usage("--max-bg-af must be in (0, 0.5]");
             max_bg_af_set = true;
             break;
         case MIN_BG_DONORS:

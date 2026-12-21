@@ -1541,9 +1541,8 @@ TrainedPgModel fit_panel_model(
         throw runtime_error("PG model supports at most " + std::to_string(MAX_PG_SAMPLES) +
                             " samples or background units");
     }
-    if (n_pos > size_t(std::numeric_limits<uint32_t>::max() / 4)) {
-        throw runtime_error("PG panel position count exceeds 32-bit index limit");
-    }
+    checked_panel_positions(n_pos);
+    checked_csr_offset(panel.alt_cells.size(), 0, "PG panel alternate cell count");
     if (n_bg_units < opt.min_bg_donors) {
         throw runtime_error("need at least " + std::to_string(opt.min_bg_donors) +
                             " distinct background " +
@@ -1727,11 +1726,8 @@ TrainedPgModel fit_panel_model(
             int16_t car_u = -1, out_u0 = -1, out_u1 = -1;
             int64_t y_sum02 = 0;
             int64_t d_out_sum = 0;
-            if (cand_nz_units.size() + touched_units.size() >
-                size_t(std::numeric_limits<uint32_t>::max())) {
-                throw runtime_error("PG panel nonzero unit table exceeds 32-bit index limit");
-            }
-            uint32_t nz_beg = uint32_t(cand_nz_units.size());
+            uint32_t nz_beg = checked_csr_offset(cand_nz_units.size(), touched_units.size(),
+                                                 "PG panel nonzero unit table");
             for (int u : touched_units) {
                 int64_t y_u = tmp_unit_y[size_t(u)];
                 tmp_unit_y[size_t(u)] = 0;
@@ -1759,8 +1755,9 @@ TrainedPgModel fit_panel_model(
                 continue;
             }
             int64_t d_sum02 = tot_pos_udp - d_out_sum;
-            uint32_t nz_end = uint32_t(cand_nz_units.size());
-            uint32_t c_idx = uint32_t(cands.size());
+            uint32_t nz_end =
+                checked_csr_offset(cand_nz_units.size(), 0, "PG panel nonzero unit table");
+            uint32_t c_idx = checked_csr_offset(cands.size(), 1, "PG candidate allele table");
             cands.push_back({uint32_t(p), pm.block_id, int16_t(ctx), uint8_t(ant), uint8_t(sub6),
                              uint8_t(sub12), n_car, n_out, car_u, out_u0, out_u1, y_sum02, d_sum02,
                              nz_beg, nz_end});
@@ -1799,7 +1796,9 @@ TrainedPgModel fit_panel_model(
                     }
                 } else {
                     boundary_cand_indices.push_back(c_idx);
-                    boundary_obs_ofs.push_back(uint32_t(boundary_obs.size()));
+                    boundary_obs_ofs.push_back(
+                        checked_csr_offset(boundary_obs.size(), pos_sample_ao[size_t(ant)].size(),
+                                           "PG boundary observation table"));
                     for (auto [s_idx, ao] : pos_sample_ao[size_t(ant)]) {
                         int32_t dp = row[s_idx].dp;
                         if (dp <= 0) continue;
@@ -1813,7 +1812,10 @@ TrainedPgModel fit_panel_model(
             }
         }
     }
-    if (want_adaptive) boundary_obs_ofs.push_back(uint32_t(boundary_obs.size()));
+    if (want_adaptive) {
+        boundary_obs_ofs.push_back(
+            checked_csr_offset(boundary_obs.size(), 0, "PG boundary observation table"));
+    }
 
     constexpr int N_BKT = N_SUB6 * 33;
     std::array<uint32_t, N_BKT + 1> cand_bkt_ofs{};
@@ -2032,7 +2034,8 @@ TrainedPgModel fit_panel_model(
         std::array<double, N_BKT> f_usum{};
 
         for (int bk = 0; bk < N_BKT; ++bk) {
-            f_ofs[size_t(bk)] = uint32_t(fold_y.size());
+            f_ofs[size_t(bk)] =
+                checked_csr_offset(fold_y.size(), 0, "PG fold sufficient-statistic table");
             uint32_t i_beg = cand_bkt_ofs[size_t(bk)];
             uint32_t i_end = cand_bkt_ofs[size_t(bk + 1)];
             int64_t nz_bk = 0, ys_bk = 0;
@@ -2102,7 +2105,8 @@ TrainedPgModel fit_panel_model(
             f_ysum[size_t(bk)] = ys_bk;
             f_usum[size_t(bk)] = us_bk;
         }
-        f_ofs[N_BKT] = uint32_t(fold_y.size());
+        f_ofs[N_BKT] =
+            checked_csr_offset(fold_y.size(), 0, "PG fold sufficient-statistic table");
 
         auto slice_stats = [&](int b_lo, int b_hi, uint32_t& i0, size_t& n_val, int64_t& nz) {
             i0 = f_ofs[size_t(b_lo)];
@@ -3316,6 +3320,8 @@ void export_bg_model(const Options& opt, const TrainedPgModel& model, const Pane
     const int n_bg_units = int(model.cohort.bg_unit_names.size());
     const size_t n_samp = model.cohort.sample_names.size();
     const size_t n_pos = panel.positions.size();
+    checked_panel_positions(n_pos);
+    checked_csr_offset(panel.alt_cells.size(), 0, "PG panel alternate cell count");
     const double carrier_cut = model.max_bg_af;
     const double outlier_cut = std::min(0.02, model.max_bg_af);
 
@@ -3642,8 +3648,8 @@ LoadedBgArtifact load_bg_model_metadata(
     }
 
     const JsonVal& jopt = pay.at("options");
-    int art_min_dp = jopt.at("min_dp").as_i32(1, 100000000, "min_dp");
-    double art_max_bg_af = jopt.at("max_bg_af").as_num(1e-9, 0.5, "max_bg_af");
+    int art_min_dp = jopt.at("min_dp").as_i32(1, std::numeric_limits<int32_t>::max(), "min_dp");
+    double art_max_bg_af = jopt.at("max_bg_af").as_num(MIN_MAX_BG_AF, MAX_MAX_BG_AF, "max_bg_af");
     int art_min_bg_don = jopt.at("min_bg_donors").as_i32(1, 1000000, "min_bg_donors");
     string art_unit_s = jopt.at("bg_unit").as_str("bg_unit");
     BgUnit art_unit = (art_unit_s == "donor")
@@ -3671,7 +3677,7 @@ LoadedBgArtifact load_bg_model_metadata(
     if (art_min_dp != opt.min_dp)
         throw runtime_error("--min-dp does not match --bg-model (" + std::to_string(opt.min_dp) +
                             " vs " + std::to_string(art_min_dp) + ")");
-    if (std::abs(art_max_bg_af - opt.max_bg_af) > 1e-12)
+    if (std::abs(art_max_bg_af - opt.max_bg_af) > 1e-12 * std::max(art_max_bg_af, opt.max_bg_af))
         throw runtime_error("--max-bg-af does not match --bg-model");
     if (art_unit != opt.bg_unit)
         throw runtime_error("--bg-unit does not match --bg-model");
@@ -4261,6 +4267,8 @@ void fit_frozen_external_multipliers(const LoadedBgArtifact& art, const PanelCou
     const int n_bg_libs = int(trained.cohort.bg_lib_to_sample.size());
     const size_t n_samp = panel.n_samples;
     if (plan.unlisted_samples.empty() || trained.model != CallingModel::PgLodo) return;
+    checked_panel_positions(panel.positions.size());
+    checked_csr_offset(panel.alt_cells.size(), 0, "PG panel alternate cell count");
 
     const double carrier_cut = trained.max_bg_af;
     const double outlier_cut = std::min(0.02, trained.max_bg_af);
@@ -4384,7 +4392,8 @@ void fit_frozen_external_multipliers(const LoadedBgArtifact& art, const PanelCou
                 std::array<int64_t, N_BKT> f_nz{};
                 double sy = 0.0, su = 0.0;
                 for (int bk = 0; bk < N_BKT; ++bk) {
-                    f_ofs[size_t(bk)] = uint32_t(fy.size());
+                    f_ofs[size_t(bk)] =
+                        checked_csr_offset(fy.size(), 0, "PG external-fold table");
                     int64_t nz = 0;
                     for (const auto& o : bkt_obs[size_t(bk)]) {
                         if (int(o.blk) == hb) continue;
@@ -4396,7 +4405,7 @@ void fit_frozen_external_multipliers(const LoadedBgArtifact& art, const PanelCou
                     }
                     f_nz[size_t(bk)] = nz;
                 }
-                f_ofs[N_BKT] = uint32_t(fy.size());
+                f_ofs[N_BKT] = checked_csr_offset(fy.size(), 0, "PG external-fold table");
 
                 double gr = std::clamp((sy + 0.5) / std::max(1.0, su), 1e-7, 1e-2);
                 auto [ag, bg] = fit_gamma_prior_mle(fy.data(), fu.data(), fy.size(), gr, 0.5);

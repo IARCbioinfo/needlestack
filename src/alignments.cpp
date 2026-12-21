@@ -1139,8 +1139,10 @@ void append_tile_to_panel(const Tile& t, const Options& opt, const pg::BlockPlan
             throw runtime_error("target coordinate outside partitioned PG blocks: " +
                                 t.ref.contigs[size_t(t.rid)].first + ":" +
                                 std::to_string(pos + 1));
+        pg::checked_panel_positions(panel.positions.size() + 1);
         pg::PosMeta pm = build_pos_meta(t, pos, uint16_t(blk));
-        pm.alt_begin = uint32_t(panel.alt_cells.size());
+        pm.alt_begin =
+            pg::checked_csr_offset(panel.alt_cells.size(), 0, "PG panel alternate cell count");
         size_t base_off = panel.positions.size() * n_samp;
         panel.base_cells.resize(base_off + n_samp);
         for (size_t si = 0; si < n_samp; ++si) {
@@ -1156,7 +1158,8 @@ void append_tile_to_panel(const Tile& t, const Options& opt, const pg::BlockPlan
                 }
             }
         }
-        pm.alt_end = uint32_t(panel.alt_cells.size());
+        pm.alt_end =
+            pg::checked_csr_offset(panel.alt_cells.size(), 0, "PG panel alternate cell count");
         panel.positions.push_back(pm);
     }
 

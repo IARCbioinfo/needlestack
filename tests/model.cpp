@@ -1197,5 +1197,38 @@ int main() {
                "multi-ALT power drops to zero if any tested ALT lacks usable background");
     }
 
+    // 10. 32-bit CSR sparse-offset and panel-position overflow guards (without 4B allocations)
+    {
+        constexpr size_t u32_max = size_t(std::numeric_limits<uint32_t>::max());
+        expect(pg::checked_csr_offset(0, 0) == 0u, "zero CSR offset");
+        expect(pg::checked_csr_offset(u32_max, 0) == std::numeric_limits<uint32_t>::max(),
+               "exact UINT32_MAX CSR offset allowed");
+        expect(pg::checked_csr_offset(u32_max - 2, 2) ==
+                   std::numeric_limits<uint32_t>::max() - 2u,
+               "exact UINT32_MAX reserved CSR offset returns current begin offset");
+        for (auto [cur, extra] : std::vector<std::pair<size_t, size_t>>{
+                 {u32_max + 1, 0},
+                 {u32_max, 1},
+                 {u32_max - 1, 2},
+                 {std::numeric_limits<size_t>::max(), 1},
+             }) {
+            bool threw = false;
+            try {
+                (void)pg::checked_csr_offset(cur, extra, "test sparse table");
+            } catch (const std::runtime_error&) {
+                threw = true;
+            }
+            expect(threw, "CSR offset overflow throws runtime_error");
+        }
+        pg::checked_panel_positions(u32_max / 4);
+        bool pos_threw = false;
+        try {
+            pg::checked_panel_positions(u32_max / 4 + 1);
+        } catch (const std::runtime_error&) {
+            pos_threw = true;
+        }
+        expect(pos_threw, "panel position count above UINT32_MAX/4 throws runtime_error");
+    }
+
     return 0;
 }

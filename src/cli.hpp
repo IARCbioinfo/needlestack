@@ -7,6 +7,8 @@
 #include <vector>
 
 namespace ns {
+constexpr double MIN_MAX_BG_AF = 1e-300;
+constexpr double MAX_MAX_BG_AF = 0.5;
 enum class Overlap { Htslib, DiscardDiscordant, Independent };
 enum class CallingModel { Compat, PgLodo, PgLodoM2 };
 enum class BgUnit { Donor, Library };
