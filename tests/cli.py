@@ -4111,6 +4111,291 @@ def test_pg_integration(d: Path):
         == 0
     )
 
+    # K: Release-candidate regressions:
+    # (1) Ultra-deep complete panels (DP=50,000, mean ALT=5, 10, 15 with 0 zero-allele cells) and
+    #     negatively-correlated heterogeneous depth/error panels (50k@2e-4 + 200k@1e-4) pass both PG models.
+    # (2) Missing-observation substitution (0:.,.), high-AF single-carrier variant-only, and positive
+    #     symbolic FORMAT/AO (<NON_REF>, <*>, ALT=.) fail both PG models.
+    # (3) bcftools norm -m -any split vs unsplit all-sites panels produce byte-identical .bg models and PGQ.
+    # (4) Frozen --bg-model rejects contradictory duplicate AO, conflicting DP, sum(AO)>DP (including across
+    #     the 1024-record batch boundary) while accepting identical duplicates and preserving upstream fields.
+    # (5) --min-dp 100000001 and --max-bg-af 1e-10 round-trip cleanly through --export-bg-model / --bg-model.
+    # (6) Documentation benchmark numbers match verified denominators and percentages.
+    rc_ref = work / "rc_deep_ref.fa"
+    rc_ref.write_text(">chr1\n" + "A" * 1600 + "\n")
+    run(sam, "faidx", rc_ref)
+    rc_pos = [b * 200 + j + 1 for b in range(6) for j in range(120)]  # 720 bp across 6 >= 5 target blocks
+    rc_hdr = (
+        "##fileformat=VCFv4.3\n"
+        "##contig=<ID=chr1,length=1600>\n"
+        '##FILTER=<ID=UpPass,Description="Upstream pass">\n'
+        '##INFO=<ID=AF,Number=A,Type=Float,Description="Upstream AF">\n'
+        '##INFO=<ID=CUST,Number=1,Type=String,Description="Custom upstream tag">\n'
+        '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allele depths">\n'
+        '##FORMAT=<ID=AO,Number=A,Type=Integer,Description="Alternate count">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tU1\tU2\tU3\tU4\tU5\n"
+    )
+
+    # (1) Ultra-deep complete 720-bp panels across 6 blocks (including lam=15 with 0 zero-allele cells)
+    # and negatively-correlated 50k/200k heterogeneous panel
+    for tag_u, cell_fn in (
+        ("umi_lam15_nozeros", lambda pos1: ["50000:49955,15,15,15"] * 5),
+        (
+            "umi_mix_50k_200k",
+            lambda pos1: (
+                ["50000:49970,10,10,10"] * 3 + ["200000:199940,20,20,20"] * 2
+                if pos1 > 1
+                else ["50000:49980,0,10,10", "50000:49980,10,0,10", "50000:49970,10,10,10",
+                      "200000:199940,20,20,20", "200000:199940,20,20,20"]
+            ),
+        ),
+    ):
+        uvcf = work / f"{tag_u}.vcf"
+        uvcf.write_text(
+            rc_hdr
+            + "".join(
+                f"chr1\t{p1}\t.\tA\tC,G,T\t.\tPASS\t.\tDP:AD\t" + "\t".join(cell_fn(p1)) + "\n"
+                for p1 in rc_pos
+            )
+        )
+        for mdl_u in ("pg-lodo-m2", "pg-lodo"):
+            r_u = subprocess.run(
+                [ns, "annotate", "-f", str(rc_ref), "--model", mdl_u, "--min-pgq", "30",
+                 "--all-sites", "-o", "/dev/null", str(uvcf)],
+                text=True,
+                capture_output=True,
+            )
+            assert r_u.returncode == 0, (tag_u, mdl_u, r_u.stderr)
+
+    # (2) Missing-observation substitution (0:.,.), high-AF single-carrier, and positive symbolic AO
+    for bad_tag, bad_fn in (
+        (
+            "missing_sub3",
+            lambda p1: f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + "\t".join(
+                "10000:9993,7" if ((p1 + s_i) % 5) < 3 else "0:.,." for s_i in range(5)
+            ),
+        ),
+        (
+            "single_highaf_carrier",
+            lambda p1: f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + "\t".join("100:50,50" if (p1 % 5) == s_i else "100:100,0" for s_i in range(5)),
+        ),
+        (
+            "sym_nonref_pos_ao",
+            lambda p1: (
+                f"chr1\t{p1}\t.\tA\t<NON_REF>\t.\tPASS\t.\tDP:AD:AO\t" + "\t".join(["100:99,0:1"] * 5)
+                if p1 == 250
+                else f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5)
+            ),
+        ),
+        (
+            "sym_star_pos_ao",
+            lambda p1: (
+                f"chr1\t{p1}\t.\tA\t<*>\t.\tPASS\t.\tDP:AD:AO\t" + "\t".join(["100:100,0:1"] * 5)
+                if p1 == 250
+                else f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5)
+            ),
+        ),
+        (
+            "ref_dot_pos_ao",
+            lambda p1: (
+                f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD:AO\t" + "\t".join(["100:100:1"] * 5)
+                if p1 == 250
+                else f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5)
+            ),
+        ),
+    ):
+        bvcf = work / f"rc_bad_{bad_tag}.vcf"
+        bvcf.write_text(rc_hdr + "".join(bad_fn(p1) + "\n" for p1 in rc_pos))
+        for mdl_b in ("pg-lodo-m2", "pg-lodo"):
+            r_b = subprocess.run(
+                [ns, "annotate", "-f", str(rc_ref), "--model", mdl_b, "--min-pgq", "30",
+                 "--all-sites", "-o", "/dev/null", str(bvcf)],
+                text=True,
+                capture_output=True,
+            )
+            assert r_b.returncode != 0, (bad_tag, mdl_b)
+
+    # Zero-support <NON_REF> and <*> with FORMAT=DP:AD:AO 100:100,0:0 remain accepted
+    ok_sym_vcf = work / "rc_ok_sym_ao0.vcf"
+    ok_sym_vcf.write_text(
+        rc_hdr
+        + "".join(
+            f"chr1\t{p1}\t.\tA\t{'<NON_REF>' if p1 % 2 else '<*>'}\t.\tPASS\t.\tDP:AD:AO\t"
+            + "\t".join(["100:100,0:0"] * 5)
+            + "\n"
+            for p1 in rc_pos
+        )
+    )
+    assert (
+        subprocess.run(
+            [ns, "annotate", "-f", str(rc_ref), "--model", "pg-lodo", "--min-pgq", "30",
+             "--all-sites", "-o", "/dev/null", str(ok_sym_vcf)],
+            text=True,
+            capture_output=True,
+        ).returncode
+        == 0
+    )
+
+    # (3) bcftools norm -m -any split vs unsplit live training & export parity
+    unsplit_all_vcf = work / "rc_consistent_unsplit.vcf"
+    unsplit_all_vcf.write_text(
+        rc_hdr
+        + "".join(
+            (
+                f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n"
+                if p1 % 5 == 0
+                else (
+                    f"chr1\t{p1}\trs{p1}\tA\tC,G\t50.5\tUpPass\tAF=0.01,0.01;CUST=ok\tGT:DP:AD\t"
+                    + "\t".join(["0/0:100:99,1,0"] * 3 + ["0/0:100:99,0,1"] * 2)
+                    + "\n"
+                )
+            )
+            for p1 in rc_pos
+        )
+    )
+    split_all_vcf = work / "rc_consistent_split.vcf"
+    run(bcf, "norm", "-m", "-any", "-Ov", "-o", split_all_vcf, unsplit_all_vcf)
+    for mdl_c in ("pg-lodo-m2", "pg-lodo"):
+        bg_un = work / f"rc_un_{mdl_c}.bg"
+        bg_sp = work / f"rc_sp_{mdl_c}.bg"
+        out_un = run(
+            ns, "annotate", "-f", rc_ref, "--model", mdl_c, "--min-pgq", "30",
+            "--all-sites", "--export-bg-model", bg_un, unsplit_all_vcf,
+        ).decode()
+        out_sp = run(
+            ns, "annotate", "-f", rc_ref, "--model", mdl_c, "--min-pgq", "30",
+            "--all-sites", "--export-bg-model", bg_sp, split_all_vcf,
+        ).decode()
+        assert Path(f"{bg_un}.json").read_bytes() == Path(f"{bg_sp}.json").read_bytes()
+        assert Path(f"{bg_un}.counts.gz").read_bytes() == Path(f"{bg_sp}.counts.gz").read_bytes()
+        _, _, by_un = parse_vcf_full(out_un)
+        _, _, by_sp = parse_vcf_full(out_sp)
+        u1 = by_un[("chr1", 1, "A", "C,G")]
+        s1_c = by_sp[("chr1", 1, "A", "C")]
+        s1_g = by_sp[("chr1", 1, "A", "G")]
+        assert s1_c["qual"] == "50.5" and s1_c["filter"] == "UpPass" and s1_c["info"]["CUST"] == "ok"
+        for smp in ("U1", "U4"):
+            for fld_c in ("PGQ", "BG_DON", "BG_DP", "BG_AO", "S_MULT", "BG_STAT"):
+                assert f"{s1_c['samples'][smp][fld_c]},{s1_g['samples'][smp][fld_c]}" == u1["samples"][smp][fld_c]
+
+    # (4) Frozen --bg-model normalized-locus consistency (including across the 1024-record batch boundary)
+    for mdl_f in ("pg-lodo-m2", "pg-lodo"):
+        bg_f = work / f"rc_un_{mdl_f}.bg"
+        for bad_f_tag, bad_f_body in (
+            (
+                "dup_ao",
+                "chr1\t11\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:970,30"] * 5) + "\n"
+                + "chr1\t11\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:969,31"] * 5) + "\n",
+            ),
+            (
+                "conf_dp",
+                "chr1\t10\t.\tAA\tAC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["1000:970,30"] * 5) + "\n"
+                + "chr1\t11\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n",
+            ),
+            (
+                "sum_ao_gt_dp",
+                "chr1\t11\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:40,60"] * 5) + "\n"
+                + "chr1\t11\t.\tA\tG\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:40,60"] * 5) + "\n",
+            ),
+            (
+                "batch_boundary_1024",
+                "".join(
+                    f"chr1\t{p1}\t.\tA\t{alt_b}\t.\tPASS\t.\tDP:AD\t"
+                    + "\t".join(["100:98,1"] * 5)
+                    + "\n"
+                    for p1 in rc_pos[:512]
+                    for alt_b in ("C", "T")
+                )
+                + f"chr1\t{rc_pos[511]}\t.\tA\tT\t.\tPASS\t.\tDP:AD\t"
+                + "\t".join(["100:97,2"] * 5)
+                + "\n",
+            ),
+        ):
+            bf_vcf = work / f"rc_frz_bad_{mdl_f}_{bad_f_tag}.vcf"
+            bf_vcf.write_text(rc_hdr + bad_f_body)
+            bf_out = work / f"rc_frz_bad_{mdl_f}_{bad_f_tag}_out.vcf"
+            r_fb = subprocess.run(
+                [ns, "annotate", "-f", str(rc_ref), "--model", mdl_f, "--min-pgq", "30",
+                 "--bg-model", str(bg_f), "-o", str(bf_out), str(bf_vcf)],
+                text=True,
+                capture_output=True,
+            )
+            assert r_fb.returncode != 0 and not bf_out.exists(), (mdl_f, bad_f_tag, r_fb.stderr)
+
+        # Coherent identical duplicates (even with AO=60 at DP=100, and padded+normalized) pass & preserve fields
+        id_dup_vcf = work / f"rc_frz_iddup_{mdl_f}.vcf"
+        id_dup_vcf.write_text(
+            rc_hdr
+            + "chr1\t10\trs10p\tAA\tAC\t77.5\tUpPass\tAF=0.6;CUST=pad\tGT:DP:AD\t"
+            + "\t".join(["0/1:100:40,60"] * 5)
+            + "\n"
+            + "chr1\t11\trs11d\tA\tC\t88.25\tUpPass\tAF=0.6;CUST=dir\tGT:DP:AD\t"
+            + "\t".join(["0/1:100:40,60"] * 5)
+            + "\n"
+        )
+        id_out = run(
+            ns, "annotate", "-f", rc_ref, "--model", mdl_f, "--min-pgq", "30",
+            "--bg-model", bg_f, id_dup_vcf,
+        ).decode()
+        _, id_recs, _ = parse_vcf_full(id_out)
+        assert len(id_recs) == 2
+        assert id_recs[0]["qual"] == "77.5" and id_recs[0]["info"]["CUST"] == "pad"
+        assert id_recs[1]["qual"] == "88.25" and id_recs[1]["info"]["CUST"] == "dir"
+        assert id_recs[0]["samples"]["U1"]["PGQ"] == id_recs[1]["samples"]["U1"]["PGQ"]
+
+    # (5) Option round-trip boundaries: --min-dp 100000001 and --max-bg-af 1e-10
+    for opt_tag, opt_flags, opt_dp in (
+        ("mindp_1e8p1", ["--min-dp", "100000001"], 100000002),
+        ("maxbgaf_1e10", ["--max-bg-af", "1e-10"], 100),
+    ):
+        ov_all = work / f"rc_opt_{opt_tag}_all.vcf"
+        ov_all.write_text(
+            rc_hdr
+            + "".join(
+                f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t"
+                + "\t".join([f"{opt_dp}:{opt_dp}"] * 5)
+                + "\n"
+                for p1 in rc_pos
+            )
+        )
+        ov_var = work / f"rc_opt_{opt_tag}_var.vcf"
+        ov_var.write_text(
+            rc_hdr
+            + f"chr1\t11\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + "\t".join([f"{opt_dp}:{opt_dp - 10},10"] * 5)
+            + "\n"
+        )
+        for mdl_o in ("pg-lodo-m2", "pg-lodo"):
+            obg = work / f"rc_opt_{opt_tag}_{mdl_o}.bg"
+            run(
+                ns, "annotate", "-f", rc_ref, "--model", mdl_o, "--min-pgq", "30",
+                "--all-sites", *opt_flags, "--export-bg-model", obg, "-o", "/dev/null", ov_all,
+            )
+            run(
+                ns, "annotate", "-f", rc_ref, "--model", mdl_o, "--min-pgq", "30",
+                "--bg-model", obg, *opt_flags, "-o", "/dev/null", ov_var,
+            )
+
+    # (6) Documentation quantitative consistency check against authoritative SEQC2 and SiMSen-Seq denominators
+    repo_root = Path(__file__).resolve().parent.parent
+    bench_md = (repo_root / "benchmarks" / "README.md").read_text()
+    usage_md = (repo_root / "USAGE.md").read_text()
+    for num, den in ((7, 212), (16, 212), (13, 212), (33, 212), (2, 152), (4, 152), (7, 152),
+                     (60, 284), (73, 284), (74, 284), (98, 284)):
+        pct = f"{100.0 * num / den:.1f}%"
+        assert f"`{num}/{den}` (`{pct}`)" in bench_md, (num, den, pct)
+    for req_tok in ("`94,801` panel positions", "`284,403` SNV hypotheses", "`14` chromosome blocks",
+                    "`0.01%`, `0.025%` and `0.10%`", "`165/372`", "`158/348`", "`40/372`"):
+        assert req_tok in bench_md, req_tok
+    for banned_tok in ("98/212", "40/212", "50/156", "15` genomic blocks", "0.025%` to `2.5%"):
+        assert banned_tok not in bench_md, banned_tok
+    assert "at least 10 retained samples with depth strictly above `--min-dp`" in usage_md
+    assert "more than 10 samples above the limit" not in usage_md
+
 
 if __name__ == "__main__":
     test_sparse()
