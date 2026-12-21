@@ -598,26 +598,53 @@ Stats annotate_pg(const Options& opt) {
     raw_pairs.reserve(pairs.size());
     for (auto p : pairs) raw_pairs.push_back({p.tumor, p.normal});
 
-    // Helper to collect all records & build a verified all-sites PanelCounts when opt.all_sites is set
-    auto read_all_sites_panel = [&](vector<Record>& out_recs, pg::PanelCounts& out_panel,
-                                    vector<int32_t>& out_fai_rids,
-                                    vector<int32_t>& out_cell_nonref) {
-        out_panel.n_samples = size_t(n);
-        Integers dp_buf, ad_buf;
-        struct StagedSampleObs {
-            bool has_dp = false;
-            int32_t dp = 0;
-            int32_t extra_nonref = 0;
-            std::array<uint8_t, 4> has_alt{};
-            std::array<int32_t, 4> ao{};
-        };
-        struct StagedLocus {
-            pg::PosMeta pm;
-            vector<StagedSampleObs> samp;
-        };
-        std::map<std::pair<int32_t, int64_t>, StagedLocus> staged_loci;
+    struct StagedSampleObs {
+        bool has_dp = false;
+        int32_t dp = 0;
+        int32_t max_nonref = 0;
+        int32_t max_unassigned = 0;
+        std::array<uint8_t, 4> has_alt{};
+        std::array<int32_t, 4> ao{};
+    };
+    struct StagedLocus {
+        pg::PosMeta pm;
+        vector<StagedSampleObs> samp;
+    };
 
-        auto get_staged = [&](int32_t l_rid, int64_t l_pos0, char exp_ref) -> StagedLocus& {
+    // Shared normalized-locus reconciliation for --all-sites panel building and bounded-memory
+    // streaming --bg-model annotation.
+    struct LocusReconciler {
+        const Options& opt;
+        const bcf_hdr_t* h;
+        FaiReference& ref;
+        int n;
+        bool require_sorted;
+        bool all_sites_mode;
+        bool streaming_evict;
+
+        Integers dp_buf, ad_buf, ao_buf;
+        std::map<std::pair<int32_t, int64_t>, StagedLocus> staged_loci;
+        int32_t prev_rid = -1;
+        int64_t prev_pos0 = -1;
+        bool seen_unsorted = false;
+        bool has_evicted = false;
+        std::pair<int32_t, int64_t> max_evicted_key{-1, -1};
+        vector<ClassifiedAlt> rec_alts;
+
+        LocusReconciler(const Options& o, const bcf_hdr_t* hdr, FaiReference& r, int n_samp,
+                        bool req_sorted, bool all_sites, bool evict)
+            : opt(o), h(hdr), ref(r), n(n_samp), require_sorted(req_sorted),
+              all_sites_mode(all_sites), streaming_evict(evict) {}
+
+        int64_t max_active_pos0_on(int32_t rid) const {
+            auto it = staged_loci.upper_bound(
+                std::make_pair(rid, std::numeric_limits<int64_t>::max()));
+            if (it == staged_loci.begin()) return -1;
+            --it;
+            return it->first.first == rid ? it->first.second : -1;
+        }
+
+        StagedLocus& get_staged(int32_t l_rid, int64_t l_pos0, char exp_ref) {
             auto key = std::make_pair(l_rid, l_pos0);
             auto it = staged_loci.find(key);
             if (it != staged_loci.end()) return it->second;
@@ -625,10 +652,10 @@ Stats annotate_pg(const Options& opt) {
             sl.pm = fetch_verified_pos_meta(ref, l_rid, l_pos0, exp_ref);
             sl.samp.resize(static_cast<size_t>(n));
             return staged_loci.emplace(key, std::move(sl)).first->second;
-        };
+        }
 
-        auto reconcile_dp = [&](StagedLocus& sl, int32_t l_rid, int64_t l_pos0,
-                                const vector<Observation>& obs) {
+        void reconcile_dp(StagedLocus& sl, int32_t l_rid, int64_t l_pos0,
+                          const vector<Observation>& obs) {
             for (int i = 0; i < n; ++i) {
                 auto& so = sl.samp[static_cast<size_t>(i)];
                 int32_t d = obs[static_cast<size_t>(i)].dp;
@@ -642,27 +669,37 @@ Stats annotate_pg(const Options& opt) {
                                         " vs " + std::to_string(d) + ")");
                 }
             }
-        };
+        }
 
-        int32_t prev_rid = -1;
-        int64_t prev_pos0 = -1;
-        vector<ClassifiedAlt> rec_alts;
-
-        for (;;) {
-            Record rec = record();
-            int rc = bcf_read(input.get(), h.get(), rec.get());
-            if (rc == -1) break;
-            if (rc < 0 || rec->errcode) throw runtime_error("invalid record or undeclared VCF tag");
-            bcf_unpack(rec.get(), BCF_UN_ALL);
-            const char* cname = bcf_hdr_id2name(h.get(), rec->rid);
+        int32_t ingest_record(bcf1_t* rec) {
+            bcf_unpack(rec, BCF_UN_ALL);
+            const char* cname = bcf_hdr_id2name(h, rec->rid);
             if (!cname) throw runtime_error("invalid VCF contig ID");
             int32_t frid = ref.id(cname);
             int64_t pos0 = rec->pos;
+
             if (frid < prev_rid || (frid == prev_rid && pos0 < prev_pos0)) {
-                throw runtime_error("--all-sites input must be sorted in reference contig order");
+                if (require_sorted) {
+                    throw runtime_error("--all-sites input must be sorted in reference contig order");
+                }
+                seen_unsorted = true;
+                if (has_evicted && std::make_pair(frid, pos0) <= max_evicted_key) {
+                    throw runtime_error("unsorted VCF/BCF exceeds streaming consistency window; "
+                                        "sort input with bcftools sort");
+                }
+            } else {
+                prev_rid = frid;
+                prev_pos0 = pos0;
+                if (streaming_evict && !seen_unsorted &&
+                    staged_loci.size() * static_cast<size_t>(n) > 262144) {
+                    auto cut = staged_loci.lower_bound(std::make_pair(frid, pos0));
+                    if (cut != staged_loci.begin()) {
+                        has_evicted = true;
+                        max_evicted_key = std::prev(cut)->first;
+                        staged_loci.erase(staged_loci.begin(), cut);
+                    }
+                }
             }
-            prev_rid = frid;
-            prev_pos0 = pos0;
 
             std::string_view ref_sv(rec->d.allele[0]);
             verify_record_ref_bases(ref, frid, pos0, ref_sv);
@@ -670,49 +707,116 @@ Stats annotate_pg(const Options& opt) {
             int width = 0;
             vector<Observation> obs;
             Stats dummy_stats;
-            extract_record_observations(opt, h.get(), rec.get(), dp_buf, ad_buf, width, obs,
-                                        dummy_stats);
+            extract_record_observations(opt, h, rec, dp_buf, ad_buf, width, obs, dummy_stats);
 
             int k = rec->n_allele - 1;
-            rec_alts.resize(static_cast<size_t>(std::max(0, k)));
-            for (int j = 0; j < k; ++j) {
-                std::string_view alt_sv(rec->d.allele[j + 1]);
-                rec_alts[static_cast<size_t>(j)] = classify_alt_allele(ref_sv, alt_sv, pos0);
-                if (!alt_sv.empty() && alt_sv.front() == '<' && width > 0) {
+            bool has_ao_fmt = bcf_get_fmt(h, rec, "AO") != nullptr;
+            int ao_w = 0;
+            if (has_ao_fmt) {
+                int ao_id = bcf_hdr_id2int(h, BCF_DT_ID, "AO");
+                if (!bcf_hdr_idinfo_exists(h, BCF_HL_FMT, ao_id) ||
+                    bcf_hdr_id2type(h, BCF_HL_FMT, ao_id) != BCF_HT_INT) {
+                    throw runtime_error("expected integer FORMAT/AO");
+                }
+                int nao = ao_buf.get(h, rec, "AO");
+                if (nao <= 0 || nao % n != 0)
+                    throw runtime_error("expected one FORMAT/AO vector per sample");
+                ao_w = nao / n;
+                if (k == 0) {
                     for (int i = 0; i < n; ++i) {
-                        if (obs[static_cast<size_t>(i)].dp > 0 &&
-                            ad_buf.data[i * width + j + 1] > 0) {
-                            throw runtime_error(
-                                "--all-sites input contains positive symbolic alternate counts (" +
-                                string(alt_sv) + ") at " +
-                                ref.contigs[static_cast<size_t>(frid)].first + ":" +
-                                std::to_string(pos0 + 1) +
-                                "; unidentified alternate support cannot train reference "
-                                "background");
+                        for (int t = 0; t < ao_w; ++t) {
+                            int32_t v = ao_buf.data[i * ao_w + t];
+                            if (v == bcf_int32_missing || v == bcf_int32_vector_end) continue;
+                            if (v < 0) throw runtime_error("negative FORMAT/AO");
+                            if (v > 0) {
+                                throw runtime_error(
+                                    "positive FORMAT/AO on reference-only record at " +
+                                    ref.contigs[static_cast<size_t>(frid)].first + ":" +
+                                    std::to_string(pos0 + 1));
+                            }
+                        }
+                    }
+                } else {
+                    for (int i = 0; i < n; ++i) {
+                        for (int t = k; t < ao_w; ++t) {
+                            int32_t v = ao_buf.data[i * ao_w + t];
+                            if (v != bcf_int32_missing && v != bcf_int32_vector_end)
+                                throw runtime_error("FORMAT/AO has more entries than ALT alleles");
                         }
                     }
                 }
             }
 
-            if (pg::base_to_nt(ref_sv[0]) >= 0) {
+            rec_alts.resize(static_cast<size_t>(std::max(0, k)));
+            bool all_sym = (k > 0);
+            bool any_padded_snv = false;
+            for (int j = 0; j < k; ++j) {
+                std::string_view alt_sv(rec->d.allele[j + 1]);
+                const auto ca = classify_alt_allele(ref_sv, alt_sv, pos0);
+                rec_alts[static_cast<size_t>(j)] = ca;
+                if (ca.kind != AltKind::Symbolic) all_sym = false;
+                if (ca.kind == AltKind::Snv && ca.snv_pos0 > pos0) any_padded_snv = true;
+
+                bool is_angle_sym = (!alt_sv.empty() && alt_sv.front() == '<');
+                for (int i = 0; i < n; ++i) {
+                    int32_t raw_ad = (width > j + 1 &&
+                                      ad_buf.data[i * width + j + 1] != bcf_int32_missing &&
+                                      ad_buf.data[i * width + j + 1] != bcf_int32_vector_end)
+                                         ? ad_buf.data[i * width + j + 1]
+                                         : -1;
+                    int32_t raw_ao = -1;
+                    if (has_ao_fmt && j < ao_w) {
+                        int32_t v = ao_buf.data[i * ao_w + j];
+                        if (v != bcf_int32_missing && v != bcf_int32_vector_end) {
+                            if (v < 0) throw runtime_error("negative FORMAT/AO");
+                            raw_ao = v;
+                        }
+                    }
+                    if (is_angle_sym && all_sites_mode && (raw_ad > 0 || raw_ao > 0)) {
+                        throw runtime_error(
+                            "--all-sites input contains positive symbolic alternate counts (" +
+                            string(alt_sv) + ") at " +
+                            ref.contigs[static_cast<size_t>(frid)].first + ":" +
+                            std::to_string(pos0 + 1) +
+                            "; unidentified alternate support cannot train reference background");
+                    }
+                    if ((all_sites_mode || is_angle_sym || ca.kind == AltKind::Snv) &&
+                        raw_ad >= 0 && raw_ao >= 0 && raw_ad != raw_ao) {
+                        throw runtime_error("contradictory FORMAT/AD and FORMAT/AO counts (" +
+                                            std::to_string(raw_ad) + " vs " +
+                                            std::to_string(raw_ao) + ") at " +
+                                            ref.contigs[static_cast<size_t>(frid)].first + ":" +
+                                            std::to_string(pos0 + 1));
+                    }
+                }
+            }
+
+            if (pg::base_to_nt(ref_sv[0]) >= 0 &&
+                (all_sites_mode || k == 0 || all_sym || any_padded_snv)) {
                 auto& sl_anc = get_staged(frid, pos0, ref_sv[0]);
                 reconcile_dp(sl_anc, frid, pos0, obs);
                 if (width > 0) {
                     for (int i = 0; i < n; ++i) {
                         int32_t d = obs[static_cast<size_t>(i)].dp;
                         if (d <= 0) continue;
+                        int64_t ref_at_pos0 = obs[static_cast<size_t>(i)].ro;
                         int64_t sum_ad = 0;
                         for (int j = 0; j < k + 1; ++j) sum_ad += ad_buf.data[i * width + j];
-                        int64_t unass = std::max<int64_t>(0, int64_t(d) - sum_ad);
-                        int64_t non_snv_ao = 0;
                         for (int j = 0; j < k; ++j) {
-                            if (rec_alts[static_cast<size_t>(j)].kind != AltKind::Snv) {
-                                non_snv_ao += ad_buf.data[i * width + j + 1];
+                            if (rec_alts[static_cast<size_t>(j)].kind == AltKind::Snv &&
+                                rec_alts[static_cast<size_t>(j)].snv_pos0 > pos0) {
+                                ref_at_pos0 += ad_buf.data[i * width + j + 1];
                             }
                         }
-                        int32_t ext_nr = int32_t(std::min<int64_t>(d, unass + non_snv_ao));
+                        int32_t rec_nr =
+                            int32_t(std::clamp<int64_t>(int64_t(d) - ref_at_pos0, 0, d));
                         auto& so = sl_anc.samp[static_cast<size_t>(i)];
-                        so.extra_nonref = std::max(so.extra_nonref, ext_nr);
+                        so.max_nonref = std::max(so.max_nonref, rec_nr);
+                        if (k == 0 || all_sym) {
+                            int32_t unass =
+                                int32_t(std::clamp<int64_t>(int64_t(d) - sum_ad, 0, d));
+                            so.max_unassigned = std::max(so.max_unassigned, unass);
+                        }
                     }
                 }
             }
@@ -726,8 +830,8 @@ Stats annotate_pg(const Options& opt) {
                     uint8_t ant = uint8_t(ca.alt_nt);
                     for (int i = 0; i < n; ++i) {
                         auto& so = sl_snv.samp[static_cast<size_t>(i)];
-                        int32_t ao =
-                            obs[static_cast<size_t>(i)].dp > 0 ? ad_buf.data[i * width + j + 1] : 0;
+                        int32_t d = obs[static_cast<size_t>(i)].dp;
+                        int32_t ao = d > 0 ? ad_buf.data[i * width + j + 1] : 0;
                         if (so.has_alt[ant] && so.ao[ant] != ao) {
                             throw runtime_error(
                                 "conflicting alternate allele count across records covering " +
@@ -736,33 +840,79 @@ Stats annotate_pg(const Options& opt) {
                         }
                         so.has_alt[ant] = 1;
                         so.ao[ant] = ao;
+                        int64_t sum_snv_ao = 0;
+                        for (int a = 0; a < 4; ++a) {
+                            if (a != int(sl_snv.pm.ref_nt))
+                                sum_snv_ao += so.ao[static_cast<size_t>(a)];
+                        }
+                        if (sum_snv_ao > int64_t(d)) {
+                            throw runtime_error(
+                                "sum of alternate allele counts exceeds sample DP at " +
+                                ref.contigs[static_cast<size_t>(frid)].first + ":" +
+                                std::to_string(ca.snv_pos0 + 1));
+                        }
+                        if (d > 0) {
+                            int64_t ref_at_snv = obs[static_cast<size_t>(i)].ro;
+                            for (int j2 = 0; j2 < k; ++j2) {
+                                if (rec_alts[static_cast<size_t>(j2)].kind == AltKind::Snv &&
+                                    rec_alts[static_cast<size_t>(j2)].snv_pos0 != ca.snv_pos0) {
+                                    ref_at_snv += ad_buf.data[i * width + j2 + 1];
+                                }
+                            }
+                            int32_t snv_nr =
+                                int32_t(std::clamp<int64_t>(int64_t(d) - ref_at_snv, 0, d));
+                            so.max_nonref = std::max(so.max_nonref, snv_nr);
+                        }
                     }
                 }
             }
+            return frid;
+        }
+    };
 
+    // Helper to collect all records & build a verified all-sites PanelCounts when opt.all_sites is set
+    auto read_all_sites_panel = [&](vector<Record>& out_recs, pg::PanelCounts& out_panel,
+                                    vector<int32_t>& out_fai_rids,
+                                    vector<int32_t>& out_cell_nonref,
+                                    vector<uint8_t>& out_cell_zero_alleles) {
+        out_panel.n_samples = size_t(n);
+        LocusReconciler reconciler(opt, h.get(), ref, n, /*req_sorted=*/true,
+                                   /*all_sites=*/true, /*evict=*/false);
+
+        for (;;) {
+            Record rec = record();
+            int rc = bcf_read(input.get(), h.get(), rec.get());
+            if (rc == -1) break;
+            if (rc < 0 || rec->errcode) throw runtime_error("invalid record or undeclared VCF tag");
+            int32_t frid = reconciler.ingest_record(rec.get());
             out_fai_rids.push_back(frid);
             out_recs.push_back(std::move(rec));
         }
 
+        pg::checked_panel_positions(reconciler.staged_loci.size());
         out_panel.positions.clear();
         out_panel.alt_cells.clear();
-        out_panel.positions.reserve(staged_loci.size());
-        out_panel.base_cells.resize(staged_loci.size() * static_cast<size_t>(n));
-        out_cell_nonref.assign(staged_loci.size() * static_cast<size_t>(n), 0);
+        out_panel.positions.reserve(reconciler.staged_loci.size());
+        out_panel.base_cells.resize(reconciler.staged_loci.size() * static_cast<size_t>(n));
+        out_cell_nonref.assign(reconciler.staged_loci.size() * static_cast<size_t>(n), 0);
+        out_cell_zero_alleles.assign(reconciler.staged_loci.size() * static_cast<size_t>(n), 3);
 
         size_t pidx = 0;
-        for (auto& [key, sl] : staged_loci) {
+        for (auto& [key, sl] : reconciler.staged_loci) {
             pg::PosMeta pm = sl.pm;
-            pm.alt_begin = uint32_t(out_panel.alt_cells.size());
+            pm.alt_begin = pg::checked_csr_offset(out_panel.alt_cells.size(), 0,
+                                                  "all-sites panel alternate cell count");
             for (int i = 0; i < n; ++i) {
                 const auto& so = sl.samp[static_cast<size_t>(i)];
                 int32_t d = so.dp;
                 int64_t sum_snv_ao = 0;
+                int nz_snv = 0;
                 for (int ant = 0; ant < 4; ++ant) {
                     if (ant == int(pm.ref_nt)) continue;
                     int32_t ao = so.ao[static_cast<size_t>(ant)];
                     if (ao > 0) {
                         sum_snv_ao += ao;
+                        ++nz_snv;
                         out_panel.alt_cells.push_back({uint16_t(i), uint8_t(ant), 0, ao, 0});
                     }
                 }
@@ -771,16 +921,20 @@ Stats annotate_pg(const Options& opt) {
                                         ref.contigs[static_cast<size_t>(pm.rid)].first + ":" +
                                         std::to_string(pm.pos0 + 1));
                 }
-                int32_t tot_nr = int32_t(std::min<int64_t>(d, sum_snv_ao + int64_t(so.extra_nonref)));
+                int32_t tot_nr =
+                    int32_t(std::min<int64_t>(d, std::max<int64_t>(sum_snv_ao, so.max_nonref)));
                 int32_t ro = std::max<int32_t>(0, d - tot_nr);
-                out_panel.base_cells[pidx * static_cast<size_t>(n) + static_cast<size_t>(i)] = {
-                    d, ro, 0};
-                out_cell_nonref[pidx * static_cast<size_t>(n) + static_cast<size_t>(i)] = tot_nr;
+                size_t cell_idx = pidx * static_cast<size_t>(n) + static_cast<size_t>(i);
+                out_panel.base_cells[cell_idx] = {d, ro, 0};
+                out_cell_nonref[cell_idx] = tot_nr;
+                // Unassigned reference-only discrepancy (e.g. ALT=. with AD < DP) reduces guaranteed zero alleles
+                int32_t rem_unass =
+                    int32_t(std::max<int64_t>(0, int64_t(so.max_unassigned) - sum_snv_ao));
+                int z_al = std::max(0, (3 - nz_snv) - std::min(3 - nz_snv, rem_unass));
+                out_cell_zero_alleles[cell_idx] = uint8_t(z_al);
             }
-            if (out_panel.alt_cells.size() > size_t(std::numeric_limits<uint32_t>::max())) {
-                throw runtime_error("all-sites panel alternate cell count exceeds 32-bit limit");
-            }
-            pm.alt_end = uint32_t(out_panel.alt_cells.size());
+            pm.alt_end = pg::checked_csr_offset(out_panel.alt_cells.size(), 0,
+                                                "all-sites panel alternate cell count");
             out_panel.positions.push_back(pm);
             ++pidx;
         }
@@ -792,7 +946,8 @@ Stats annotate_pg(const Options& opt) {
         pg::PanelCounts panel;
         vector<int32_t> rec_fai_rids;
         vector<int32_t> cell_nonref;
-        read_all_sites_panel(all_recs, panel, rec_fai_rids, cell_nonref);
+        vector<uint8_t> cell_zero_alleles;
+        read_all_sites_panel(all_recs, panel, rec_fai_rids, cell_nonref, cell_zero_alleles);
 
         const size_t n_pos = panel.positions.size();
         if (n_pos < 500) {
@@ -803,7 +958,9 @@ Stats annotate_pg(const Options& opt) {
         // Merge adjacent covered canonical sites, bridging gaps only when every skipped FASTA base
         // is non-canonical (N). Skipped canonical A/C/G/T coordinates break interval contiguity.
         vector<pg::GenomicInterval> merged_targets;
-        for (const auto& pm : panel.positions) {
+        vector<size_t> pos_target_iv(n_pos, 0);
+        for (size_t p = 0; p < n_pos; ++p) {
+            const auto& pm = panel.positions[p];
             bool can_extend = false;
             if (!merged_targets.empty() && merged_targets.back().rid == pm.rid) {
                 int64_t prev_end = merged_targets.back().end;
@@ -825,6 +982,7 @@ Stats annotate_pg(const Options& opt) {
             } else {
                 merged_targets.back().end = std::max(merged_targets.back().end, pm.pos0 + 1);
             }
+            pos_target_iv[p] = merged_targets.size() - 1;
         }
 
         auto bplan = pg::partition_blocks(merged_targets, false);
@@ -845,17 +1003,9 @@ Stats annotate_pg(const Options& opt) {
         }
 
         size_t n_in_20bp_iv = 0;
-        for (const auto& pm : panel.positions) {
-            auto it = std::upper_bound(
-                merged_targets.begin(), merged_targets.end(),
-                pg::GenomicInterval{pm.rid, pm.pos0, std::numeric_limits<int64_t>::max()},
-                [](const pg::GenomicInterval& a, const pg::GenomicInterval& x) {
-                    return a.rid != x.rid ? a.rid < x.rid : a.begin < x.begin;
-                });
-            if (it != merged_targets.begin()) {
-                --it;
-                if (it->rid == pm.rid && (it->end - it->begin) >= 20) ++n_in_20bp_iv;
-            }
+        for (size_t p = 0; p < n_pos; ++p) {
+            const auto& iv = merged_targets[pos_target_iv[p]];
+            if ((iv.end - iv.begin) >= 20) ++n_in_20bp_iv;
         }
         if (n_in_20bp_iv * 5 < n_pos * 4) {
             throw runtime_error(
@@ -863,31 +1013,68 @@ Stats annotate_pg(const Options& opt) {
                 "covered targets; variant-only VCFs require --bg-model");
         }
 
+        // Verify per-unit contiguous target coverage so missing values (0:.,.) substituted for
+        // zero-ALT cells at non-variant positions cannot masquerade as a complete all-sites panel.
+        size_t n_active_bg_units = 0;
+        size_t total_callable_unit_cells = 0;
+        size_t unit_cells_in_20bp = 0;
+        for (int u = 0; u < n_bg_units; ++u) {
+            size_t u_callable = 0;
+            size_t run_len = 0;
+            size_t run_iv = 0;
+            for (size_t p = 0; p < n_pos; ++p) {
+                int64_t udp = 0;
+                for (int bl : cohort.unit_to_bg_libs[size_t(u)]) {
+                    int s_idx = cohort.bg_lib_to_sample[size_t(bl)];
+                    int32_t dp = panel.base_cells[p * static_cast<size_t>(n) + size_t(s_idx)].dp;
+                    if (dp > 0) udp += int64_t(dp);
+                }
+                if (udp >= opt.min_dp) {
+                    ++u_callable;
+                    if (run_len > 0 && pos_target_iv[p] == run_iv) {
+                        ++run_len;
+                    } else {
+                        if (run_len >= 20) unit_cells_in_20bp += run_len;
+                        run_len = 1;
+                        run_iv = pos_target_iv[p];
+                    }
+                } else {
+                    if (run_len >= 20) unit_cells_in_20bp += run_len;
+                    run_len = 0;
+                }
+            }
+            if (run_len >= 20) unit_cells_in_20bp += run_len;
+            if (u_callable > 0) {
+                ++n_active_bg_units;
+                total_callable_unit_cells += u_callable;
+            }
+        }
+        if (n_active_bg_units < size_t(opt.min_bg_donors)) {
+            throw runtime_error("need at least " + std::to_string(opt.min_bg_donors) +
+                                " distinct background " +
+                                (opt.bg_unit == BgUnit::Donor ? "donors" : "libraries") +
+                                " with callable coverage >= --min-dp, found " +
+                                std::to_string(n_active_bg_units));
+        }
+
         // Verify callable background coverage, sub-outlier background dominance, and non-truncated
-        // zero-ALT observations against the convex Poisson-mixture (Jensen) lower bound.
+        // zero-ALT observations against conservative unit-matched Jensen lower bounds:
+        //   E[sum_{u in U} 1{Y_u = 0}] = sum_{u in U} E[exp(-Lambda_u)] >= |U| * exp(-mean(Y_u)),
+        // valid under arbitrary depth-error correlation and overdispersed Poisson mixtures.
         const size_t n_bg_libs_chk = cohort.bg_lib_to_sample.size();
         const double noncarrier_cut = std::max(0.02, opt.max_bg_af);
         const double clean_cut = std::min(0.02, opt.max_bg_af);
         size_t n_cov_bg = 0;
         uint64_t n_callable_cells = 0, n_noncarrier_cells = 0, n_clean_cells = 0;
+        uint64_t n_clean_pos = 0;
         uint64_t obs_zero_cells = 0, obs_zero_pos = 0, obs_zero_alleles = 0;
-        uint64_t sum_clean_nr = 0, sum_clean_dp = 0;
-        vector<int64_t> pos_clean_dp(n_pos, 0);
-        vector<int32_t> clean_cell_dps;
-        clean_cell_dps.reserve(n_pos * std::max<size_t>(1, n_bg_libs_chk));
+        uint64_t sum_clean_nr = 0, sum_clean_dp = 0, sum_clean_pos_nr = 0;
 
         for (size_t p = 0; p < n_pos; ++p) {
-            const auto& pm = panel.positions[p];
             size_t cov_libs_here = 0;
             bool pos_all_zero = true;
-            uint64_t nz_snv_alleles_here = 0;
-            for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
-                const auto& ac = panel.alt_cells[ai];
-                if (cohort.sample_to_bg_lib[ac.sample] >= 0 && (ac.plus + ac.minus) > 0 &&
-                    panel.base_cells[p * static_cast<size_t>(n) + ac.sample].dp >= opt.min_dp) {
-                    ++nz_snv_alleles_here;
-                }
-            }
+            bool pos_all_clean = true;
+            uint64_t pos_nr_sum = 0;
             for (int k_bg : cohort.bg_lib_to_sample) {
                 size_t cidx = p * static_cast<size_t>(n) + static_cast<size_t>(k_bg);
                 int32_t dp = panel.base_cells[cidx].dp;
@@ -895,6 +1082,7 @@ Stats annotate_pg(const Options& opt) {
                 ++cov_libs_here;
                 ++n_callable_cells;
                 int32_t nr = cell_nonref[cidx];
+                pos_nr_sum += uint64_t(nr);
                 if (nr == 0)
                     ++obs_zero_cells;
                 else
@@ -905,41 +1093,50 @@ Stats annotate_pg(const Options& opt) {
                     ++n_clean_cells;
                     sum_clean_nr += uint64_t(nr);
                     sum_clean_dp += uint64_t(dp);
-                    pos_clean_dp[p] += int64_t(dp);
-                    clean_cell_dps.push_back(dp);
+                    obs_zero_alleles += uint64_t(cell_zero_alleles[cidx]);
+                } else {
+                    pos_all_clean = false;
                 }
             }
             if (cov_libs_here > 0) {
                 ++n_cov_bg;
                 if (pos_all_zero) ++obs_zero_pos;
-                uint64_t tot_al = 3ULL * cov_libs_here;
-                if (tot_al > nz_snv_alleles_here)
-                    obs_zero_alleles += (tot_al - nz_snv_alleles_here);
+                if (pos_all_clean) {
+                    ++n_clean_pos;
+                    sum_clean_pos_nr += pos_nr_sum;
+                }
             }
+        }
+        if (total_callable_unit_cells == 0 ||
+            unit_cells_in_20bp * 5 < total_callable_unit_cells * 4 ||
+            total_callable_unit_cells * 2 < n_cov_bg * n_active_bg_units) {
+            throw runtime_error(
+                "--all-sites input consists of sparse or missing per-sample observations rather "
+                "than contiguous covered targets; variant-only VCFs require --bg-model");
         }
         bool valid_all_sites = (n_bg_libs_chk > 0 && n_cov_bg >= 500 && n_callable_cells > 0 &&
                                 n_noncarrier_cells * 5 >= n_callable_cells * 4 &&
-                                n_clean_cells * 2 >= n_callable_cells && sum_clean_dp > 0 &&
-                                obs_zero_alleles > 0);
+                                n_clean_cells * 2 >= n_callable_cells &&
+                                n_clean_pos * 2 >= n_cov_bg && sum_clean_dp > 0);
         if (valid_all_sites) {
-            double lam = double(sum_clean_nr) / double(sum_clean_dp);
-            if (lam > 0.015) {
+            double clean_rate = double(sum_clean_nr) / double(sum_clean_dp);
+            if (clean_rate > 0.015) {
                 valid_all_sites = false;
             } else {
-                double exp_zero_cells = 0.0, exp_zero_alleles = 0.0, exp_zero_pos = 0.0;
-                for (int32_t dp : clean_cell_dps) {
-                    exp_zero_cells += std::exp(-double(dp) * lam);
-                    exp_zero_alleles += 3.0 * std::exp(-double(dp) * (lam / 3.0));
-                }
-                for (int64_t pdp : pos_clean_dp) {
-                    if (pdp > 0) exp_zero_pos += std::exp(-double(pdp) * lam);
-                }
-                if ((exp_zero_cells >= 20.0 &&
-                     (obs_zero_cells == 0 || double(obs_zero_cells) < 0.25 * exp_zero_cells)) ||
-                    (exp_zero_pos >= 15.0 &&
-                     (obs_zero_pos == 0 || double(obs_zero_pos) < 0.25 * exp_zero_pos)) ||
-                    (exp_zero_alleles >= 20.0 &&
-                     double(obs_zero_alleles) < 0.25 * exp_zero_alleles)) {
+                const double m_cell = double(n_clean_cells);
+                const double lb_zero_cells = m_cell * std::exp(-double(sum_clean_nr) / m_cell);
+
+                const double m_allele = 3.0 * m_cell;
+                const double lb_zero_alleles =
+                    m_allele * std::exp(-double(sum_clean_nr) / m_allele);
+
+                const double m_pos = double(n_clean_pos);
+                const double lb_zero_pos = m_pos * std::exp(-double(sum_clean_pos_nr) / m_pos);
+
+                if ((lb_zero_cells >= 20.0 && double(obs_zero_cells) < 0.25 * lb_zero_cells) ||
+                    (lb_zero_pos >= 15.0 && double(obs_zero_pos) < 0.25 * lb_zero_pos) ||
+                    (lb_zero_alleles >= 20.0 &&
+                     double(obs_zero_alleles) < 0.25 * lb_zero_alleles)) {
                     valid_all_sites = false;
                 }
             }
@@ -1145,7 +1342,8 @@ Stats annotate_pg(const Options& opt) {
         pg::PanelCounts panel;
         vector<int32_t> rec_fai_rids;
         vector<int32_t> cell_nonref;
-        read_all_sites_panel(all_recs, panel, rec_fai_rids, cell_nonref);
+        vector<uint8_t> cell_zero_alleles;
+        read_all_sites_panel(all_recs, panel, rec_fai_rids, cell_nonref, cell_zero_alleles);
 
         // Verify complete callable coverage of trained.targets and assign block_ids
         size_t p_cur = 0;
@@ -1215,39 +1413,83 @@ Stats annotate_pg(const Options& opt) {
         return total;
     }
 
-    // Streaming batch annotation against frozen --bg-model (pg-lodo-m2 or known panel samples)
-    // Read and pre-verify the first batch BEFORE opening Writer so reference/coverage mismatches
-    // fail cleanly without creating or truncating output files.
-    const int batch = std::clamp(65536 / std::max(1, n), 1, 1024);
-    vector<Record> records;
-    records.reserve(size_t(batch));
-    for (int i = 0; i < batch; ++i) records.push_back(record());
-    vector<bcf1_t*> raw_ptrs(static_cast<size_t>(batch));
-    vector<int32_t> batch_rids(static_cast<size_t>(batch));
-    vector<Stats> stats(static_cast<size_t>(batch));
+    // Streaming batch annotation against frozen --bg-model (pg-lodo-m2 or known panel samples).
+    // Share normalized-locus consistency validation across streaming batches while keeping memory
+    // bounded on genome-scale VCFs, and pre-verify the first batch (plus any trailing records
+    // touching its active coordinate frontier) BEFORE opening Writer.
+    const size_t batch = std::clamp<size_t>(65536 / std::max(1, n), 1, 1024);
+    LocusReconciler stream_reconciler(opt, h.get(), ref, n, /*req_sorted=*/opt.all_sites,
+                                      /*all_sites=*/opt.all_sites, /*evict=*/true);
+    vector<Record> batch_recs;
+    batch_recs.reserve(batch + 8);
+    vector<bcf1_t*> raw_ptrs;
+    vector<int32_t> batch_rids;
+    vector<Stats> stats;
     std::unordered_map<uint64_t, PreparedSnvLocus> locus_map;
+    Record lookahead = record();
+    bool has_lookahead = false;
+    bool eof_reached = false;
 
-    auto read_one_batch = [&]() -> int {
-        int count = 0;
-        for (; count < batch; ++count) {
-            auto* r = records[size_t(count)].get();
-            int rc = bcf_read(input.get(), h.get(), r);
-            if (rc == -1) break;
-            if (rc < 0 || r->errcode) throw runtime_error("invalid record or undeclared VCF tag");
-            const char* cname = bcf_hdr_id2name(h.get(), r->rid);
-            if (!cname) throw runtime_error("invalid VCF contig ID");
-            batch_rids[size_t(count)] = ref.id(cname);
-            raw_ptrs[size_t(count)] = r;
-            stats[size_t(count)] = {};
+    auto pull_next_raw = [&](Record& dst) -> bool {
+        if (has_lookahead) {
+            std::swap(dst, lookahead);
+            has_lookahead = false;
+            return true;
         }
-        if (count > 0) {
-            prepare_bg_loci_for_records(raw_ptrs.data(), batch_rids.data(), size_t(count),
-                                        locus_map);
+        if (eof_reached) return false;
+        int rc = bcf_read(input.get(), h.get(), dst.get());
+        if (rc == -1) {
+            eof_reached = true;
+            return false;
         }
-        return count;
+        if (rc < 0 || dst->errcode) throw runtime_error("invalid record or undeclared VCF tag");
+        return true;
     };
 
-    int first_count = read_one_batch();
+    auto read_one_batch = [&]() -> size_t {
+        batch_recs.clear();
+        batch_rids.clear();
+        int32_t last_frid = -1;
+        for (;;) {
+            if (batch_recs.size() >= batch) {
+                if (!has_lookahead && !eof_reached) {
+                    int rc = bcf_read(input.get(), h.get(), lookahead.get());
+                    if (rc == -1) {
+                        eof_reached = true;
+                    } else if (rc < 0 || lookahead->errcode) {
+                        throw runtime_error("invalid record or undeclared VCF tag");
+                    } else {
+                        has_lookahead = true;
+                    }
+                }
+                if (!has_lookahead) break;
+                const char* lcname = bcf_hdr_id2name(h.get(), lookahead->rid);
+                if (!lcname) throw runtime_error("invalid VCF contig ID");
+                int32_t lfrid = ref.id(lcname);
+                int64_t max_act = (last_frid >= 0) ? stream_reconciler.max_active_pos0_on(last_frid)
+                                                   : -1;
+                if (lfrid != last_frid || lookahead->pos > max_act ||
+                    batch_recs.size() >= batch + 4096) {
+                    break;
+                }
+            }
+            Record rec = record();
+            if (!pull_next_raw(rec)) break;
+            last_frid = stream_reconciler.ingest_record(rec.get());
+            batch_rids.push_back(last_frid);
+            batch_recs.push_back(std::move(rec));
+        }
+        const size_t cnt = batch_recs.size();
+        if (cnt > 0) {
+            raw_ptrs.resize(cnt);
+            stats.assign(cnt, {});
+            for (size_t i = 0; i < cnt; ++i) raw_ptrs[i] = batch_recs[i].get();
+            prepare_bg_loci_for_records(raw_ptrs.data(), batch_rids.data(), cnt, locus_map);
+        }
+        return cnt;
+    };
+
+    size_t first_count = read_one_batch();
 
     model_header(h.get(), opt);
     pg_model_header(h.get(), opt, true);
@@ -1259,9 +1501,9 @@ Stats annotate_pg(const Options& opt) {
     Writer out(opt, h.get(), io);
 
     Stats total;
-    for (int count = first_count; count > 0;) {
-        workers.each(size_t(count), [&](size_t i) {
-            auto* r = records[i].get();
+    for (size_t count = first_count; count > 0; count = read_one_batch()) {
+        workers.each(count, [&](size_t i) {
+            auto* r = raw_ptrs[i];
             try {
                 annotate_pg_site(opt, h.get(), r, batch_rids[i], trained, fplan.target_excl_unit,
                                  target_mult, locus_map, stats[i]);
@@ -1270,13 +1512,12 @@ Stats annotate_pg(const Options& opt) {
                                     std::to_string(r->pos + 1) + ": " + e.what());
             }
         });
-        for (int i = 0; i < count; ++i) {
-            total.add(stats[size_t(i)]);
-            out.write(records[size_t(i)].get());
+        for (size_t i = 0; i < count; ++i) {
+            total.add(stats[i]);
+            out.write(raw_ptrs[i]);
             ++total.written;
         }
-        if (count < batch) break;
-        count = read_one_batch();
+        if (eof_reached && !has_lookahead) break;
     }
     check(hts_close(input.release()), "error closing VCF/BCF input");
     out.finish();
