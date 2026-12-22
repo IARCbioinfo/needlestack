@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <boost/math/special_functions/beta.hpp>
 #include <boost/math/special_functions/digamma.hpp>
+#include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/trigamma.hpp>
 #include <boost/math/tools/fraction.hpp>
 #include <boost/math/tools/minima.hpp>
@@ -12,6 +13,7 @@
 #include <cerrno>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -19,6 +21,7 @@
 #include <fstream>
 #include <htslib/bgzf.h>
 #include <map>
+#include <math.h>
 #include <numeric>
 #include <set>
 #include <sstream>
@@ -301,15 +304,26 @@ inline double stirling_rem(double z) {
             inv2 * (-(1.0 / 360.0) + inv2 * ((1.0 / 1260.0) - (1.0 / 1680.0) * inv2)));
 }
 
+// POSIX and glibc std::lgamma writes a process-global signgam across worker threads; lgamma_r
+// passes a thread-local stack sign integer to the identical libm routine (0-ULP parity).
+inline double pg_lgamma(double x) noexcept {
+#if defined(__unix__) || defined(__APPLE__)
+    int sign = 0;
+    return ::lgamma_r(x, &sign);
+#else
+    return boost::math::lgamma(x);
+#endif
+}
+
 // Cancellation-free -ln B(a, b) = ln Gamma(a + b) - ln Gamma(a) - ln Gamma(b) for a >= 1, b > 0.
 inline double log_inv_beta(double a, double b) {
     constexpr double TWO_PI = 6.28318530717958647692528676655900576;
     double u = std::min(a, b);
     double v = std::max(a, b);
-    if (v < 16.0) return std::lgamma(u + v) - std::lgamma(u) - std::lgamma(v);
+    if (v < 16.0) return pg_lgamma(u + v) - pg_lgamma(u) - pg_lgamma(v);
     if (u < 16.0) {
         return (v + u - 0.5) * std::log1p(u / v) + u * (std::log(v) - 1.0) +
-               stirling_rem(v + u) - stirling_rem(v) - std::lgamma(u);
+               stirling_rem(v + u) - stirling_rem(v) - pg_lgamma(u);
     }
     double c = u + v;
     return -0.5 * std::log(TWO_PI) + (v - 0.5) * std::log1p(u / v) +
@@ -698,12 +712,12 @@ std::pair<double, double> solve_gamma_prior_mle_core(
         }
         if (!big_y.empty()) {
             const double a64 = a + double(MAX_TAIL_Y);
-            const double lg_base = std::lgamma(a64);
+            const double lg_base = pg_lgamma(a64);
             const double psi_base = want_derivs ? boost::math::digamma(a64) : 0.0;
             const double tri_base = want_derivs ? boost::math::trigamma(a64) : 0.0;
             for (int64_t y : big_y) {
                 double ay = a + double(y);
-                ll_nz += std::lgamma(ay) - lg_base;
+                ll_nz += pg_lgamma(ay) - lg_base;
                 if (want_derivs) {
                     dpsi1 += boost::math::digamma(ay) - psi_base;
                     dpsi2 += boost::math::trigamma(ay) - tri_base;
@@ -4553,5 +4567,4 @@ void fit_frozen_external_multipliers(const LoadedBgArtifact& art, const PanelCou
 }
 
 } // namespace ns::pg
-
 
