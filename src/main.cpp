@@ -471,7 +471,7 @@ Options parse(int argc, char** argv, bool ann) {
             break;
         case MAX_BG_AF:
             o.max_bg_af = number(optarg, MAX_MAX_BG_AF);
-            if (o.max_bg_af < MIN_MAX_BG_AF) throw Usage("--max-bg-af must be in (0, 0.5]");
+            if (o.max_bg_af < MIN_MAX_BG_AF) throw Usage("--max-bg-af must be in [1e-300, 0.5]");
             max_bg_af_set = true;
             break;
         case MIN_BG_DONORS:

@@ -4380,6 +4380,336 @@ def test_pg_integration(d: Path):
                 "--bg-model", obg, *opt_flags, "-o", "/dev/null", ov_var,
             )
 
+    # =========================================================================
+    # L. Final RC2 regressions: per-unit/external exposure, multi-coord padded
+    #    split SNVs, bounded streaming memory across contig orders, CLI/AO checks
+    # =========================================================================
+    import gzip
+
+    def read_bcf_snv_pgq_words(bcf_file: Path) -> dict[tuple[str, int, str, str, str], int]:
+        raw = gzip.decompress(bcf_file.read_bytes())
+        assert raw[:5] == b"BCF\x02\x02", raw[:5]
+        hlen = struct.unpack_from("<I", raw, 5)[0]
+        htxt = raw[9 : 9 + hlen].rstrip(b"\x00").decode()
+        contigs: list[str] = []
+        fmt_idx_to_id: list[str] = []
+        samples: list[str] = []
+        # BCF dictionary index order: INFO/FILTER/FORMAT IDs share one sequential dictionary
+        # table starting with PASS at index 0 unless declared earlier.
+        dict_ids: list[str] = ["PASS"]
+        seen_ids = {"PASS"}
+        for line in htxt.splitlines():
+            if line.startswith("##contig=<"):
+                m = re.search(r"ID=([^,>]+)", line)
+                if m:
+                    contigs.append(m.group(1))
+            elif line.startswith(("##FILTER=<", "##INFO=<", "##FORMAT=<")):
+                m = re.search(r"ID=([^,>]+)", line)
+                if m and m.group(1) not in seen_ids:
+                    seen_ids.add(m.group(1))
+                    dict_ids.append(m.group(1))
+            elif line.startswith("#CHROM\t"):
+                samples = line.split("\t")[9:]
+        _ = fmt_idx_to_id
+
+        def read_typed_int(buf: bytes, off: int) -> tuple[int, int]:
+            tb = buf[off]
+            off += 1
+            cnt = tb >> 4
+            tcode = tb & 0x0F
+            if cnt == 15:
+                cnt, off = read_typed_int(buf, off)
+            assert cnt == 1 and tcode in (1, 2, 3), (cnt, tcode)
+            if tcode == 1:
+                return struct.unpack_from("<b", buf, off)[0], off + 1
+            if tcode == 2:
+                return struct.unpack_from("<h", buf, off)[0], off + 2
+            return struct.unpack_from("<i", buf, off)[0], off + 4
+
+        def skip_typed_val(buf: bytes, off: int) -> int:
+            tb = buf[off]
+            off += 1
+            cnt = tb >> 4
+            tcode = tb & 0x0F
+            if cnt == 15:
+                cnt, off = read_typed_int(buf, off)
+            sz = {0: 0, 1: 1, 2: 2, 3: 4, 5: 4, 7: 1}[tcode]
+            return off + cnt * sz
+
+        def read_typed_str(buf: bytes, off: int) -> tuple[str, int]:
+            tb = buf[off]
+            off += 1
+            cnt = tb >> 4
+            tcode = tb & 0x0F
+            if cnt == 15:
+                cnt, off = read_typed_int(buf, off)
+            assert tcode == 7, tcode
+            s = buf[off : off + cnt].rstrip(b"\x00").decode()
+            return s, off + cnt
+
+        out_words: dict[tuple[str, int, str, str, str], int] = {}
+        pos = 9 + hlen
+        nsmp = len(samples)
+        while pos < len(raw):
+            l_shared, l_indiv = struct.unpack_from("<II", raw, pos)
+            pos += 8
+            sh = raw[pos : pos + l_shared]
+            indiv = raw[pos + l_shared : pos + l_shared + l_indiv]
+            pos += l_shared + l_indiv
+            rid, pos0, _rlen, _qual, n_info_al, n_fmt_smp = struct.unpack_from("<iiIfII", sh, 0)
+            n_allele = n_info_al >> 16
+            n_fmt = n_fmt_smp >> 24
+            soff = 24
+            soff = skip_typed_val(sh, soff)  # ID
+            alleles: list[str] = []
+            for _ in range(n_allele):
+                al_s, soff = read_typed_str(sh, soff)
+                alleles.append(al_s)
+            ioff = 0
+            for _ in range(n_fmt):
+                fid, ioff = read_typed_int(indiv, ioff)
+                tb = indiv[ioff]
+                ioff += 1
+                cnt = tb >> 4
+                tcode = tb & 0x0F
+                if cnt == 15:
+                    cnt, ioff = read_typed_int(indiv, ioff)
+                sz = {0: 0, 1: 1, 2: 2, 3: 4, 5: 4, 7: 1}[tcode]
+                blk = indiv[ioff : ioff + nsmp * cnt * sz]
+                ioff += nsmp * cnt * sz
+                if 0 <= fid < len(dict_ids) and dict_ids[fid] == "PGQ":
+                    assert tcode == 5 and cnt == n_allele - 1, (tcode, cnt, n_allele)
+                    ref_a = alleles[0].upper()
+                    for j in range(cnt):
+                        alt_a = alleles[j + 1].upper()
+                        if not alt_a or alt_a in (".", "*") or alt_a.startswith("<"):
+                            continue
+                        r_trim, a_trim, p_adj = ref_a, alt_a, pos0 + 1
+                        while len(r_trim) > 1 and len(a_trim) > 1 and r_trim[-1] == a_trim[-1]:
+                            r_trim, a_trim = r_trim[:-1], a_trim[:-1]
+                        while len(r_trim) > 1 and len(a_trim) > 1 and r_trim[0] == a_trim[0]:
+                            r_trim, a_trim, p_adj = r_trim[1:], a_trim[1:], p_adj + 1
+                        if len(r_trim) == 1 and len(a_trim) == 1 and r_trim in "ACGT" and a_trim in "ACGT":
+                            for si, sname in enumerate(samples):
+                                w = struct.unpack_from("<I", blk, (si * cnt + j) * 4)[0]
+                                out_words[(contigs[rid], p_adj, r_trim, a_trim, sname)] = w
+        return out_words
+
+    # (L1) --max-bg-af CLI diagnostic reports exact supported interval [1e-300, 0.5]
+    for bad_af in ("0", "9.9999e-301"):
+        r_af = subprocess.run(
+            [str(ns), "annotate", "-f", str(rc_ref), "--model", "pg-lodo-m2", "--min-pgq", "30",
+             "--all-sites", "--max-bg-af", bad_af, str(ov_all)],
+            text=True, capture_output=True,
+        )
+        assert r_af.returncode == 2 and "[1e-300, 0.5]" in r_af.stderr, (bad_af, r_af.stderr)
+
+    # (L3) Multi-coordinate padded multiallelic SNVs (AA > CA,AG), same-pos padded (AA > AC,AT),
+    #      mixed SNV+indel (A > C,AT), duplicates, with & without destination records (B3)
+    b3_rows_nodest: list[str] = []
+    b3_rows_withdest: list[str] = []
+    for b in range(6):
+        base1 = b * 200 + 1
+        for k2 in range(0, 120, 2):
+            p1 = base1 + k2
+            pair_idx = (b * 60) + (k2 // 2)
+            if pair_idx % 5 == 4:
+                rec0 = f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n"
+                rec1 = f"chr1\t{p1 + 1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n"
+                b3_rows_nodest.extend([rec0, rec1])
+                b3_rows_withdest.extend([rec0, rec1])
+            elif pair_idx == 7:
+                # Same-coordinate padded multiallelic SNV (AA > AC,AT -> both at p1+1)
+                rec_sp = f"chr1\t{p1}\t.\tAA\tAC,AT\t.\tPASS\t.\tDP:AD\t100:98,1,1\t" + "\t".join(["100:99,1,0"] * 4) + "\n"
+                b3_rows_nodest.append(rec_sp)
+                b3_rows_withdest.append(rec_sp)
+                b3_rows_withdest.append(f"chr1\t{p1 + 1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n")
+            elif pair_idx == 13:
+                # Mixed SNV + indel at p1, reference at p1+1
+                rec_m0 = f"chr1\t{p1}\t.\tA\tC,AT\t.\tPASS\t.\tDP:AD\t100:97,2,1\t" + "\t".join(["100:98,1,1"] * 4) + "\n"
+                rec_m1 = f"chr1\t{p1 + 1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n"
+                b3_rows_nodest.extend([rec_m0, rec_m1])
+                b3_rows_withdest.extend([rec_m0, rec_m1])
+            else:
+                # Different-coordinate padded multiallelic SNV (AA > CA,AG -> p1 A>C and p1+1 A>G)
+                rec_mp = f"chr1\t{p1}\t.\tAA\tCA,AG\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:98,1,1"] * 5) + "\n"
+                b3_rows_nodest.append(rec_mp)
+                b3_rows_withdest.append(rec_mp)
+                b3_rows_withdest.append(f"chr1\t{p1 + 1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n")
+
+    b3_unsplit = work / "rc2_b3_unsplit.vcf"
+    b3_split = work / "rc2_b3_split.vcf"
+    b3_dest_unsplit = work / "rc2_b3_dest_unsplit.vcf"
+    b3_dest_split = work / "rc2_b3_dest_split.vcf"
+    b3_twins = work / "rc2_b3_twins.vcf"
+    b3_unsplit.write_text(rc_hdr + "".join(b3_rows_nodest))
+    b3_dest_unsplit.write_text(rc_hdr + "".join(b3_rows_withdest))
+    b3_twins.write_text(rc_hdr + "".join(r + r for r in b3_rows_nodest))
+    run(bcf, "norm", "-m", "-any", "-Ov", "-o", b3_split, b3_unsplit)
+    run(bcf, "norm", "-m", "-any", "-Ov", "-o", b3_dest_split, b3_dest_unsplit)
+
+    for mdl_b3 in ("pg-lodo-m2", "pg-lodo"):
+        ref_bg_json: bytes | None = None
+        ref_bg_cnts: bytes | None = None
+        ref_words: dict[tuple[str, int, str, str, str], int] | None = None
+        for tag_b3, vcf_b3 in (
+            ("unsplit", b3_unsplit),
+            ("split", b3_split),
+            ("dest_unsplit", b3_dest_unsplit),
+            ("dest_split", b3_dest_split),
+            ("twins", b3_twins),
+        ):
+            bg_b3 = work / f"rc2_b3_{mdl_b3}_{tag_b3}.bg"
+            bcf_b3 = work / f"rc2_b3_{mdl_b3}_{tag_b3}.bcf"
+            run(ns, "annotate", "-f", rc_ref, "--model", mdl_b3, "--min-pgq", "30",
+                "--all-sites", "--export-bg-model", bg_b3, "-Ob", "-o", bcf_b3, vcf_b3)
+            bj = Path(str(bg_b3) + ".json").read_bytes()
+            bc = Path(str(bg_b3) + ".counts.gz").read_bytes()
+            wd = read_bcf_snv_pgq_words(bcf_b3)
+            assert len(wd) > 1000
+            if ref_words is None:
+                ref_bg_json, ref_bg_cnts, ref_words = bj, bc, wd
+            else:
+                assert bj == ref_bg_json, (mdl_b3, tag_b3, "bg.json mismatch")
+                assert bc == ref_bg_cnts, (mdl_b3, tag_b3, "bg.counts.gz mismatch")
+                assert wd == ref_words, (mdl_b3, tag_b3, "BCF float32 PGQ mismatch")
+
+    # (L4) Streaming frozen --bg-model memory & contig-order invariance (B4)
+    two_ref = work / "rc2_two.fa"
+    two_ref.write_text(f">chr1\n{'A' * 1600}\n>chr2\n{'A' * 1600}\n")
+    run(sam, "faidx", two_ref)
+    two_hdr_fwd = (
+        "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1600>\n##contig=<ID=chr2,length=1600>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="D">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="A">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tU1\tU2\tU3\tU4\tU5\n"
+    )
+    two_hdr_rev = two_hdr_fwd.replace(
+        "##contig=<ID=chr1,length=1600>\n##contig=<ID=chr2,length=1600>\n",
+        "##contig=<ID=chr2,length=1600>\n##contig=<ID=chr1,length=1600>\n",
+    )
+    two_train_fwd = work / "rc2_two_train_fwd.vcf"
+    two_train_rev = work / "rc2_two_train_rev.vcf"
+    chr1_iv_pos = [b * 200 + j + 1 for b in range(3) for j in range(120)]
+    chr2_iv_pos = [b * 200 + j + 1 for b in range(2) for j in range(120)]
+    chr1_rows = [f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100,0"] * 5) + "\n" for p1 in chr1_iv_pos]
+    chr2_rows = [f"chr2\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100,0"] * 5) + "\n" for p1 in chr2_iv_pos]
+    two_train_fwd.write_text(two_hdr_fwd + "".join(chr1_rows + chr2_rows))
+    two_train_rev.write_text(two_hdr_rev + "".join(chr2_rows + chr1_rows))
+    two_bg_fwd = work / "rc2_two_fwd.bg"
+    two_bg_rev = work / "rc2_two_rev.bg"
+    run(ns, "annotate", "-f", two_ref, "--model", "pg-lodo-m2", "--min-pgq", "30",
+        "--all-sites", "--export-bg-model", two_bg_fwd, "-o", "/dev/null", two_train_fwd)
+    run(ns, "annotate", "-f", two_ref, "--model", "pg-lodo-m2", "--min-pgq", "30",
+        "--all-sites", "--export-bg-model", two_bg_rev, "-o", "/dev/null", two_train_rev)
+    assert Path(str(two_bg_fwd) + ".json").read_bytes() == Path(str(two_bg_rev) + ".json").read_bytes()
+    assert Path(str(two_bg_fwd) + ".counts.gz").read_bytes() == Path(str(two_bg_rev) + ".counts.gz").read_bytes()
+
+    # 512-sample reversed-contig streaming (>512 loci so eviction fires) + local swap vs out-of-window unsorted + active padded coordinate
+    s512_names = [f"S{i}" for i in range(512)]
+    s512_hdr_rev = (
+        "##fileformat=VCFv4.3\n##contig=<ID=chr2,length=1600>\n##contig=<ID=chr1,length=1600>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="D">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="A">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t" + "\t".join(s512_names) + "\n"
+    )
+    cell512_ref = "\t".join(["100:100"] * 512)
+    cell512_c1 = "\t".join(["100:99,1"] * 512)
+    cell512_c2 = "\t".join(["100:98,2"] * 512)
+
+    two_train_wide = work / "rc2_two_wide.vcf"
+    wide_c1 = list(range(1, 701)) + list(range(801, 921)) + list(range(1001, 1121))
+    two_train_wide.write_text(
+        two_hdr_fwd
+        + "".join(f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n" for p1 in wide_c1)
+        + "".join(f"chr2\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n" for p1 in chr2_iv_pos)
+    )
+    two_bg_wide = work / "rc2_two_wide.bg"
+    run(ns, "annotate", "-f", two_ref, "--model", "pg-lodo-m2", "--min-pgq", "30",
+        "--all-sites", "--export-bg-model", two_bg_wide, "-o", "/dev/null", two_train_wide)
+
+    s512_rev_vcf = work / "rc2_512_rev.vcf"
+    s512_rev_vcf.write_text(
+        s512_hdr_rev
+        + f"chr2\t1\t.\tA\tC\t.\tPASS\t.\tDP:AD\t{cell512_c1}\n"
+        + f"chr1\t2\t.\tA\t.\t.\tPASS\t.\tDP:AD\t{cell512_ref}\n"
+        + f"chr1\t1\t.\tA\t.\t.\tPASS\t.\tDP:AD\t{cell512_ref}\n"
+        + "".join(f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t{cell512_ref}\n" for p1 in range(3, 601))
+    )
+    run(ns, "annotate", "-f", two_ref, "--model", "pg-lodo-m2", "--min-pgq", "30",
+        "--bg-model", two_bg_wide, "-Ob", "-o", "/dev/null", s512_rev_vcf)
+
+    pad_far_conflict = work / "rc2_512_pad_far_conflict.vcf"
+    pad_far_conflict.write_text(
+        s512_hdr_rev
+        + f"chr1\t1\t.\t{'A' * 650}\t{'A' * 649}C\t.\tPASS\t.\tDP:AD\t{cell512_c1}\n"
+        + "".join(f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t{cell512_ref}\n" for p1 in range(2, 650))
+        + f"chr1\t650\t.\tA\tC\t.\tPASS\t.\tDP:AD\t{cell512_c2}\n"
+    )
+    pad_far_out = work / "rc2_512_pad_far_out.bcf"
+    r_pf = subprocess.run(
+        [str(ns), "annotate", "-f", str(two_ref), "--model", "pg-lodo-m2", "--min-pgq", "30",
+         "--bg-model", str(two_bg_wide), "-Ob", "-o", str(pad_far_out), str(pad_far_conflict)],
+        text=True, capture_output=True,
+    )
+    assert r_pf.returncode != 0 and "chr1:650" in r_pf.stderr and not pad_far_out.exists(), r_pf.stderr
+
+    uns_evict_vcf = work / "rc2_512_unsorted_evicted.vcf"
+    uns_evict_vcf.write_text(
+        s512_hdr_rev
+        + "".join(f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t{cell512_ref}\n" for p1 in range(1, 550))
+        + f"chr1\t1\t.\tA\tC\t.\tPASS\t.\tDP:AD\t{cell512_c1}\n"
+    )
+    uns_evict_out = work / "rc2_512_unsorted_out.bcf"
+    r_ue = subprocess.run(
+        [str(ns), "annotate", "-f", str(two_ref), "--model", "pg-lodo-m2", "--min-pgq", "30",
+         "--bg-model", str(two_bg_wide), "-Ob", "-o", str(uns_evict_out), str(uns_evict_vcf)],
+        text=True, capture_output=True,
+    )
+    assert r_ue.returncode != 0 and "exceeds streaming consistency window" in r_ue.stderr and not uns_evict_out.exists(), r_ue.stderr
+
+    # (L5) Symbolic and malformed FORMAT/AO checks: truncated AO, missing AD with present AO,
+    #      explicit missing '.' on symbolic AO, and positive symbolic AO allowed in frozen variant-only
+    ao_hdr2 = (
+        "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1600>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allele depths">\n'
+        '##FORMAT=<ID=AO,Number=A,Type=Integer,Description="AO">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tU1\tU2\tU3\tU4\tU5\n"
+    )
+    for bad_ao2_tag, alt_s, fmt_val, exp_ao_msg in (
+        ("trunc_ao", "C,<*>", "100:99,1,0:1", "incomplete FORMAT/AO vector"),
+        ("missing_ad_present_ao", "C,<*>", "100:.,.,.:1,0", "contradictory FORMAT/AD and FORMAT/AO"),
+    ):
+        bao2_vcf = work / f"rc2_{bad_ao2_tag}.vcf"
+        bao2_vcf.write_text(ao_hdr2 + f"chr1\t11\t.\tA\t{alt_s}\t.\tPASS\t.\tDP:AD:AO\t" + "\t".join([fmt_val] * 5) + "\n")
+        r_bao2 = subprocess.run(
+            [str(ns), "annotate", "-f", str(rc_ref), "--model", "pg-lodo-m2", "--min-pgq", "30",
+             "--bg-model", str(work / "rc_un_pg-lodo-m2.bg"), "-o", "/dev/null", str(bao2_vcf)],
+            text=True, capture_output=True,
+        )
+        assert r_bao2.returncode != 0 and exp_ao_msg in r_bao2.stderr, (bad_ao2_tag, r_bao2.stderr)
+
+    # Explicit missing '.' on symbolic AO passes both --all-sites and --bg-model; positive symbolic AD/AO passes frozen variant-only
+    sym_dot_all = work / "rc2_sym_dot_all.vcf"
+    sym_dot_all.write_text(
+        ao_hdr2
+        + f"chr1\t1\t.\tA\tC,<*>\t.\tPASS\t.\tDP:AD:AO\t" + "\t".join(["100:99,1,0:1,."] * 5) + "\n"
+        + "".join(f"chr1\t{p1}\t.\tA\t.\t.\tPASS\t.\tDP:AD\t" + "\t".join(["100:100"] * 5) + "\n" for p1 in rc_pos[1:])
+    )
+    run(ns, "annotate", "-f", rc_ref, "--model", "pg-lodo-m2", "--min-pgq", "30",
+        "--all-sites", "-o", "/dev/null", sym_dot_all)
+
+    sym_pos_frz = work / "rc2_sym_pos_frz.vcf"
+    sym_pos_frz.write_text(
+        ao_hdr2 + "chr1\t11\t.\tA\tC,<NON_REF>\t.\tPASS\t.\tDP:AD:AO\t" + "\t".join(["100:98,1,1:1,1"] * 5) + "\n"
+    )
+    sym_frz_out = run(ns, "annotate", "-f", rc_ref, "--model", "pg-lodo-m2", "--min-pgq", "30",
+                      "--bg-model", work / "rc_un_pg-lodo-m2.bg", sym_pos_frz).decode()
+    _, sym_frz_recs, _ = parse_vcf_full(sym_frz_out)
+    assert sym_frz_recs[0]["info"]["MODEL"] == "PG_LODO_M2,."
+    assert sym_frz_recs[0]["samples"]["U1"]["PGQ"].endswith(",.")
+
 
 if __name__ == "__main__":
     test_sparse()

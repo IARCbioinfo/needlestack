@@ -611,6 +611,19 @@ Stats annotate_pg(const Options& opt) {
         vector<StagedSampleObs> samp;
     };
 
+    struct SpanOffsetSnvs {
+        char ref_base = 'N';
+        // samp_ao[i][ant] >= 0 when observed for sample i and alternate nucleotide ant in 0..3.
+        vector<std::array<int32_t, 4>> samp_ao;
+    };
+    struct SpanAccum {
+        char anchor_ref_base = 'N';
+        bool stage_anchor = false;
+        vector<int32_t> dp;
+        vector<int32_t> min_ro;
+        std::map<int64_t, SpanOffsetSnvs> snv_offsets;
+    };
+
     // Shared normalized-locus reconciliation for --all-sites panel building and bounded-memory
     // streaming --bg-model annotation.
     struct LocusReconciler {
@@ -623,38 +636,121 @@ Stats annotate_pg(const Options& opt) {
         bool streaming_evict;
 
         Integers dp_buf, ad_buf, ao_buf;
+        // Keyed by (first-seen contig stream order ord_rid, 0-based coordinate pos0) so valid
+        // VCF/BCF files whose header contig order differs from the FASTA evict in bounded memory.
         std::map<std::pair<int32_t, int64_t>, StagedLocus> staged_loci;
-        int32_t prev_rid = -1;
+        vector<int32_t> frid_to_ord;
+        int32_t next_ord_rid = 0;
+        int32_t cur_ord_rid = -1;
         int64_t prev_pos0 = -1;
-        bool seen_unsorted = false;
+        std::pair<int32_t, int64_t> frontier_key{-1, -1};
         bool has_evicted = false;
         std::pair<int32_t, int64_t> max_evicted_key{-1, -1};
         vector<ClassifiedAlt> rec_alts;
 
+        // Consecutive same-anchor sibling span accumulator (used in all_sites_mode to reconcile
+        // split padded multiallelic SNVs such as REF=AA ALT=CA,AG across normalized offsets).
+        std::pair<int32_t, int64_t> active_span_anchor{-1, -1};
+        int32_t active_span_frid = -1;
+        std::map<size_t, SpanAccum> active_spans_by_reflen;
+
         LocusReconciler(const Options& o, const bcf_hdr_t* hdr, FaiReference& r, int n_samp,
                         bool req_sorted, bool all_sites, bool evict)
             : opt(o), h(hdr), ref(r), n(n_samp), require_sorted(req_sorted),
-              all_sites_mode(all_sites), streaming_evict(evict) {}
+              all_sites_mode(all_sites), streaming_evict(evict),
+              frid_to_ord(r.contigs.size(), -1) {}
 
-        int64_t max_active_pos0_on(int32_t rid) const {
-            auto it = staged_loci.upper_bound(
-                std::make_pair(rid, std::numeric_limits<int64_t>::max()));
-            if (it == staged_loci.begin()) return -1;
-            --it;
-            return it->first.first == rid ? it->first.second : -1;
+        int32_t ord_for_frid(int32_t frid) const {
+            return (frid >= 0 && size_t(frid) < frid_to_ord.size()) ? frid_to_ord[size_t(frid)]
+                                                                    : -1;
         }
 
-        StagedLocus& get_staged(int32_t l_rid, int64_t l_pos0, char exp_ref) {
-            auto key = std::make_pair(l_rid, l_pos0);
+        int64_t max_active_pos0_on_ord(int32_t ord_rid) const {
+            if (ord_rid < 0) return -1;
+            auto it = staged_loci.upper_bound(
+                std::make_pair(ord_rid, std::numeric_limits<int64_t>::max()));
+            if (it == staged_loci.begin()) return -1;
+            --it;
+            return it->first.first == ord_rid ? it->first.second : -1;
+        }
+
+        StagedLocus& get_staged(int32_t ord_rid, int32_t l_frid, int64_t l_pos0, char exp_ref) {
+            auto key = std::make_pair(ord_rid, l_pos0);
             auto it = staged_loci.find(key);
             if (it != staged_loci.end()) return it->second;
             StagedLocus sl;
-            sl.pm = fetch_verified_pos_meta(ref, l_rid, l_pos0, exp_ref);
+            sl.pm = fetch_verified_pos_meta(ref, l_frid, l_pos0, exp_ref);
             sl.samp.resize(static_cast<size_t>(n));
             return staged_loci.emplace(key, std::move(sl)).first->second;
         }
 
-        void reconcile_dp(StagedLocus& sl, int32_t l_rid, int64_t l_pos0,
+        void flush_active_spans() {
+            if (active_spans_by_reflen.empty()) return;
+            const int32_t ord_rid = active_span_anchor.first;
+            const int64_t anc_pos0 = active_span_anchor.second;
+            const int32_t frid = active_span_frid;
+            vector<int64_t> total_snv(static_cast<size_t>(n), 0);
+            for (const auto& [ref_len, sp] : active_spans_by_reflen) {
+                (void)ref_len;
+                std::fill(total_snv.begin(), total_snv.end(), 0);
+                for (const auto& [off, osnv] : sp.snv_offsets) {
+                    (void)off;
+                    for (int i = 0; i < n; ++i) {
+                        for (int a = 0; a < 4; ++a) {
+                            int32_t v = osnv.samp_ao[static_cast<size_t>(i)][static_cast<size_t>(a)];
+                            if (v > 0) total_snv[static_cast<size_t>(i)] += int64_t(v);
+                        }
+                    }
+                }
+                if (sp.stage_anchor) {
+                    auto& sl_anc = get_staged(ord_rid, frid, anc_pos0, sp.anchor_ref_base);
+                    auto it0 = sp.snv_offsets.find(0);
+                    for (int i = 0; i < n; ++i) {
+                        int32_t d = sp.dp[static_cast<size_t>(i)];
+                        int32_t mro = sp.min_ro[static_cast<size_t>(i)];
+                        if (d <= 0 || mro == std::numeric_limits<int32_t>::max()) continue;
+                        int64_t snv_here = 0;
+                        if (it0 != sp.snv_offsets.end()) {
+                            for (int a = 0; a < 4; ++a) {
+                                int32_t v = it0->second.samp_ao[static_cast<size_t>(i)]
+                                                               [static_cast<size_t>(a)];
+                                if (v > 0) snv_here += int64_t(v);
+                            }
+                        }
+                        int64_t other_snv = total_snv[static_cast<size_t>(i)] - snv_here;
+                        int64_t ref_here = int64_t(mro) + other_snv;
+                        int32_t nr_here =
+                            int32_t(std::clamp<int64_t>(int64_t(d) - ref_here, 0, d));
+                        auto& so = sl_anc.samp[static_cast<size_t>(i)];
+                        so.max_nonref = std::max(so.max_nonref, nr_here);
+                    }
+                }
+                for (const auto& [off, osnv] : sp.snv_offsets) {
+                    if (off == 0 && sp.stage_anchor) continue;
+                    auto& sl_off = get_staged(ord_rid, frid, anc_pos0 + off, osnv.ref_base);
+                    for (int i = 0; i < n; ++i) {
+                        int32_t d = sp.dp[static_cast<size_t>(i)];
+                        int32_t mro = sp.min_ro[static_cast<size_t>(i)];
+                        if (d <= 0 || mro == std::numeric_limits<int32_t>::max()) continue;
+                        int64_t snv_here = 0;
+                        for (int a = 0; a < 4; ++a) {
+                            int32_t v =
+                                osnv.samp_ao[static_cast<size_t>(i)][static_cast<size_t>(a)];
+                            if (v > 0) snv_here += int64_t(v);
+                        }
+                        int64_t other_snv = total_snv[static_cast<size_t>(i)] - snv_here;
+                        int64_t ref_here = int64_t(mro) + other_snv;
+                        int32_t nr_here =
+                            int32_t(std::clamp<int64_t>(int64_t(d) - ref_here, 0, d));
+                        auto& so = sl_off.samp[static_cast<size_t>(i)];
+                        so.max_nonref = std::max(so.max_nonref, nr_here);
+                    }
+                }
+            }
+            active_spans_by_reflen.clear();
+        }
+
+        void reconcile_dp(StagedLocus& sl, int32_t l_frid, int64_t l_pos0,
                           const vector<Observation>& obs) {
             for (int i = 0; i < n; ++i) {
                 auto& so = sl.samp[static_cast<size_t>(i)];
@@ -664,7 +760,7 @@ Stats annotate_pg(const Options& opt) {
                     so.dp = d;
                 } else if (so.dp != d) {
                     throw runtime_error("conflicting sample DP across records covering " +
-                                        ref.contigs[static_cast<size_t>(l_rid)].first + ":" +
+                                        ref.contigs[static_cast<size_t>(l_frid)].first + ":" +
                                         std::to_string(l_pos0 + 1) + " (" + std::to_string(so.dp) +
                                         " vs " + std::to_string(d) + ")");
                 }
@@ -676,23 +772,45 @@ Stats annotate_pg(const Options& opt) {
             const char* cname = bcf_hdr_id2name(h, rec->rid);
             if (!cname) throw runtime_error("invalid VCF contig ID");
             int32_t frid = ref.id(cname);
-            int64_t pos0 = rec->pos;
+            int32_t& ord_slot = frid_to_ord[static_cast<size_t>(frid)];
+            if (ord_slot < 0) ord_slot = next_ord_rid++;
+            const int32_t ord_rid = ord_slot;
+            const int64_t pos0 = rec->pos;
+            const auto rec_key = std::make_pair(ord_rid, pos0);
 
-            if (frid < prev_rid || (frid == prev_rid && pos0 < prev_pos0)) {
+            if (ord_rid < cur_ord_rid || (ord_rid == cur_ord_rid && pos0 < prev_pos0)) {
                 if (require_sorted) {
-                    throw runtime_error("--all-sites input must be sorted in reference contig order");
+                    throw runtime_error("--all-sites input must be sorted by coordinate within "
+                                        "contiguous contigs; sort input with bcftools sort");
                 }
-                seen_unsorted = true;
-                if (has_evicted && std::make_pair(frid, pos0) <= max_evicted_key) {
+                if (has_evicted && rec_key <= max_evicted_key) {
                     throw runtime_error("unsorted VCF/BCF exceeds streaming consistency window; "
                                         "sort input with bcftools sort");
                 }
             } else {
-                prev_rid = frid;
+                cur_ord_rid = ord_rid;
                 prev_pos0 = pos0;
-                if (streaming_evict && !seen_unsorted &&
-                    staged_loci.size() * static_cast<size_t>(n) > 262144) {
-                    auto cut = staged_loci.lower_bound(std::make_pair(frid, pos0));
+            }
+            if (rec_key > frontier_key) frontier_key = rec_key;
+
+            if (all_sites_mode && !streaming_evict && !active_spans_by_reflen.empty() &&
+                rec_key != active_span_anchor) {
+                flush_active_spans();
+            }
+
+            if (streaming_evict) {
+                const size_t max_loci =
+                    std::max<size_t>(64, 262144 / std::max<size_t>(1, static_cast<size_t>(n)));
+                if (staged_loci.size() > max_loci) {
+                    const size_t keep_loci = max_loci / 2;
+                    const size_t target_erase = staged_loci.size() - keep_loci;
+                    auto cut = staged_loci.begin();
+                    size_t erased = 0;
+                    while (erased < target_erase && cut != staged_loci.end() &&
+                           cut->first < frontier_key) {
+                        ++cut;
+                        ++erased;
+                    }
                     if (cut != staged_loci.begin()) {
                         has_evicted = true;
                         max_evicted_key = std::prev(cut)->first;
@@ -738,11 +856,20 @@ Stats annotate_pg(const Options& opt) {
                     }
                 } else {
                     for (int i = 0; i < n; ++i) {
-                        for (int t = k; t < ao_w; ++t) {
+                        int vec_len = 0;
+                        bool any_ao_present = false;
+                        for (int t = 0; t < ao_w; ++t) {
                             int32_t v = ao_buf.data[i * ao_w + t];
-                            if (v != bcf_int32_missing && v != bcf_int32_vector_end)
-                                throw runtime_error("FORMAT/AO has more entries than ALT alleles");
+                            if (v == bcf_int32_vector_end) break;
+                            ++vec_len;
+                            if (v != bcf_int32_missing) any_ao_present = true;
                         }
+                        if (vec_len > k)
+                            throw runtime_error("FORMAT/AO has more entries than ALT alleles");
+                        if (any_ao_present && vec_len < k)
+                            throw runtime_error("incomplete FORMAT/AO vector at " +
+                                                ref.contigs[static_cast<size_t>(frid)].first + ":" +
+                                                std::to_string(pos0 + 1));
                     }
                 }
             }
@@ -772,6 +899,12 @@ Stats annotate_pg(const Options& opt) {
                             raw_ao = v;
                         }
                     }
+                    if (raw_ad < 0 && raw_ao >= 0) {
+                        throw runtime_error("contradictory FORMAT/AD and FORMAT/AO counts "
+                                            "(missing AD with present AO) at " +
+                                            ref.contigs[static_cast<size_t>(frid)].first + ":" +
+                                            std::to_string(pos0 + 1));
+                    }
                     if (is_angle_sym && all_sites_mode && (raw_ad > 0 || raw_ao > 0)) {
                         throw runtime_error(
                             "--all-sites input contains positive symbolic alternate counts (" +
@@ -791,32 +924,22 @@ Stats annotate_pg(const Options& opt) {
                 }
             }
 
-            if (pg::base_to_nt(ref_sv[0]) >= 0 &&
-                (all_sites_mode || k == 0 || all_sym || any_padded_snv)) {
-                auto& sl_anc = get_staged(frid, pos0, ref_sv[0]);
+            const bool stage_anc =
+                pg::base_to_nt(ref_sv[0]) >= 0 &&
+                (all_sites_mode || k == 0 || all_sym || any_padded_snv);
+            if (stage_anc) {
+                auto& sl_anc = get_staged(ord_rid, frid, pos0, ref_sv[0]);
                 reconcile_dp(sl_anc, frid, pos0, obs);
-                if (width > 0) {
+                if (width > 0 && (k == 0 || all_sym)) {
                     for (int i = 0; i < n; ++i) {
                         int32_t d = obs[static_cast<size_t>(i)].dp;
                         if (d <= 0) continue;
-                        int64_t ref_at_pos0 = obs[static_cast<size_t>(i)].ro;
                         int64_t sum_ad = 0;
                         for (int j = 0; j < k + 1; ++j) sum_ad += ad_buf.data[i * width + j];
-                        for (int j = 0; j < k; ++j) {
-                            if (rec_alts[static_cast<size_t>(j)].kind == AltKind::Snv &&
-                                rec_alts[static_cast<size_t>(j)].snv_pos0 > pos0) {
-                                ref_at_pos0 += ad_buf.data[i * width + j + 1];
-                            }
-                        }
-                        int32_t rec_nr =
-                            int32_t(std::clamp<int64_t>(int64_t(d) - ref_at_pos0, 0, d));
+                        int32_t unass =
+                            int32_t(std::clamp<int64_t>(int64_t(d) - sum_ad, 0, d));
                         auto& so = sl_anc.samp[static_cast<size_t>(i)];
-                        so.max_nonref = std::max(so.max_nonref, rec_nr);
-                        if (k == 0 || all_sym) {
-                            int32_t unass =
-                                int32_t(std::clamp<int64_t>(int64_t(d) - sum_ad, 0, d));
-                            so.max_unassigned = std::max(so.max_unassigned, unass);
-                        }
+                        so.max_unassigned = std::max(so.max_unassigned, unass);
                     }
                 }
             }
@@ -824,7 +947,7 @@ Stats annotate_pg(const Options& opt) {
             for (int j = 0; j < k; ++j) {
                 const auto& ca = rec_alts[static_cast<size_t>(j)];
                 if (ca.kind != AltKind::Snv) continue;
-                auto& sl_snv = get_staged(frid, ca.snv_pos0, pg::nt_to_base(ca.ref_nt));
+                auto& sl_snv = get_staged(ord_rid, frid, ca.snv_pos0, pg::nt_to_base(ca.ref_nt));
                 reconcile_dp(sl_snv, frid, ca.snv_pos0, obs);
                 if (width > 0) {
                     uint8_t ant = uint8_t(ca.alt_nt);
@@ -851,17 +974,42 @@ Stats annotate_pg(const Options& opt) {
                                 ref.contigs[static_cast<size_t>(frid)].first + ":" +
                                 std::to_string(ca.snv_pos0 + 1));
                         }
+                    }
+                }
+            }
+
+            if (all_sites_mode && !streaming_evict && width > 0) {
+                active_span_anchor = rec_key;
+                active_span_frid = frid;
+                auto& sp = active_spans_by_reflen[ref_sv.size()];
+                if (sp.dp.empty()) {
+                    sp.anchor_ref_base = ref_sv[0];
+                    sp.dp.assign(static_cast<size_t>(n), 0);
+                    sp.min_ro.assign(static_cast<size_t>(n), std::numeric_limits<int32_t>::max());
+                }
+                if (stage_anc) sp.stage_anchor = true;
+                for (int i = 0; i < n; ++i) {
+                    int32_t d = obs[static_cast<size_t>(i)].dp;
+                    if (d <= 0) continue;
+                    sp.dp[static_cast<size_t>(i)] = d;
+                    sp.min_ro[static_cast<size_t>(i)] =
+                        std::min(sp.min_ro[static_cast<size_t>(i)], obs[static_cast<size_t>(i)].ro);
+                }
+                for (int j = 0; j < k; ++j) {
+                    const auto& ca = rec_alts[static_cast<size_t>(j)];
+                    if (ca.kind != AltKind::Snv) continue;
+                    int64_t off = ca.snv_pos0 - pos0;
+                    auto& osnv = sp.snv_offsets[off];
+                    if (osnv.samp_ao.empty()) {
+                        osnv.ref_base = pg::nt_to_base(ca.ref_nt);
+                        osnv.samp_ao.assign(static_cast<size_t>(n), {-1, -1, -1, -1});
+                    }
+                    uint8_t ant = uint8_t(ca.alt_nt);
+                    for (int i = 0; i < n; ++i) {
+                        int32_t d = obs[static_cast<size_t>(i)].dp;
                         if (d > 0) {
-                            int64_t ref_at_snv = obs[static_cast<size_t>(i)].ro;
-                            for (int j2 = 0; j2 < k; ++j2) {
-                                if (rec_alts[static_cast<size_t>(j2)].kind == AltKind::Snv &&
-                                    rec_alts[static_cast<size_t>(j2)].snv_pos0 != ca.snv_pos0) {
-                                    ref_at_snv += ad_buf.data[i * width + j2 + 1];
-                                }
-                            }
-                            int32_t snv_nr =
-                                int32_t(std::clamp<int64_t>(int64_t(d) - ref_at_snv, 0, d));
-                            so.max_nonref = std::max(so.max_nonref, snv_nr);
+                            osnv.samp_ao[static_cast<size_t>(i)][ant] =
+                                ad_buf.data[i * width + j + 1];
                         }
                     }
                 }
@@ -888,17 +1036,30 @@ Stats annotate_pg(const Options& opt) {
             out_fai_rids.push_back(frid);
             out_recs.push_back(std::move(rec));
         }
+        reconciler.flush_active_spans();
 
         pg::checked_panel_positions(reconciler.staged_loci.size());
+        vector<const StagedLocus*> ordered_loci;
+        ordered_loci.reserve(reconciler.staged_loci.size());
+        for (const auto& [key, sl] : reconciler.staged_loci) {
+            (void)key;
+            ordered_loci.push_back(&sl);
+        }
+        std::sort(ordered_loci.begin(), ordered_loci.end(),
+                  [](const StagedLocus* a, const StagedLocus* b) {
+                      return std::tie(a->pm.rid, a->pm.pos0) < std::tie(b->pm.rid, b->pm.pos0);
+                  });
+
         out_panel.positions.clear();
         out_panel.alt_cells.clear();
-        out_panel.positions.reserve(reconciler.staged_loci.size());
-        out_panel.base_cells.resize(reconciler.staged_loci.size() * static_cast<size_t>(n));
-        out_cell_nonref.assign(reconciler.staged_loci.size() * static_cast<size_t>(n), 0);
-        out_cell_zero_alleles.assign(reconciler.staged_loci.size() * static_cast<size_t>(n), 3);
+        out_panel.positions.reserve(ordered_loci.size());
+        out_panel.base_cells.resize(ordered_loci.size() * static_cast<size_t>(n));
+        out_cell_nonref.assign(ordered_loci.size() * static_cast<size_t>(n), 0);
+        out_cell_zero_alleles.assign(ordered_loci.size() * static_cast<size_t>(n), 3);
 
         size_t pidx = 0;
-        for (auto& [key, sl] : reconciler.staged_loci) {
+        for (const StagedLocus* sl_ptr : ordered_loci) {
+            const auto& sl = *sl_ptr;
             pg::PosMeta pm = sl.pm;
             pm.alt_begin = pg::checked_csr_offset(out_panel.alt_cells.size(), 0,
                                                   "all-sites panel alternate cell count");
@@ -1466,8 +1627,8 @@ Stats annotate_pg(const Options& opt) {
                 const char* lcname = bcf_hdr_id2name(h.get(), lookahead->rid);
                 if (!lcname) throw runtime_error("invalid VCF contig ID");
                 int32_t lfrid = ref.id(lcname);
-                int64_t max_act = (last_frid >= 0) ? stream_reconciler.max_active_pos0_on(last_frid)
-                                                   : -1;
+                int32_t last_ord = stream_reconciler.ord_for_frid(last_frid);
+                int64_t max_act = stream_reconciler.max_active_pos0_on_ord(last_ord);
                 if (lfrid != last_frid || lookahead->pos > max_act ||
                     batch_recs.size() >= batch + 4096) {
                     break;
