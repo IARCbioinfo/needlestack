@@ -57,6 +57,9 @@ jobs:
           for script in stage run issue201 evaluate; do
               python3 -B "benchmarks/validation/${script}.py" --self-test
           done
+      - name: Check documentation consistency
+        if: matrix.name == 'Release'
+        run: python3 -B tests/docs_consistency.py
 
   container:
     name: Container

@@ -40,7 +40,7 @@ needlestack --version
 needlestack --help
 ```
 
-For v2.0.0, check that the version line starts with `needlestack 2.0.0`. To install the executable, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. Alternatively, [run Needlestack in a container](USAGE.md#containers). Calling and annotation run without R, samtools or Nextflow.
+For v2.1.0, check that the version line starts with `needlestack 2.1.0` (or `-dev` on a development branch). To install the executable, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. Alternatively, [run Needlestack in a container](USAGE.md#containers). Calling and annotation run without R, samtools or Nextflow.
 
 ### Try it on TP53
 
@@ -88,7 +88,7 @@ Each point represents one sample. The three red points stand out above the fitte
 
 ### Call variants from alignments
 
-Use coordinate-sorted, indexed alignments and the indexed FASTA used for alignment. The contig names and lengths must match. Needlestack counts the events in the alignments without local haplotype assembly. See [read filtering, realignment and BAQ](USAGE.md#read-counts).
+Use coordinate-sorted, indexed alignments and the indexed FASTA used for alignment. The contig names and lengths must match. Needlestack counts the events in the alignments without local haplotype assembly. On paired-end libraries with overlapping mates, HTSlib deduplicates the overlap by default; add `--overlap-mode discard-discordant` to drop positions where overlapping primary mates disagree on an aligned base. See [read filtering, overlapping mates and BAQ](USAGE.md#read-counts).
 
 By default, each file supplies one unique sample name from the read group `SM` tag. Use `--use-file-name` to take the name from the filename instead.
 
@@ -110,6 +110,19 @@ P02_PRIMARY  NA
 ```
 
 A tumour call can be `SOMATIC` if the matched normal is negative and has enough power to detect a germline variant. If the normal is missing, underpowered or fails a filter, the tumour status is `UNKNOWN`. See [paired results and contamination warnings](USAGE.md#tumour-and-normal-pairs).
+
+### Low-frequency SNV calling (`--model pg-lodo`)
+
+For deep targeted capture and UMI consensus panels where many positions have zero or sparse background errors, `needlestack call` and `needlestack annotate` provide an opt-in experimental conjugate Poisson-Gamma leave-one-donor-out (`LODO`) SNV model while keeping `--model compat` and `--overlap-mode htslib` as the established defaults:
+
+```sh
+needlestack call -f reference.fa -L panel.bed \
+    --model pg-lodo --min-pgq 40 --donor-map donors.tsv \
+    --export-bg-model results/panel.bg \
+    -t 8 -o results/pg_calls.vcf.gz cohort/*.bam
+```
+
+`pg-lodo` cross-fits 192-context Gamma error priors and donor-aware sample error multipliers across genomic blocks (`pg-lodo-m2` fixes multipliers at `1`), while scoring indels in the same run with the `compat` negative-binomial model unless `--no-indels` is set. SNV scores are written to `FORMAT/PGQ` (`INFO/MODEL=PG_LODO` or `PG_LODO_M2`) separately from `FORMAT/QVAL` (`INFO/MODEL=COMPAT`). Alleles with fewer than `--min-bg-donors` (`3` by default) usable background donors after high-AF carrier exclusion are withheld as `InsufficientBg` rather than called from the prior alone. `PGQ` is an unadjusted predictive background-null evidence score rather than a calibrated false-positive probability or FDR, so calibrate `--min-pgq` on assay-matched negative controls. Multi-shard (`--shard I/N`), single-region (`-r`) and variant-only `needlestack annotate` runs require a pre-fitted `--bg-model` artifact with matching model and pileup options. See [Poisson-Gamma LODO SNV calling](USAGE.md#poisson-gamma-lodo-snv-calling) for eligibility rules, donor safeguards and frozen-model workflows.
 
 ### Annotate an existing VCF or BCF
 
@@ -154,7 +167,7 @@ nextflow run . --ref reference.fa --bams cohort --bed panel.bed \
     --parts 8 --threads 4 --outdir nf-results
 ```
 
-This writes `nf-results/needlestack.vcf.gz` and its CSI index. [Running on a cluster](USAGE.md#parallel-execution) covers manifests, output order, memory and file limits.
+This writes `nf-results/needlestack.vcf.gz` and its CSI index using the default `compat` model (`--model pg-lodo*` requires a pre-exported `--bg-model` before sharding across intervals). [Running on a cluster](USAGE.md#parallel-execution) covers manifests, output order, memory and file limits.
 
 ## Moving from v1
 

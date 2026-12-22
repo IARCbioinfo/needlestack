@@ -137,6 +137,7 @@ _NATIVE_ARG_LONG = frozenset({
     "--power-min-af",
     "--sigma-normal",
     "--shard",
+    "--overlap-mode",
 })
 _NATIVE_NOARG_SHORT = frozenset("BEx")
 _NATIVE_ARG_SHORT = frozenset("toOfbrLqQd")
@@ -161,6 +162,7 @@ _ANNOTATE_FORBIDDEN_OPTS = frozenset({
     "--redo-baq",
     "-x",
     "--count-overlaps",
+    "--overlap-mode",
     "--use-file-name",
     "--no-indels",
     "--all-snvs",
@@ -261,6 +263,7 @@ def _parse_native_cli_options(
         "max_depth": 0,
         "baq": True,
         "redo_baq": False,
+        "overlap_mode": "htslib",
         "all_snvs": False,
         "indels": True,
         "sb_type": "SOR",
@@ -280,6 +283,7 @@ def _parse_native_cli_options(
         "has_bam_list": False,
         "ad_depth": False,
         "overlaps": True,
+        "overlap_mode": "htslib",
         "filenames": False,
         "power_af": 0.1,
         "normal_sigma": 0.1,
@@ -296,6 +300,7 @@ def _parse_native_cli_options(
     emin_set = False
     sb_snv_set = False
     sb_indel_set = False
+    overlap_set = False
 
     if pre_spec_overrides:
         ov = pre_spec_overrides
@@ -326,6 +331,14 @@ def _parse_native_cli_options(
             sb_indel_set = True
         if ov.get("legacy_gt"):
             s["legacy_gt"] = True
+        if ov.get("overlap_mode") is not None:
+            om = str(ov["overlap_mode"])
+            if om not in ("htslib", "discard-discordant", "independent"):
+                raise ValueError(f"invalid overlap_mode {om!r}")
+            s["overlap_mode"] = om
+            aux["overlap_mode"] = om
+            aux["overlaps"] = om != "independent"
+            overlap_set = True
 
     i = 0
     while i < len(norm_opts):
@@ -379,8 +392,24 @@ def _parse_native_cli_options(
             s["baq"] = False; i += 1
         elif a in ("-E", "--redo-baq"):
             s["redo_baq"] = True; i += 1
-        elif a in ("-x", "--count-overlaps"):
-            aux["overlaps"] = False; i += 1
+        elif a in ("-x", "--count-overlaps") or a == "--overlap-mode":
+            if a == "--overlap-mode":
+                om = norm_opts[i + 1]
+                if om not in ("htslib", "discard-discordant", "independent"):
+                    raise ValueError(
+                        f"--overlap-mode must be htslib, discard-discordant or independent, got {om!r}"
+                    )
+                step = 2
+            else:
+                om = "independent"
+                step = 1
+            if overlap_set and s["overlap_mode"] != om:
+                raise ValueError("conflicting overlap options")
+            overlap_set = True
+            s["overlap_mode"] = om
+            aux["overlap_mode"] = om
+            aux["overlaps"] = om != "independent"
+            i += step
         elif a == "--use-file-name":
             aux["filenames"] = True; i += 1
         elif a == "--no-indels":
@@ -519,6 +548,7 @@ def _expected_native_cli_state(spec: dict) -> tuple[dict, dict]:
         "sb_snv": spec["sb_snv"] if spec.get("sb_snv") is not None else csm.get("sb_snv"),
         "sb_indel": spec["sb_indel"] if spec.get("sb_indel") is not None else csm.get("sb_indel"),
         "legacy_gt": csm.get("gt_mode") == "legacy_75pct",
+        "overlap_mode": spec.get("overlap_mode"),
     }
     s, aux, pos = _parse_native_cli_options(
         extra_args,
@@ -624,6 +654,8 @@ def compute_provenance_v2(
     digest_cache: DigestCache | None = None,
     v1_dir: Path | None = None,
     converter_bin: Path | None = None,
+    *,
+    include_overlap_mode: bool = True,
 ) -> tuple[str, dict]:
     """Compute a path-normalized provenance key covering binary, options, threads, reference bases, and input digests."""
     dcache = digest_cache or DigestCache(None)
@@ -667,7 +699,9 @@ def compute_provenance_v2(
         if engine.startswith("v2_")
         else {"kind": "v1.1_nextflow", **v1_pipeline_identity(v1_dir, converter_bin)}
     )
-    resolved_settings = expected_effective_settings(spec)
+    resolved_settings = dict(expected_effective_settings(spec))
+    if not include_overlap_mode:
+        resolved_settings.pop("overlap_mode", None)
     effective_options = {
         "threads": int(spec.get("threads", 8)),
         "reheader_to_first_bam": bool(spec.get("reheader_to_first_bam", False)),
@@ -949,7 +983,7 @@ def verify_recorded_command(
         errs.append(f"CMD_THREADS_MISMATCH:{aux['threads']}!={exp_threads}")
     if aux["output"] is None:
         errs.append("CMD_MISSING_OUTPUT_FLAG")
-    for aux_k in ("ad_depth", "overlaps", "filenames", "shard", "region"):
+    for aux_k in ("ad_depth", "overlaps", "overlap_mode", "filenames", "shard", "region"):
         if aux[aux_k] != exp_aux[aux_k]:
             errs.append(f"CMD_AUX_MISMATCH:{aux_k}:{aux[aux_k]}!={exp_aux[aux_k]}")
     for aux_fk in ("power_af", "normal_sigma"):
@@ -2165,6 +2199,11 @@ def run_single_task(
                 core_cmd.extend(["--pairs", str(pairs_path)])
             if spec.get("max_depth") is not None:
                 core_cmd.extend(["--max-depth", str(spec["max_depth"])])
+            if spec.get("overlap_mode") is not None and not any(
+                x in ("-x", "--count-overlaps", "--overlap-mode") or x.startswith("--overlap-mode=")
+                for x in extra_args
+            ):
+                core_cmd.extend(["--overlap-mode", str(spec["overlap_mode"])])
             core_cmd.extend(extra_args)
         elif engine == "v2_annotate":
             cnt_vcf_gz = work / "counts_only.vcf.gz"
@@ -2512,6 +2551,13 @@ def verify_task_against_spec(
                         reasons.append(f"HDR_PAIRED:{cl['paired']}!={exp['paired']}")
                     if "legacyGT" in cl and (cl["legacyGT"] == "1") != exp["legacy_gt"]:
                         reasons.append(f"HDR_LEGACY_GT:{cl['legacyGT']}!={exp['legacy_gt']}")
+                    if "dedupOverlap" in cl and (cl["dedupOverlap"] == "1") != (exp["overlap_mode"] != "independent"):
+                        reasons.append(f"HDR_DEDUP_OVERLAP:{cl['dedupOverlap']}!={exp['overlap_mode'] != 'independent'}")
+                    if "overlapMode" in cl:
+                        if cl["overlapMode"] != exp["overlap_mode"]:
+                            reasons.append(f"HDR_OVERLAP_MODE:{cl['overlapMode']}!={exp['overlap_mode']}")
+                    elif exp["overlap_mode"] == "discard-discordant":
+                        reasons.append("HDR_MISSING_OVERLAP_MODE:discard-discordant")
         else:
             flt_txt = hm.get("v1_filter", "")
             m_flt = re.search(
@@ -2536,7 +2582,25 @@ def verify_task_against_spec(
     rec_pk = meta.get("provenance_key")
 
     if rec_schema == PROVENANCE_SCHEMA:
-        if not _is_sha256_hex(rec_pk) or rec_pk != live_prov_key:
+        cmp_pk, cmp_ps = live_prov_key, prov_summary
+        if isinstance(rec_pi, dict):
+            rec_eo_chk = rec_pi.get("effective_options")
+            rec_st_chk = rec_eo_chk.get("settings") if isinstance(rec_eo_chk, dict) else None
+            if (
+                isinstance(rec_st_chk, dict)
+                and "overlap_mode" not in rec_st_chk
+                and exp.get("overlap_mode", "htslib") != "discard-discordant"
+                and not any(
+                    x == "--overlap-mode" or x.startswith("--overlap-mode=")
+                    for x in (spec.get("extra_args") or [])
+                )
+                and spec.get("overlap_mode") is None
+            ):
+                cmp_pk, cmp_ps = compute_provenance_v2(
+                    spec, ref_fasta, expected_bin_digest, dcache, v1_dir, converter_bin,
+                    include_overlap_mode=False,
+                )
+        if not _is_sha256_hex(rec_pk) or rec_pk != cmp_pk:
             reasons.append("CONTEMPORARY_PROVENANCE_KEY_MISMATCH")
         if not isinstance(rec_pi, dict):
             reasons.append("MISSING_CONTEMPORARY_PROVENANCE_INPUTS")
@@ -2550,10 +2614,10 @@ def verify_task_against_spec(
                 reasons.append(f"REHEADER_TO_FIRST_BAM_MISMATCH:{rec_eo.get('reheader_to_first_bam')}!={exp_reheader}")
             # Section 3.B: compare the complete normalized Schema-3 provenance input summary directly,
             # covering ordered_samples, n_bams, executable, effective_options, and all input digests.
-            if rec_pi != prov_summary:
+            if rec_pi != cmp_ps:
                 diff_keys = sorted(
-                    k for k in (set(rec_pi.keys()) | set(prov_summary.keys()))
-                    if rec_pi.get(k) != prov_summary.get(k)
+                    k for k in (set(rec_pi.keys()) | set(cmp_ps.keys()))
+                    if rec_pi.get(k) != cmp_ps.get(k)
                 )
                 reasons.append(f"PROVENANCE_INPUTS_MISMATCH:{','.join(diff_keys)}")
         if missing_fields:
@@ -3227,6 +3291,102 @@ def self_test():
                 raise AssertionError("Expected ValueError on @SQ LN mismatch")
             except ValueError:
                 pass
+
+            # --overlap-mode CLI parsing, provenance distinction, backward compatibility, and cache invalidation.
+            for eq_tokens, exp_om in (
+                ([], "htslib"),
+                (["--overlap-mode", "htslib"], "htslib"),
+                (["--overlap-mode=htslib"], "htslib"),
+                (["--overlap-mode", "discard-discordant"], "discard-discordant"),
+                (["--overlap-mode=discard-discordant"], "discard-discordant"),
+                (["--overlap-mode", "independent"], "independent"),
+                (["--overlap-mode=independent"], "independent"),
+                (["-x"], "independent"),
+                (["--count-overlaps"], "independent"),
+                (["-x", "--overlap-mode=independent"], "independent"),
+                (["--overlap-mode", "independent", "--count-overlaps"], "independent"),
+            ):
+                s_om, aux_om, _ = _parse_native_cli_options(eq_tokens, is_annotate=False, is_legacy_bin_defaults=False)
+                assert s_om["overlap_mode"] == exp_om and aux_om["overlap_mode"] == exp_om
+                assert aux_om["overlaps"] == (exp_om != "independent")
+
+            for bad_om in (
+                ["-x", "--overlap-mode", "htslib"],
+                ["--overlap-mode=htslib", "-x"],
+                ["--count-overlaps", "--overlap-mode=discard-discordant"],
+                ["--overlap-mode", "discard-discordant", "--count-overlaps"],
+                ["--overlap-mode", "htslib", "--overlap-mode=discard-discordant"],
+                ["--overlap-mode=discard-discordant", "--overlap-mode", "htslib"],
+                ["--overlap-mode", "independent", "--overlap-mode", "htslib"],
+                ["--overlap-mode", "htslib", "--overlap-mode=independent"],
+                ["--overlap-mode", "bogus"],
+                ["--overlap-mode="],
+            ):
+                try:
+                    _parse_native_cli_options(bad_om, is_annotate=False, is_legacy_bin_defaults=False)
+                    raise AssertionError(f"Expected conflict/parse error for {bad_om}")
+                except ValueError:
+                    pass
+            try:
+                _parse_native_cli_options(["--overlap-mode", "discard-discordant"], is_annotate=True, is_legacy_bin_defaults=False)
+                raise AssertionError("Expected ValueError for --overlap-mode on annotate")
+            except ValueError:
+                pass
+
+            ov_dir = root / "ov_prov"
+            sp_ov_hts = {**sp_t1, "task_id": "mini_ov", "out_dir": str(ov_dir), "overlap_mode": "htslib"}
+            sp_ov_dd = {**sp_ov_hts, "overlap_mode": "discard-discordant"}
+            sp_ov_ind = {**sp_ov_hts, "overlap_mode": "independent"}
+            pk_ov_hts, ps_ov_hts = compute_provenance_v2(sp_ov_hts, ref_dummy, bin_sha)
+            pk_ov_dd, ps_ov_dd = compute_provenance_v2(sp_ov_dd, ref_dummy, bin_sha)
+            pk_ov_ind, ps_ov_ind = compute_provenance_v2(sp_ov_ind, ref_dummy, bin_sha)
+            assert len({pk_ov_hts, pk_ov_dd, pk_ov_ind}) == 3
+            assert ps_ov_hts["effective_options"]["settings"]["overlap_mode"] == "htslib"
+            assert ps_ov_dd["effective_options"]["settings"]["overlap_mode"] == "discard-discordant"
+            assert ps_ov_ind["effective_options"]["settings"]["overlap_mode"] == "independent"
+
+            run_single_task(sp_ov_hts, ref_dummy, ns_bin, None, None)
+            m_ov_hts = json.loads((ov_dir / "metrics.json").read_text())
+            assert m_ov_hts["provenance_key"] == pk_ov_hts
+            # Switching overlap_mode from htslib -> discard-discordant MUST invalidate cached receipt & rerun!
+            vc_ov_hts = inspect_vcf_integrity(ov_dir / "calls.vcf")
+            v_ov_cross = verify_task_against_spec(
+                sp_ov_dd, m_ov_hts, vc_ov_hts, ov_dir / "calls.vcf", ref_dummy, bin_sha, ps_ov_dd, pk_ov_dd, default_threads=1
+            )
+            assert v_ov_cross["status"] == "MISMATCH" and v_ov_cross["verified_for_reuse"] is False
+            assert any("HDR_OVERLAP_MODE" in r for r in v_ov_cross["reasons"]), v_ov_cross
+            run_single_task(sp_ov_dd, ref_dummy, ns_bin, None, None)
+            m_ov_dd = json.loads((ov_dir / "metrics.json").read_text())
+            assert m_ov_dd["provenance_key"] == pk_ov_dd
+            # Switching discard-discordant -> independent MUST also invalidate cached receipt & rerun!
+            run_single_task(sp_ov_ind, ref_dummy, ns_bin, None, None)
+            m_ov_ind = json.loads((ov_dir / "metrics.json").read_text())
+            assert m_ov_ind["provenance_key"] == pk_ov_ind
+
+            # Backward compatibility with historical v2.0.0 Schema-3 receipts (settings without overlap_mode, VCF without overlapMode).
+            sp_v200_s3 = {**sp_t1, "task_id": "mini_v200_s3", "out_dir": str(root / "v200_s3")}
+            run_single_task(sp_v200_s3, ref_dummy, ns_bin, None, None)
+            v200_vcf_p = Path(sp_v200_s3["out_dir"]) / "calls.vcf"
+            v200_vcf_p.write_text(v200_vcf_p.read_text().replace(',overlapMode="htslib"', ""))
+            vc_v200_s3 = inspect_vcf_integrity(v200_vcf_p)
+            pk_leg_v3, ps_leg_v3 = compute_provenance_v2(sp_v200_s3, ref_dummy, bin_sha, include_overlap_mode=False)
+            m_leg_v3 = {
+                **json.loads((Path(sp_v200_s3["out_dir"]) / "metrics.json").read_text()),
+                "provenance_key": pk_leg_v3,
+                "provenance_inputs": ps_leg_v3,
+                "vcf_sha256": vc_v200_s3["vcf_sha256"],
+            }
+            pk_cur_v3, ps_cur_v3 = compute_provenance_v2(sp_v200_s3, ref_dummy, bin_sha)
+            v_leg_v3_ok = verify_task_against_spec(
+                sp_v200_s3, m_leg_v3, vc_v200_s3, v200_vcf_p, ref_dummy, bin_sha, ps_cur_v3, pk_cur_v3, default_threads=1
+            )
+            assert v_leg_v3_ok["status"] == "VERIFIED_CONTEMPORANEOUS" and v_leg_v3_ok["verified_for_reuse"] is True, v_leg_v3_ok
+            sp_v200_to_dd = {**sp_v200_s3, "extra_args": ["-B", "--overlap-mode=discard-discordant"]}
+            pk_dd2, ps_dd2 = compute_provenance_v2(sp_v200_to_dd, ref_dummy, bin_sha)
+            v_leg_v3_dd = verify_task_against_spec(
+                sp_v200_to_dd, m_leg_v3, vc_v200_s3, v200_vcf_p, ref_dummy, bin_sha, ps_dd2, pk_dd2, default_threads=1
+            )
+            assert v_leg_v3_dd["status"] == "MISMATCH" and v_leg_v3_dd["verified_for_reuse"] is False, v_leg_v3_dd
     print("run.py self-test OK")
 
 
