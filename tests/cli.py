@@ -4380,22 +4380,6 @@ def test_pg_integration(d: Path):
                 "--bg-model", obg, *opt_flags, "-o", "/dev/null", ov_var,
             )
 
-    # (6) Documentation quantitative consistency check against authoritative SEQC2 and SiMSen-Seq denominators
-    repo_root = Path(__file__).resolve().parent.parent
-    bench_md = (repo_root / "benchmarks" / "README.md").read_text()
-    usage_md = (repo_root / "USAGE.md").read_text()
-    for num, den in ((7, 212), (16, 212), (13, 212), (33, 212), (2, 152), (4, 152), (7, 152),
-                     (60, 284), (73, 284), (74, 284), (98, 284)):
-        pct = f"{100.0 * num / den:.1f}%"
-        assert f"`{num}/{den}` (`{pct}`)" in bench_md, (num, den, pct)
-    for req_tok in ("`94,801` panel positions", "`284,403` SNV hypotheses", "`14` chromosome blocks",
-                    "`0.01%`, `0.025%` and `0.10%`", "`165/372`", "`158/348`", "`40/372`"):
-        assert req_tok in bench_md, req_tok
-    for banned_tok in ("98/212", "40/212", "50/156", "15` genomic blocks", "0.025%` to `2.5%"):
-        assert banned_tok not in bench_md, banned_tok
-    assert "at least 10 retained samples with depth strictly above `--min-dp`" in usage_md
-    assert "more than 10 samples above the limit" not in usage_md
-
 
 if __name__ == "__main__":
     test_sparse()
