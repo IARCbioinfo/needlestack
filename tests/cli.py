@@ -5143,6 +5143,122 @@ def test_pg_integration(d: Path):
         )
         assert (r_pc.returncode == 0) == pos_ok, (pos_cut, r_pc.returncode, r_pc.stderr)
 
+    # (M5) Frozen --all-sites --bg-model mixed donor-shared fixed-multiplier target (T -> X0, 9 active
+    #      training donors) + inactive/sparse companions and entirely empty external inputs
+    m5_dmap = work / "rc4_m5_donors.tsv"
+    m5_dmap.write_text("T\tX0\n")
+    m5_ctrl_names = m2_names11[:10]
+    m5_ctrl_vcf = work / "rc4_m5_ctrls10.vcf"
+    m5_ctrl_vcf.write_text(
+        rc3_hdr(m5_ctrl_names)
+        + "".join(
+            f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t" + "\t".join(["0/0:1000:1000,0"] * 10) + "\n"
+            for p in range(1, 3001)
+        )
+    )
+    m5_bg10 = work / "rc4_m5_panel10.bg"
+    run(ns, "annotate", "-f", rc3_ref, "--model", "pg-lodo", "--min-pgq", "30",
+        "--all-sites", "--export-bg-model", m5_bg10, "-o", "/dev/null", m5_ctrl_vcf)
+
+    def write_m5_vcf(path_v: Path, cols: list[str], t_sparse: bool = False) -> Path:
+        rows_v: list[str] = []
+        for p in range(1, 3001):
+            cells_v: list[str] = []
+            for s_col in cols:
+                if s_col in ("Z", "Z2"):
+                    cells_v.append("./.:0:.,.")
+                elif s_col == "Z_LOW":
+                    cells_v.append("0/0:5:5,0")
+                elif s_col == "U_SPARSE":
+                    cells_v.append("0/1:1000:995,5" if p == 55 else ("0/0:1000:1000,0" if p <= 150 else "./.:0:.,."))
+                elif s_col == "T":
+                    if p == 55:
+                        cells_v.append("0/1:1000:995,5")
+                    elif t_sparse and p > 150:
+                        cells_v.append("./.:0:.,.")
+                    else:
+                        cells_v.append("0/0:1000:1000,0")
+                else:
+                    cells_v.append("0/0:1000:1000,0")
+            rows_v.append(f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t" + "\t".join(cells_v) + "\n")
+        path_v.write_text(rc3_hdr(cols) + "".join(rows_v))
+        return path_v
+
+    # 1-5: Full T (mapped to X0) across live ['T'], live ['T','Z'], frozen ['T'], frozen ['T','Z'], frozen ['Z','T']
+    m5_full_tuples: list[tuple[str, str, str]] = []
+    for m5_mode, m5_samps in (
+        ("live", ["T"]),
+        ("live", ["T", "Z"]),
+        ("frozen", ["T"]),
+        ("frozen", ["T", "Z"]),
+        ("frozen", ["Z", "T"]),
+    ):
+        cols_m5 = (m5_ctrl_names + m5_samps) if m5_mode == "live" else m5_samps
+        qv_m5 = write_m5_vcf(work / f"rc4_m5_full_{m5_mode}_{'_'.join(m5_samps)}.vcf", cols_m5, t_sparse=False)
+        mode_args = ["--bg-samples", rc3_c10] if m5_mode == "live" else ["--bg-model", m5_bg10]
+        out_m5 = run(ns, "annotate", "-f", rc3_ref, "--model", "pg-lodo", "--min-pgq", "30",
+                     "--all-sites", "--donor-map", m5_dmap, *mode_args, qv_m5).decode()
+        _, recs_m5, _ = parse_vcf_full(out_m5)
+        t_55 = recs_m5[54]["samples"]["T"]
+        m5_full_tuples.append((t_55["PGQ"], t_55["S_MULT"], t_55["BG_DON"]))
+        if "Z" in m5_samps:
+            assert recs_m5[54]["samples"]["Z"]["PGQ"] == "."
+    assert len(set(m5_full_tuples)) == 1, m5_full_tuples
+    assert 195.8 < float(m5_full_tuples[0][0]) < 195.9, m5_full_tuples[0]
+    assert m5_full_tuples[0][1] == "1" and m5_full_tuples[0][2] == "9", m5_full_tuples[0]
+
+    # 6: Sparse but eligible fixed-multiplier T (9 effective training donors after excluding X0), live and frozen, alone and with Z
+    m5_sparse_t_tuples: list[tuple[str, str, str]] = []
+    for m5_mode, m5_samps in (
+        ("live", ["T", "Z"]),
+        ("frozen", ["T"]),
+        ("frozen", ["T", "Z"]),
+        ("frozen", ["Z", "T"]),
+    ):
+        cols_m5 = (m5_ctrl_names + m5_samps) if m5_mode == "live" else m5_samps
+        qv_m5 = write_m5_vcf(work / f"rc4_m5_sparset_{m5_mode}_{'_'.join(m5_samps)}.vcf", cols_m5, t_sparse=True)
+        mode_args = ["--bg-samples", rc3_c10] if m5_mode == "live" else ["--bg-model", m5_bg10]
+        out_m5 = run(ns, "annotate", "-f", rc3_ref, "--model", "pg-lodo", "--min-pgq", "30",
+                     "--all-sites", "--donor-map", m5_dmap, *mode_args, qv_m5).decode()
+        _, recs_m5, _ = parse_vcf_full(out_m5)
+        t_55 = recs_m5[54]["samples"]["T"]
+        m5_sparse_t_tuples.append((t_55["PGQ"], t_55["S_MULT"], t_55["BG_DON"]))
+    assert len(set(m5_sparse_t_tuples)) == 1 and m5_sparse_t_tuples[0] == m5_full_tuples[0], (
+        m5_sparse_t_tuples, m5_full_tuples[0]
+    )
+
+    # 7: Entirely inactive external inputs (including <10 training-donor cases: 9-donor bg model and donor-shared T -> X0)
+    m5_bg9 = work / "rc3_bg9plus0.bg"
+    for empty_tag, bg_empty, cols_empty, dmap_args in (
+        ("bg9_z", m5_bg9, ["Z"], []),
+        ("bg10_shared_t_empty", m5_bg10, ["Z"], ["--donor-map", str(work / "rc4_m5_z_to_x0.tsv")]),
+        ("bg10_z_and_z2", m5_bg10, ["Z", "Z2"], ["--donor-map", str(work / "rc4_m5_z_to_x0.tsv")]),
+    ):
+        (work / "rc4_m5_z_to_x0.tsv").write_text("Z\tX0\n")
+        ev_m5 = write_m5_vcf(work / f"rc4_m5_empty_{empty_tag}.vcf", cols_empty)
+        r_em5 = subprocess.run(
+            [str(ns), "annotate", "-f", str(rc3_ref), "--model", "pg-lodo", "--min-pgq", "30",
+             "--all-sites", "--bg-model", str(bg_empty), *dmap_args, "-o", "/dev/null", str(ev_m5)],
+            text=True, capture_output=True,
+        )
+        assert r_em5.returncode == 1 and "no external samples with callable coverage" in r_em5.stderr, (
+            empty_tag, r_em5.returncode, r_em5.stderr
+        )
+
+    # 8: Unrelated sparse external sample with 10 active training donors must still fail adaptive exposure validation
+    for u_cols in (["U_SPARSE"], ["T", "U_SPARSE"]):
+        uv_m5 = write_m5_vcf(work / f"rc4_m5_usparse_{'_'.join(u_cols)}.vcf", u_cols, t_sparse=False)
+        u_dmap = ["--donor-map", str(m5_dmap)] if "T" in u_cols else []
+        r_um5 = subprocess.run(
+            [str(ns), "annotate", "-f", str(rc3_ref), "--model", "pg-lodo", "--min-pgq", "30",
+             "--all-sites", "--bg-model", str(m5_bg10), *u_dmap,
+             "-o", "/dev/null", str(uv_m5)],
+            text=True, capture_output=True,
+        )
+        assert r_um5.returncode == 1 and "external sample 'U_SPARSE' covers only 150/3000" in r_um5.stderr, (
+            u_cols, r_um5.returncode, r_um5.stderr
+        )
+
 
 if __name__ == "__main__":
     test_sparse()

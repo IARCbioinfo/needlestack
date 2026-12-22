@@ -1773,8 +1773,6 @@ Stats annotate_pg(const Options& opt) {
         vector<pg::GenomicInterval> ext_merged_targets;
         vector<size_t> ext_pos_target_iv;
         build_merged_target_intervals(panel.positions, ext_merged_targets, ext_pos_target_iv);
-        size_t n_checked_unlisted = 0;
-        size_t n_active_unlisted = 0;
         vector<int> ext_member_sample(1, 0);
         for (size_t s : fplan.unlisted_samples) {
             int u_ex = fplan.target_excl_unit[s];
@@ -1782,16 +1780,14 @@ Stats annotate_pg(const Options& opt) {
                 n_art_active_units -
                 ((u_ex >= 0 && u_ex < n_art_units && art_unit_active[size_t(u_ex)]) ? 1 : 0);
             if (n_train_active_for_s < 10) continue;
-            ++n_checked_unlisted;
             ext_member_sample[0] = int(s);
-            if (validate_individual_all_sites_exposure(
-                    "external sample '" + names[s] + "'", ext_member_sample, panel, cell_nonref,
-                    cell_rem_unass, ext_pos_target_iv, panel.positions.size())) {
-                ++n_active_unlisted;
-            }
+            validate_individual_all_sites_exposure(
+                "external sample '" + names[s] + "'", ext_member_sample, panel, cell_nonref,
+                cell_rem_unass, ext_pos_target_iv, panel.positions.size());
         }
-        if (n_checked_unlisted > 0 && n_active_unlisted == 0 &&
-            fplan.unlisted_samples.size() == size_t(n)) {
+        if (fplan.unlisted_samples.size() == size_t(n) &&
+            std::none_of(panel.base_cells.begin(), panel.base_cells.end(),
+                         [&](const auto& cell) { return cell.dp >= opt.min_dp; })) {
             throw runtime_error("--all-sites input has no external samples with callable "
                                 "coverage >= --min-dp " +
                                 std::to_string(opt.min_dp));
