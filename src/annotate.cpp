@@ -619,9 +619,12 @@ Stats annotate_pg(const Options& opt) {
     struct SpanAccum {
         char anchor_ref_base = 'N';
         bool stage_anchor = false;
+        bool has_sym_unass = false;
         vector<int32_t> dp;
         vector<int32_t> min_ro;
+        vector<int32_t> max_sym_unass;
         std::map<int64_t, SpanOffsetSnvs> snv_offsets;
+        std::map<string, vector<int32_t>> other_alts;
     };
 
     // Shared normalized-locus reconciliation for --all-sites panel building and bounded-memory
@@ -676,6 +679,10 @@ Stats annotate_pg(const Options& opt) {
 
         StagedLocus& get_staged(int32_t ord_rid, int32_t l_frid, int64_t l_pos0, char exp_ref) {
             auto key = std::make_pair(ord_rid, l_pos0);
+            if (has_evicted && key <= max_evicted_key) {
+                throw runtime_error("unsorted VCF/BCF exceeds streaming consistency window; "
+                                    "sort input with bcftools sort");
+            }
             auto it = staged_loci.find(key);
             if (it != staged_loci.end()) return it->second;
             StagedLocus sl;
@@ -684,15 +691,38 @@ Stats annotate_pg(const Options& opt) {
             return staged_loci.emplace(key, std::move(sl)).first->second;
         }
 
+        void evict_if_needed() {
+            if (!streaming_evict) return;
+            const size_t max_loci =
+                std::max<size_t>(64, 262144 / std::max<size_t>(1, static_cast<size_t>(n)));
+            if (staged_loci.size() <= max_loci) return;
+            const size_t keep_loci = max_loci / 2;
+            const size_t target_erase = staged_loci.size() - keep_loci;
+            auto cut = staged_loci.begin();
+            size_t erased = 0;
+            while (erased < target_erase && cut != staged_loci.end() &&
+                   cut->first < frontier_key) {
+                ++cut;
+                ++erased;
+            }
+            if (cut != staged_loci.begin()) {
+                has_evicted = true;
+                max_evicted_key = std::prev(cut)->first;
+                staged_loci.erase(staged_loci.begin(), cut);
+            }
+        }
+
         void flush_active_spans() {
             if (active_spans_by_reflen.empty()) return;
             const int32_t ord_rid = active_span_anchor.first;
             const int64_t anc_pos0 = active_span_anchor.second;
             const int32_t frid = active_span_frid;
             vector<int64_t> total_snv(static_cast<size_t>(n), 0);
+            vector<int64_t> total_other(static_cast<size_t>(n), 0);
             for (const auto& [ref_len, sp] : active_spans_by_reflen) {
                 (void)ref_len;
                 std::fill(total_snv.begin(), total_snv.end(), 0);
+                std::fill(total_other.begin(), total_other.end(), 0);
                 for (const auto& [off, osnv] : sp.snv_offsets) {
                     (void)off;
                     for (int i = 0; i < n; ++i) {
@@ -700,6 +730,13 @@ Stats annotate_pg(const Options& opt) {
                             int32_t v = osnv.samp_ao[static_cast<size_t>(i)][static_cast<size_t>(a)];
                             if (v > 0) total_snv[static_cast<size_t>(i)] += int64_t(v);
                         }
+                    }
+                }
+                for (const auto& [alt_str, ovec] : sp.other_alts) {
+                    (void)alt_str;
+                    for (int i = 0; i < n; ++i) {
+                        int32_t v = ovec[static_cast<size_t>(i)];
+                        if (v > 0) total_other[static_cast<size_t>(i)] += int64_t(v);
                     }
                 }
                 if (sp.stage_anchor) {
@@ -723,6 +760,14 @@ Stats annotate_pg(const Options& opt) {
                             int32_t(std::clamp<int64_t>(int64_t(d) - ref_here, 0, d));
                         auto& so = sl_anc.samp[static_cast<size_t>(i)];
                         so.max_nonref = std::max(so.max_nonref, nr_here);
+                        if (sp.has_sym_unass) {
+                            int64_t explained_elsewhere =
+                                other_snv + total_other[static_cast<size_t>(i)];
+                            int32_t rem_anc_unass = int32_t(std::max<int64_t>(
+                                0, int64_t(sp.max_sym_unass[static_cast<size_t>(i)]) -
+                                       explained_elsewhere));
+                            so.max_unassigned = std::max(so.max_unassigned, rem_anc_unass);
+                        }
                     }
                 }
                 for (const auto& [off, osnv] : sp.snv_offsets) {
@@ -778,16 +823,13 @@ Stats annotate_pg(const Options& opt) {
             const int64_t pos0 = rec->pos;
             const auto rec_key = std::make_pair(ord_rid, pos0);
 
-            if (ord_rid < cur_ord_rid || (ord_rid == cur_ord_rid && pos0 < prev_pos0)) {
-                if (require_sorted) {
-                    throw runtime_error("--all-sites input must be sorted by coordinate within "
-                                        "contiguous contigs; sort input with bcftools sort");
-                }
-                if (has_evicted && rec_key <= max_evicted_key) {
-                    throw runtime_error("unsorted VCF/BCF exceeds streaming consistency window; "
-                                        "sort input with bcftools sort");
-                }
-            } else {
+            const bool backward_jump =
+                (ord_rid < cur_ord_rid || (ord_rid == cur_ord_rid && pos0 < prev_pos0));
+            if (backward_jump && require_sorted) {
+                throw runtime_error("--all-sites input must be sorted by coordinate within "
+                                    "contiguous contigs; sort input with bcftools sort");
+            }
+            if (!backward_jump) {
                 cur_ord_rid = ord_rid;
                 prev_pos0 = pos0;
             }
@@ -798,25 +840,10 @@ Stats annotate_pg(const Options& opt) {
                 flush_active_spans();
             }
 
-            if (streaming_evict) {
-                const size_t max_loci =
-                    std::max<size_t>(64, 262144 / std::max<size_t>(1, static_cast<size_t>(n)));
-                if (staged_loci.size() > max_loci) {
-                    const size_t keep_loci = max_loci / 2;
-                    const size_t target_erase = staged_loci.size() - keep_loci;
-                    auto cut = staged_loci.begin();
-                    size_t erased = 0;
-                    while (erased < target_erase && cut != staged_loci.end() &&
-                           cut->first < frontier_key) {
-                        ++cut;
-                        ++erased;
-                    }
-                    if (cut != staged_loci.begin()) {
-                        has_evicted = true;
-                        max_evicted_key = std::prev(cut)->first;
-                        staged_loci.erase(staged_loci.begin(), cut);
-                    }
-                }
+            evict_if_needed();
+            if (has_evicted && rec_key <= max_evicted_key) {
+                throw runtime_error("unsorted VCF/BCF exceeds streaming consistency window; "
+                                    "sort input with bcftools sort");
             }
 
             std::string_view ref_sv(rec->d.allele[0]);
@@ -924,13 +951,14 @@ Stats annotate_pg(const Options& opt) {
                 }
             }
 
+            const bool use_span_accum = (all_sites_mode && !streaming_evict);
             const bool stage_anc =
                 pg::base_to_nt(ref_sv[0]) >= 0 &&
                 (all_sites_mode || k == 0 || all_sym || any_padded_snv);
             if (stage_anc) {
                 auto& sl_anc = get_staged(ord_rid, frid, pos0, ref_sv[0]);
                 reconcile_dp(sl_anc, frid, pos0, obs);
-                if (width > 0 && (k == 0 || all_sym)) {
+                if (!use_span_accum && width > 0 && (k == 0 || all_sym)) {
                     for (int i = 0; i < n; ++i) {
                         int32_t d = obs[static_cast<size_t>(i)].dp;
                         if (d <= 0) continue;
@@ -978,7 +1006,7 @@ Stats annotate_pg(const Options& opt) {
                 }
             }
 
-            if (all_sites_mode && !streaming_evict && width > 0) {
+            if (use_span_accum && width > 0) {
                 active_span_anchor = rec_key;
                 active_span_frid = frid;
                 auto& sp = active_spans_by_reflen[ref_sv.size()];
@@ -986,6 +1014,7 @@ Stats annotate_pg(const Options& opt) {
                     sp.anchor_ref_base = ref_sv[0];
                     sp.dp.assign(static_cast<size_t>(n), 0);
                     sp.min_ro.assign(static_cast<size_t>(n), std::numeric_limits<int32_t>::max());
+                    sp.max_sym_unass.assign(static_cast<size_t>(n), 0);
                 }
                 if (stage_anc) sp.stage_anchor = true;
                 for (int i = 0; i < n; ++i) {
@@ -995,25 +1024,50 @@ Stats annotate_pg(const Options& opt) {
                     sp.min_ro[static_cast<size_t>(i)] =
                         std::min(sp.min_ro[static_cast<size_t>(i)], obs[static_cast<size_t>(i)].ro);
                 }
-                for (int j = 0; j < k; ++j) {
-                    const auto& ca = rec_alts[static_cast<size_t>(j)];
-                    if (ca.kind != AltKind::Snv) continue;
-                    int64_t off = ca.snv_pos0 - pos0;
-                    auto& osnv = sp.snv_offsets[off];
-                    if (osnv.samp_ao.empty()) {
-                        osnv.ref_base = pg::nt_to_base(ca.ref_nt);
-                        osnv.samp_ao.assign(static_cast<size_t>(n), {-1, -1, -1, -1});
-                    }
-                    uint8_t ant = uint8_t(ca.alt_nt);
+                if (k == 0 || all_sym) {
+                    sp.has_sym_unass = true;
                     for (int i = 0; i < n; ++i) {
                         int32_t d = obs[static_cast<size_t>(i)].dp;
-                        if (d > 0) {
-                            osnv.samp_ao[static_cast<size_t>(i)][ant] =
-                                ad_buf.data[i * width + j + 1];
+                        if (d <= 0) continue;
+                        int64_t sum_ad = 0;
+                        for (int j = 0; j < k + 1; ++j) sum_ad += ad_buf.data[i * width + j];
+                        int32_t unass =
+                            int32_t(std::clamp<int64_t>(int64_t(d) - sum_ad, 0, d));
+                        sp.max_sym_unass[static_cast<size_t>(i)] =
+                            std::max(sp.max_sym_unass[static_cast<size_t>(i)], unass);
+                    }
+                }
+                for (int j = 0; j < k; ++j) {
+                    const auto& ca = rec_alts[static_cast<size_t>(j)];
+                    if (ca.kind == AltKind::Snv) {
+                        int64_t off = ca.snv_pos0 - pos0;
+                        auto& osnv = sp.snv_offsets[off];
+                        if (osnv.samp_ao.empty()) {
+                            osnv.ref_base = pg::nt_to_base(ca.ref_nt);
+                            osnv.samp_ao.assign(static_cast<size_t>(n), {-1, -1, -1, -1});
+                        }
+                        uint8_t ant = uint8_t(ca.alt_nt);
+                        for (int i = 0; i < n; ++i) {
+                            int32_t d = obs[static_cast<size_t>(i)].dp;
+                            if (d > 0) {
+                                osnv.samp_ao[static_cast<size_t>(i)][ant] =
+                                    ad_buf.data[i * width + j + 1];
+                            }
+                        }
+                    } else if (ca.kind != AltKind::Symbolic) {
+                        auto& ovec = sp.other_alts[string(rec->d.allele[j + 1])];
+                        if (ovec.empty()) ovec.assign(static_cast<size_t>(n), 0);
+                        for (int i = 0; i < n; ++i) {
+                            int32_t d = obs[static_cast<size_t>(i)].dp;
+                            if (d > 0) {
+                                ovec[static_cast<size_t>(i)] = std::max(
+                                    ovec[static_cast<size_t>(i)], ad_buf.data[i * width + j + 1]);
+                            }
                         }
                     }
                 }
             }
+            evict_if_needed();
             return frid;
         }
     };
@@ -1395,10 +1449,12 @@ Stats annotate_pg(const Options& opt) {
         }
 
         // Validate each active background unit individually after aggregating its replicate
-        // libraries so complete donors cannot mask a sparse or missing-substituted donor.
+        // libraries against the complete canonical target denominator (n_pos) so complete donors
+        // cannot mask a sparse donor and live/frozen --all-sites coverage rules agree.
         const string bg_role_noun =
             (opt.bg_unit == BgUnit::Donor) ? "background donor '" : "background library '";
         size_t n_active_bg_units = 0;
+        vector<uint8_t> bg_unit_is_active(size_t(n_bg_units), 0);
         vector<int> unit_member_samples;
         for (int u = 0; u < n_bg_units; ++u) {
             unit_member_samples.clear();
@@ -1407,7 +1463,8 @@ Stats annotate_pg(const Options& opt) {
             }
             if (validate_individual_all_sites_exposure(
                     bg_role_noun + cohort.bg_unit_names[size_t(u)] + "'", unit_member_samples,
-                    panel, cell_nonref, cell_rem_unass, pos_target_iv, n_cov_bg)) {
+                    panel, cell_nonref, cell_rem_unass, pos_target_iv, n_pos)) {
+                bg_unit_is_active[size_t(u)] = 1;
                 ++n_active_bg_units;
             }
         }
@@ -1419,15 +1476,21 @@ Stats annotate_pg(const Options& opt) {
                                 std::to_string(n_active_bg_units));
         }
 
-        // When adaptive pg-lodo multipliers can be estimated (n_bg_units >= 10), also verify
-        // exposure integrity on any non-background target samples in the same --all-sites VCF.
-        if (opt.model == CallingModel::PgLodo && n_bg_units >= 10) {
+        // When adaptive pg-lodo multipliers can be estimated for a non-background target sample
+        // (>= 10 active positive-exposure training background units in its LODO fold), verify
+        // exposure integrity on that sample using the same canonical target denominator (n_pos).
+        if (opt.model == CallingModel::PgLodo) {
             for (int s = 0; s < n; ++s) {
                 if (cohort.is_bg[size_t(s)]) continue;
+                int u_ex = cohort.sample_excl_unit[size_t(s)];
+                size_t n_train_active_for_s =
+                    n_active_bg_units -
+                    ((u_ex >= 0 && u_ex < n_bg_units && bg_unit_is_active[size_t(u_ex)]) ? 1 : 0);
+                if (n_train_active_for_s < 10) continue;
                 unit_member_samples.assign(1, s);
                 validate_individual_all_sites_exposure("sample '" + names[size_t(s)] + "'",
                                                        unit_member_samples, panel, cell_nonref,
-                                                       cell_rem_unass, pos_target_iv, n_cov_bg);
+                                                       cell_rem_unass, pos_target_iv, n_pos);
             }
         }
 
@@ -1465,9 +1528,9 @@ Stats annotate_pg(const Options& opt) {
                 "multipliers; provide --bg-model)");
         }
 
-        if (opt.model == CallingModel::PgLodo && n_bg_units < 10 && !opt.quiet) {
-            std::cerr << "needlestack: warning: fewer than 10 background units (" << n_bg_units
-                      << "); hard-gating PG multipliers to s=1\n";
+        if (opt.model == CallingModel::PgLodo && n_active_bg_units < 10 && !opt.quiet) {
+            std::cerr << "needlestack: warning: fewer than 10 background units ("
+                      << n_active_bg_units << "); hard-gating PG multipliers to s=1\n";
         }
         string tseq_sha = hash_pg_target_sequence(ref, merged_targets);
         auto trained = pg::fit_panel_model(opt, ref.contigs, tseq_sha, merged_targets, bplan,
@@ -1687,12 +1750,39 @@ Stats annotate_pg(const Options& opt) {
             throw runtime_error("--all-sites input contains positions outside --bg-model targets");
         }
 
+        const int n_art_units = int(trained.cohort.bg_unit_names.size());
+        vector<uint8_t> art_unit_active(size_t(n_art_units), 0);
+        size_t n_art_active_units = 0;
+        for (const auto& iv : trained.targets) {
+            if (n_art_active_units == size_t(n_art_units)) break;
+            auto slice = pg::read_bg_locus_slice(art, iv.rid, iv.begin, iv.end);
+            for (const auto& br : slice) {
+                for (size_t bl = 0; bl < br.bg_dp.size(); ++bl) {
+                    if (br.bg_dp[bl] >= trained.min_dp) {
+                        int u = trained.cohort.bg_lib_to_unit[bl];
+                        if (u >= 0 && u < n_art_units && !art_unit_active[size_t(u)]) {
+                            art_unit_active[size_t(u)] = 1;
+                            ++n_art_active_units;
+                        }
+                    }
+                }
+                if (n_art_active_units == size_t(n_art_units)) break;
+            }
+        }
+
         vector<pg::GenomicInterval> ext_merged_targets;
         vector<size_t> ext_pos_target_iv;
         build_merged_target_intervals(panel.positions, ext_merged_targets, ext_pos_target_iv);
+        size_t n_checked_unlisted = 0;
         size_t n_active_unlisted = 0;
         vector<int> ext_member_sample(1, 0);
         for (size_t s : fplan.unlisted_samples) {
+            int u_ex = fplan.target_excl_unit[s];
+            size_t n_train_active_for_s =
+                n_art_active_units -
+                ((u_ex >= 0 && u_ex < n_art_units && art_unit_active[size_t(u_ex)]) ? 1 : 0);
+            if (n_train_active_for_s < 10) continue;
+            ++n_checked_unlisted;
             ext_member_sample[0] = int(s);
             if (validate_individual_all_sites_exposure(
                     "external sample '" + names[s] + "'", ext_member_sample, panel, cell_nonref,
@@ -1700,7 +1790,8 @@ Stats annotate_pg(const Options& opt) {
                 ++n_active_unlisted;
             }
         }
-        if (n_active_unlisted == 0 && fplan.unlisted_samples.size() == size_t(n)) {
+        if (n_checked_unlisted > 0 && n_active_unlisted == 0 &&
+            fplan.unlisted_samples.size() == size_t(n)) {
             throw runtime_error("--all-sites input has no external samples with callable "
                                 "coverage >= --min-dp " +
                                 std::to_string(opt.min_dp));
