@@ -84,10 +84,12 @@ def main() -> None:
                            "0.025%` to `2.5%"):
             assert banned_tok not in text, f"stale claim {banned_tok!r} in {doc_name}"
 
-    # 4. Usage sample-count rules matching src/model.cpp
+    # 4. Usage sample-count and zero-count heuristic activation rules matching src/model.cpp and src/annotate.cpp
     assert "at least 10 retained samples with depth strictly above `--min-dp`" in usage_md
     assert "more than ten samples remain" in usage_md
     assert "more than 10 samples above the limit" not in usage_md
+    assert "`20` for clean cells and SNV alleles; `15` for cohort-wide all-clean positions" in usage_md
+    assert "below 20 at extreme sequencing depth" not in usage_md
 
     # 5. Shell syntax validity of all fenced sh/bash blocks
     for rel in ("README.md", "USAGE.md", "benchmarks/README.md", "RELEASING.md"):

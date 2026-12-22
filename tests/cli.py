@@ -4384,8 +4384,6 @@ def test_pg_integration(d: Path):
     # L. Final RC2 regressions: per-unit/external exposure, multi-coord padded
     #    split SNVs, bounded streaming memory across contig orders, CLI/AO checks
     # =========================================================================
-    import gzip
-
     def read_bcf_snv_pgq_words(bcf_file: Path) -> dict[tuple[str, int, str, str, str], int]:
         raw = gzip.decompress(bcf_file.read_bytes())
         assert raw[:5] == b"BCF\x02\x02", raw[:5]
@@ -4887,6 +4885,263 @@ def test_pg_integration(d: Path):
     _, sym_frz_recs, _ = parse_vcf_full(sym_frz_out)
     assert sym_frz_recs[0]["info"]["MODEL"] == "PG_LODO_M2,."
     assert sym_frz_recs[0]["samples"]["U1"]["PGQ"].endswith(",.")
+
+    # =========================================================================
+    # M. RC3 audit regressions: eviction boundary consistency, live/frozen
+    #    coverage denominator + inactive-donor gating, split padded symbolic
+    #    siblings, and cohort position heuristic 15.0 boundary
+    # =========================================================================
+    rc3_ref = work / "rc3_ref3000.fa"
+    rc3_ref.write_text(">chr1\n" + ("A" * 3000) + "\n")
+    run(sam, "faidx", rc3_ref)
+
+    def rc3_hdr(sample_names: list[str]) -> str:
+        return (
+            "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=3000>\n"
+            '##INFO=<ID=AF,Number=A,Type=Float,Description="Upstream AF">\n'
+            '##FILTER=<ID=UpLow,Description="Upstream filter">\n'
+            '##FORMAT=<ID=GT,Number=1,Type=String,Description="GT">\n'
+            '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="DP">\n'
+            '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="AD">\n'
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t"
+            + "\t".join(sample_names)
+            + "\n"
+        )
+
+    # (M1) Streaming eviction boundary: 512 samples at N={512,513,514} and 128 samples at N={2048,2049,2050}
+    rc3_c10 = work / "rc3_c10.txt"
+    rc3_c10.write_text("\n".join(f"X{i}" for i in range(10)) + "\n")
+    for nsmp_m1, stops_m1, backs_m1 in (
+        (512, (512, 513, 514), (1, 257, 258)),
+        (128, (2048, 2049, 2050), (1,)),
+    ):
+        names_m1 = [f"X{i}" for i in range(nsmp_m1)]
+        hdr_m1 = rc3_hdr(names_m1)
+        row_ref_m1 = "\t".join(["0/0:100:100,0"] * nsmp_m1)
+        row_c1_m1 = "\t".join(["0/0:100:99,1"] * nsmp_m1)
+        row_c2_m1 = "\t".join(["0/0:100:98,2"] * nsmp_m1)
+        tr_m1 = work / f"rc3_tr_{nsmp_m1}.vcf"
+        tr_m1.write_text(
+            hdr_m1 + "".join(f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t{row_ref_m1}\n" for p in range(1, 3001))
+        )
+        for mdl_m1 in ("pg-lodo-m2", "pg-lodo"):
+            bg_m1 = work / f"rc3_bg_{nsmp_m1}_{mdl_m1}.bg"
+            run(ns, "annotate", "-f", rc3_ref, "--model", mdl_m1, "--min-pgq", "30",
+                "--all-sites", "--bg-samples", rc3_c10, "--export-bg-model", bg_m1,
+                "-o", "/dev/null", tr_m1)
+            for st_m1 in stops_m1:
+                for bk_m1 in backs_m1:
+                    if bk_m1 > st_m1:
+                        continue
+                    jv_m1 = work / f"rc3_jump_{nsmp_m1}_{st_m1}_{bk_m1}.vcf"
+                    jv_m1.write_text(
+                        hdr_m1
+                        + "".join(f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t{row_c1_m1}\n" for p in range(1, st_m1 + 1))
+                        + f"chr1\t{bk_m1}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t{row_c2_m1}\n"
+                    )
+                    out_m1 = work / f"rc3_jump_{nsmp_m1}_{mdl_m1}_{st_m1}_{bk_m1}.bcf"
+                    r_m1 = subprocess.run(
+                        [str(ns), "annotate", "-f", str(rc3_ref), "--model", mdl_m1, "--min-pgq", "30",
+                         "--bg-model", str(bg_m1), "-Ob", "-o", str(out_m1), str(jv_m1)],
+                        text=True, capture_output=True,
+                    )
+                    assert r_m1.returncode == 1 and not out_m1.exists(), (
+                        nsmp_m1, mdl_m1, st_m1, bk_m1, r_m1.returncode, r_m1.stderr
+                    )
+                    max_loci_m1 = 262144 // nsmp_m1
+                    evict_cut_m1 = (max_loci_m1 + 1) - (max_loci_m1 // 2) if st_m1 > max_loci_m1 else 0
+                    if bk_m1 <= evict_cut_m1:
+                        assert "exceeds streaming consistency window" in r_m1.stderr, r_m1.stderr
+                    else:
+                        assert f"conflicting alternate allele count across records covering chr1:{bk_m1}" in r_m1.stderr, r_m1.stderr
+
+        # Post-eviction local ordering swap within remaining window (515 before 514 after 1..513) succeeds
+        if nsmp_m1 == 512:
+            swap_post_vcf = work / "rc3_post_evict_swap512.vcf"
+            swap_post_vcf.write_text(
+                hdr_m1
+                + "".join(f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t{row_c1_m1}\n" for p in range(1, 514))
+                + f"chr1\t515\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t{row_c1_m1}\n"
+                + f"chr1\t514\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t{row_c1_m1}\n"
+            )
+            run(ns, "annotate", "-f", rc3_ref, "--model", "pg-lodo-m2", "--min-pgq", "30",
+                "--bg-model", work / "rc3_bg_512_pg-lodo-m2.bg", "-Ob", "-o", "/dev/null", swap_post_vcf)
+
+    # (M2) Consistent canonical target denominator (live vs frozen) + inactive background donor gating
+    m2_names11 = [f"X{i}" for i in range(11)]
+    m2_train = work / "rc3_b2_train.vcf"
+    m2_live = work / "rc3_b2_live.vcf"
+    m2_ext = work / "rc3_b2_ext.vcf"
+    m2_train.write_text(
+        rc3_hdr(m2_names11[:10])
+        + "".join(
+            f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t"
+            + "\t".join(["0/0:1000:1000,0" if (p - 1) % 500 < 300 else "0/0:5:5,0"] * 10)
+            + "\n"
+            for p in range(1, 3001)
+        )
+    )
+    m2_live.write_text(
+        rc3_hdr(m2_names11)
+        + "".join(
+            f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t"
+            + "\t".join(["0/0:1000:1000,0" if (p - 1) % 500 < 300 else "0/0:5:5,0"] * 10)
+            + "\t"
+            + ("0/1:1000:995,5" if p == 55 else ("0/0:1000:1000,0" if (p - 1) % 500 < 150 else "./.:0:.,."))
+            + "\n"
+            for p in range(1, 3001)
+        )
+    )
+    m2_ext.write_text(
+        rc3_hdr(["X10"])
+        + "".join(
+            f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t"
+            + ("0/1:1000:995,5" if p == 55 else ("0/0:1000:1000,0" if (p - 1) % 500 < 150 else "./.:0:.,."))
+            + "\n"
+            for p in range(1, 3001)
+        )
+    )
+    m2_ctr_bg = work / "rc3_b2_ctr.bg"
+    run(ns, "annotate", "-f", rc3_ref, "--model", "pg-lodo", "--min-pgq", "30",
+        "--all-sites", "--export-bg-model", m2_ctr_bg, "-o", "/dev/null", m2_train)
+    for m2_tag, m2_cmd in (
+        ("live", [str(ns), "annotate", "-f", str(rc3_ref), "--model", "pg-lodo", "--min-pgq", "30",
+                  "--all-sites", "--bg-samples", str(rc3_c10), "-Ob", "-o", str(work / "rc3_b2_live.bcf"), str(m2_live)]),
+        ("frozen", [str(ns), "annotate", "-f", str(rc3_ref), "--model", "pg-lodo", "--min-pgq", "30",
+                    "--all-sites", "--bg-model", str(m2_ctr_bg), "-Ob", "-o", str(work / "rc3_b2_frz.bcf"), str(m2_ext)]),
+    ):
+        r_m2 = subprocess.run(m2_cmd, text=True, capture_output=True)
+        assert r_m2.returncode == 1 and "covers only 900/3000 target positions" in r_m2.stderr, (m2_tag, r_m2.stderr)
+
+    # Exact 50% (1500/3000) accepted vs 1499/3000 rejected
+    for n_cov50, ok50 in ((1500, True), (1499, False)):
+        v50 = work / f"rc3_cov_{n_cov50}.vcf"
+        v50.write_text(
+            rc3_hdr(m2_names11[:5])
+            + "".join(
+                f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t"
+                + "\t".join(["0/0:1000:1000,0"] * 4) + "\t"
+                + ("0/0:1000:1000,0" if p <= n_cov50 else "./.:0:.,.") + "\n"
+                for p in range(1, 3001)
+            )
+        )
+        r50 = subprocess.run(
+            [str(ns), "annotate", "-f", str(rc3_ref), "--model", "pg-lodo", "--min-pgq", "30",
+             "--all-sites", "-o", "/dev/null", str(v50)],
+            text=True, capture_output=True,
+        )
+        assert (r50.returncode == 0) == ok50, (n_cov50, r50.returncode, r50.stderr)
+
+    # Adding an inactive 10th background donor must not alter sparse target eligibility (9+0 vs 9+1)
+    pgq_nine_scores: list[str] = []
+    ext_sparse_x10 = work / "rc3_x10_sparse.vcf"
+    ext_sparse_x10.write_text(
+        rc3_hdr(["X10"])
+        + "".join(
+            f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t"
+            + ("0/1:1000:999,1" if p % 20 == 0 else "./.:0:.,.") + "\n"
+            for p in range(1, 3001)
+        )
+    )
+    for extra_inact in (0, 1):
+        c9p = work / f"rc3_c9plus{extra_inact}.txt"
+        c9p.write_text("\n".join(m2_names11[: 9 + extra_inact]) + "\n")
+        v9p = work / f"rc3_inact_{extra_inact}.vcf"
+        v9p.write_text(
+            rc3_hdr(m2_names11[: 9 + extra_inact] + ["X10"])
+            + "".join(
+                f"chr1\t{p}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t"
+                + "\t".join(["0/0:1000:1000,0"] * 9 + ["./.:0:.,."] * extra_inact)
+                + "\t" + ("0/1:1000:999,1" if p % 20 == 0 else "./.:0:.,.") + "\n"
+                for p in range(1, 3001)
+            )
+        )
+        bg9p = work / f"rc3_bg9plus{extra_inact}.bg"
+        out9p = run(ns, "annotate", "-f", rc3_ref, "--model", "pg-lodo", "--min-pgq", "30",
+                    "--all-sites", "--bg-samples", c9p, "--export-bg-model", bg9p, v9p).decode()
+        _, recs9p, _ = parse_vcf_full(out9p)
+        pgq_nine_scores.append(recs9p[19]["samples"]["X10"]["PGQ"])
+        assert recs9p[19]["samples"]["X10"]["S_MULT"] == "1"
+        out9p_frz = run(ns, "annotate", "-f", rc3_ref, "--model", "pg-lodo", "--min-pgq", "30",
+                        "--all-sites", "--bg-model", bg9p, ext_sparse_x10).decode()
+        _, recs9p_frz, _ = parse_vcf_full(out9p_frz)
+        assert recs9p_frz[19]["samples"]["X10"]["PGQ"] == recs9p[19]["samples"]["X10"]["PGQ"]
+    assert pgq_nine_scores[0] == pgq_nine_scores[1] and pgq_nine_scores[0] != "."
+
+    # (M3) Split padded SNVs with zero-support <NON_REF> and <*> siblings + negative control + upstream preservation
+    for sym_tag, alt_pat, ad_pat, mix_ref_every5, expect_ok in (
+        ("nonref3", "AC,AG,AT,<NON_REF>", "0/1:300:297,1,1,1,0", False, True),
+        ("star3", "AC,AG,AT,<*>", "0/1:300:297,1,1,1,0", False, True),
+        ("cc_nonref", "CA,AG,<NON_REF>", "0/1:300:298,1,1,0", True, True),
+        ("mix_indel_nonref", "CA,AG,A,<NON_REF>", "0/1:300:297,1,1,1,0", True, True),
+        ("neg_unexplained", "AC,<NON_REF>", "0/1:300:296,1,0", False, False),
+    ):
+        un_m3 = work / f"rc3_m3_{sym_tag}_un.vcf"
+        sp_m3 = work / f"rc3_m3_{sym_tag}_sp.vcf"
+        m3_rows: list[str] = []
+        n_alt_m3 = len(alt_pat.split(","))
+        af_str = ",".join(["0.003"] * (n_alt_m3 - 1) + ["0"])
+        for p in range(1, 3001, 2):
+            if mix_ref_every5 and ((p - 1) // 2) % 5 == 0:
+                m3_rows.append(f"chr1\t{p}\t.\tA\t.\t.\tPASS\t.\tGT:DP:AD\t" + "\t".join(["0/0:300:300"] * 5) + "\n")
+                m3_rows.append(f"chr1\t{p + 1}\t.\tA\t.\t.\tPASS\t.\tGT:DP:AD\t" + "\t".join(["0/0:300:300"] * 5) + "\n")
+            else:
+                m3_rows.append(
+                    f"chr1\t{p}\trs{p}\tAA\t{alt_pat}\t77.5\tUpLow\tAF={af_str}\tGT:DP:AD\t"
+                    + "\t".join([ad_pat] * 5) + "\n"
+                )
+        un_m3.write_text(rc3_hdr(m2_names11[:5]) + "".join(m3_rows))
+        run(bcf, "norm", "-m", "-any", "-Ov", "-o", sp_m3, un_m3)
+        for mdl_m3 in ("pg-lodo-m2", "pg-lodo"):
+            if expect_ok:
+                bg_u = work / f"rc3_m3_{sym_tag}_{mdl_m3}_u.bg"
+                bg_s = work / f"rc3_m3_{sym_tag}_{mdl_m3}_s.bg"
+                bcf_u = work / f"rc3_m3_{sym_tag}_{mdl_m3}_u.bcf"
+                bcf_s = work / f"rc3_m3_{sym_tag}_{mdl_m3}_s.bcf"
+                run(ns, "annotate", "-f", rc3_ref, "--model", mdl_m3, "--min-pgq", "30",
+                    "--all-sites", "--export-bg-model", bg_u, "-Ob", "-o", bcf_u, un_m3)
+                run(ns, "annotate", "-f", rc3_ref, "--model", mdl_m3, "--min-pgq", "30",
+                    "--all-sites", "--export-bg-model", bg_s, "-Ob", "-o", bcf_s, sp_m3)
+                assert Path(str(bg_u) + ".json").read_bytes() == Path(str(bg_s) + ".json").read_bytes(), (sym_tag, mdl_m3)
+                assert Path(str(bg_u) + ".counts.gz").read_bytes() == Path(str(bg_s) + ".counts.gz").read_bytes(), (sym_tag, mdl_m3)
+                wu = read_bcf_snv_pgq_words(bcf_u)
+                ws = read_bcf_snv_pgq_words(bcf_s)
+                assert len(wu) > 1000 and wu == ws, (sym_tag, mdl_m3)
+                # Verify upstream QUAL, FILTER, INFO/AF, GT preserved untouched
+                txt_u = run(bcf, "view", "-i", "POS=3", bcf_u).decode()
+                _, u_recs_chk, _ = parse_vcf_full(txt_u)
+                assert u_recs_chk[0]["qual"] == "77.5"
+                assert u_recs_chk[0]["filter"] == "UpLow"
+                assert u_recs_chk[0]["info"]["AF"] == af_str
+                assert u_recs_chk[0]["samples"]["X0"]["GT"] == "0/1"
+            else:
+                r_neg = subprocess.run(
+                    [str(ns), "annotate", "-f", str(rc3_ref), "--model", mdl_m3, "--min-pgq", "30",
+                     "--all-sites", "-o", "/dev/null", str(sp_m3)],
+                    text=True, capture_output=True,
+                )
+                assert r_neg.returncode == 1 and "lacks expected callable zero-ALT" in r_neg.stderr, (sym_tag, mdl_m3, r_neg.stderr)
+
+    # (M4) Cohort-wide all-clean position heuristic activation boundary at 15.0 (14.99 accepted, 15.01 rejected)
+    import math
+    for pos_cut, pos_ok in ((14.99, True), (15.01, False)):
+        k_tot = round(3000 * math.log(3000.0 / pos_cut))
+        pos_vcf = work / f"rc3_pos_{pos_cut}.vcf"
+        pos_rows: list[str] = []
+        for idx0 in range(3000):
+            a_cnt = (k_tot // 3000) + (1 if idx0 < (k_tot % 3000) else 0)
+            pos_rows.append(
+                f"chr1\t{idx0 + 1}\t.\tA\tC\t.\tPASS\t.\tGT:DP:AD\t"
+                + "\t".join(f"0/1:1000:{1000 - a_cnt},{a_cnt}" if j == (idx0 % 5) else "0/0:1000:1000,0" for j in range(5))
+                + "\n"
+            )
+        pos_vcf.write_text(rc3_hdr(m2_names11[:5]) + "".join(pos_rows))
+        r_pc = subprocess.run(
+            [str(ns), "annotate", "-f", str(rc3_ref), "--model", "pg-lodo", "--min-pgq", "30",
+             "--all-sites", "-o", "/dev/null", str(pos_vcf)],
+            text=True, capture_output=True,
+        )
+        assert (r_pc.returncode == 0) == pos_ok, (pos_cut, r_pc.returncode, r_pc.stderr)
 
 
 if __name__ == "__main__":
