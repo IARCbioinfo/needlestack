@@ -160,7 +160,7 @@ By default `call` reports positive sites, unresolved fits, fits without backgrou
 
 ## Poisson-Gamma LODO SNV calling
 
-`--model compat` remains the default statistical model. For high-depth targeted sequencing and molecular consensus assays aimed at low allele fractions (below 1% or 0.5%), both `needlestack call` and `needlestack annotate` offer two opt-in conjugate Poisson-Gamma leave-one-donor-out (`LODO`) SNV models:
+`--model compat` remains the established default statistical model. For high-depth targeted sequencing and molecular consensus assays aimed at low allele fractions (below 1% or 0.5%), both `needlestack call` and `needlestack annotate` offer two opt-in experimental conjugate Poisson-Gamma leave-one-donor-out (`LODO`) SNV models:
 
 | `--model` | When to select it |
 |---|---|
@@ -403,7 +403,7 @@ nextflow run . --annotate cohort.bcf --threads 4 --outdir scores
 
 ### Containers
 
-For a published v2 release, check the [release notes](https://github.com/IARCbioinfo/needlestack/releases) for the Linux AMD64 image. Use the matching version tag (`iarcbioinfo/needlestack:v2.0.0` for v2.0.0) or pin the digest for reproducibility. The [Docker Hub repository](https://hub.docker.com/r/iarcbioinfo/needlestack/tags) also hosts the original pipeline's dependencies. Its `latest` tag does not track v2.
+For a published v2 release, check the [release notes](https://github.com/IARCbioinfo/needlestack/releases) for the Linux AMD64 image. Use the matching version tag (`iarcbioinfo/needlestack:v2.1.0` once published for v2.1.0, or `iarcbioinfo/needlestack:v2.0.0` for v2.0.0) or pin the digest for reproducibility. The [Docker Hub repository](https://hub.docker.com/r/iarcbioinfo/needlestack/tags) also hosts the original pipeline's dependencies. Its `latest` tag does not track v2.
 
 To build locally, use the [native image](docker/native.Dockerfile) from the source root. It includes Needlestack and bcftools. R and Nextflow run outside the image. This example assumes all inputs, including the paths in `files.txt`, are accessible relative to the mounted working directory.
 

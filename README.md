@@ -40,7 +40,7 @@ needlestack --version
 needlestack --help
 ```
 
-For v2.0.0, check that the version line starts with `needlestack 2.0.0` (or `needlestack 2.1.0-dev` from a development checkout). To install the executable, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. Alternatively, [run Needlestack in a container](USAGE.md#containers). Calling and annotation run without R, samtools or Nextflow.
+For v2.1.0, check that the version line starts with `needlestack 2.1.0` (or `-dev` on a development branch). To install the executable, run `cmake --install build --prefix "$HOME/.local"` and add `$HOME/.local/bin` to your PATH. Alternatively, [run Needlestack in a container](USAGE.md#containers). Calling and annotation run without R, samtools or Nextflow.
 
 ### Try it on TP53
 
@@ -113,7 +113,7 @@ A tumour call can be `SOMATIC` if the matched normal is negative and has enough 
 
 ### Low-frequency SNV calling (`--model pg-lodo`)
 
-For deep targeted capture and UMI consensus panels where many positions have zero or sparse background errors, `needlestack call` and `needlestack annotate` provide an opt-in conjugate Poisson-Gamma leave-one-donor-out (`LODO`) SNV model while keeping `--model compat` as the default:
+For deep targeted capture and UMI consensus panels where many positions have zero or sparse background errors, `needlestack call` and `needlestack annotate` provide an opt-in experimental conjugate Poisson-Gamma leave-one-donor-out (`LODO`) SNV model while keeping `--model compat` and `--overlap-mode htslib` as the established defaults:
 
 ```sh
 needlestack call -f reference.fa -L panel.bed \
