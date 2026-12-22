@@ -4504,6 +4504,184 @@ def test_pg_integration(d: Path):
         )
         assert r_af.returncode == 2 and "[1e-300, 0.5]" in r_af.stderr, (bad_af, r_af.stderr)
 
+    # (L2) Per-unit background and adaptive external-sample exposure integrity (B2)
+    b2_samps = ["X0", "X1", "X2", "X3", "X4"]
+    b2_hdr = (
+        "##fileformat=VCFv4.3\n"
+        "##contig=<ID=chr1,length=1600>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="AD">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t" + "\t".join(b2_samps) + "\n"
+    )
+    # Complete 5-donor baseline and wholly inactive 5th donor (0:.,.) both succeed
+    b2_comp_vcf = work / "rc2_b2_complete.vcf"
+    b2_inact_vcf = work / "rc2_b2_inactive5.vcf"
+    b2_legit_drop_vcf = work / "rc2_b2_legit_drop60.vcf"
+    b2_comp_vcf.write_text(
+        b2_hdr
+        + "".join(
+            f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + ("1000:995,5" if idx == 100 else "1000:1000,0") + "\t"
+            + "\t".join(["1000:1000,0"] * 3) + "\t"
+            + ("1000:999,1" if idx % 20 == 0 else "1000:1000,0") + "\n"
+            for idx, p1 in enumerate(rc_pos)
+        )
+    )
+    b2_inact_vcf.write_text(
+        b2_hdr
+        + "".join(
+            f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + ("1000:995,5" if idx == 100 else "1000:1000,0") + "\t"
+            + "\t".join(["1000:1000,0"] * 3) + "\t0:.,.\n"
+            for idx, p1 in enumerate(rc_pos)
+        )
+    )
+    # Legitimate 66.7% contiguous target coverage (4 of 6 120-bp blocks callable, 2 blocks dropped out at DP=5)
+    b2_legit_drop_vcf.write_text(
+        b2_hdr
+        + "".join(
+            f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + "\t".join(["1000:1000,0"] * 4) + "\t"
+            + ("1000:1000,0" if idx < 480 else "5:5,0") + "\n"
+            for idx, p1 in enumerate(rc_pos)
+        )
+    )
+    for ok_b2 in (b2_comp_vcf, b2_inact_vcf, b2_legit_drop_vcf):
+        for mdl_b2 in ("pg-lodo-m2", "pg-lodo"):
+            run(ns, "annotate", "-f", rc_ref, "--model", mdl_b2, "--min-pgq", "30",
+                "--all-sites", "-o", "/dev/null", ok_b2)
+
+    # Masked 5th donor counterexamples: 5% positive-only, 55% contiguous variant-only, 60% 6-bp runs, 33% low-DP dropout, 0% callable (all DP=5)
+    for bad_b2_tag, cell5_fn, exp_sub in (
+        ("masked5_pos_only", lambda idx: "1000:999,1" if idx % 20 == 0 else "0:.,.", "background donor 'X4' covers only"),
+        ("masked5_55pct_varonly", lambda idx: "100:99,1" if idx < 400 else "0:.,.", "background donor 'X4' lacks expected callable zero-ALT"),
+        ("masked5_6bp_gaps", lambda idx: "1000:1000,0" if (idx % 10) < 6 else "0:.,.", "background donor 'X4' has discontinuous"),
+        ("masked5_33pct_lowdp", lambda idx: "100:100,0" if idx < 240 else "5:5,0", "additional positions have 0 < DP < 30"),
+        ("masked5_all_lowdp", lambda _idx: "5:5,0", "background donor 'X4' has insufficient depth"),
+    ):
+        bv = work / f"rc2_b2_{bad_b2_tag}.vcf"
+        bv.write_text(
+            b2_hdr
+            + "".join(
+                f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+                + "\t".join(["1000:1000,0"] * 4) + "\t" + cell5_fn(idx) + "\n"
+                for idx, p1 in enumerate(rc_pos)
+            )
+        )
+        for mdl_b2 in ("pg-lodo-m2", "pg-lodo"):
+            r_b2 = subprocess.run(
+                [str(ns), "annotate", "-f", str(rc_ref), "--model", mdl_b2, "--min-pgq", "30",
+                 "--all-sites", "-o", "/dev/null", str(bv)],
+                text=True, capture_output=True,
+            )
+            assert r_b2.returncode != 0 and exp_sub in r_b2.stderr, (bad_b2_tag, mdl_b2, r_b2.stderr)
+
+    # Technical replicates: RepA (first 240 sites = 33.3%) + RepB (sites 240..540 = 41.7%) aggregate to 75% >= 50% for donor D_REP
+    rep_samps = ["D1", "D2", "D3", "RepA", "RepB"]
+    rep_dmap = work / "rc2_rep_dmap.tsv"
+    rep_dmap.write_text("D1\tD1\nD2\tD2\nD3\tD3\nRepA\tD_REP\nRepB\tD_REP\n")
+    rep_vcf = work / "rc2_rep_agg.vcf"
+    rep_vcf.write_text(
+        b2_hdr.replace("\t".join(b2_samps), "\t".join(rep_samps))
+        + "".join(
+            f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + "\t".join(["200:200,0"] * 3) + "\t"
+            + ("200:200,0" if idx < 240 else "0:.,.") + "\t"
+            + ("200:200,0" if 240 <= idx < 540 else "0:.,.") + "\n"
+            for idx, p1 in enumerate(rc_pos)
+        )
+    )
+    for mdl_rep in ("pg-lodo-m2", "pg-lodo"):
+        run(ns, "annotate", "-f", rc_ref, "--model", mdl_rep, "--min-pgq", "30",
+            "--all-sites", "--donor-map", rep_dmap, "-o", "/dev/null", rep_vcf)
+        # Without --donor-map, RepA and RepB are separate <50% donors and must fail
+        r_norep = subprocess.run(
+            [str(ns), "annotate", "-f", str(rc_ref), "--model", mdl_rep, "--min-pgq", "30",
+             "--all-sites", "-o", "/dev/null", str(rep_vcf)],
+            text=True, capture_output=True,
+        )
+        assert r_norep.returncode != 0 and "RepA" in r_norep.stderr, (mdl_rep, r_norep.stderr)
+
+    # External adaptive --all-sites --bg-model on 12-donor heterogeneous frozen model
+    rng_ext = random.Random(137)
+    ext12_samps = [f"TR{j}" for j in range(12)]
+    ext12_hdr = (
+        "##fileformat=VCFv4.3\n"
+        "##contig=<ID=chr1,length=1600>\n"
+        '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+        '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="AD">\n'
+        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t" + "\t".join(ext12_samps) + "\n"
+    )
+    ext12_train = work / "rc2_ext12_train.vcf"
+    ext12_train.write_text(
+        ext12_hdr
+        + "".join(
+            f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + "\t".join("1000:999,1" if rng_ext.random() < (j + 1) * 0.02 else "1000:1000,0" for j in range(12))
+            + "\n"
+            for p1 in rc_pos
+        )
+    )
+    ext12_bg = work / "rc2_ext12.bg"
+    run(ns, "annotate", "-f", rc_ref, "--model", "pg-lodo", "--min-pgq", "30",
+        "--all-sites", "--export-bg-model", ext12_bg, "-o", "/dev/null", ext12_train)
+
+    ext1_hdr = ext12_hdr.replace("\t".join(ext12_samps), "EXTERNAL")
+    ext_full_vcf = work / "rc2_ext_full.vcf"
+    ext_zero_vcf = work / "rc2_ext_zero.vcf"
+    ext_full_vcf.write_text(
+        ext1_hdr
+        + "".join(
+            f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + ("1000:997,3" if idx == 200 else ("1000:999,1" if idx % 20 == 0 else "1000:1000,0"))
+            + "\n"
+            for idx, p1 in enumerate(rc_pos)
+        )
+    )
+    ext_zero_vcf.write_text(
+        ext1_hdr + "".join(f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t1000:1000,0\n" for p1 in rc_pos)
+    )
+    ext_full_out = run(ns, "annotate", "-f", rc_ref, "--model", "pg-lodo", "--min-pgq", "30",
+                       "--all-sites", "--bg-model", ext12_bg, ext_full_vcf).decode()
+    _, ext_full_recs, _ = parse_vcf_full(ext_full_out)
+    assert float(ext_full_recs[200]["samples"]["EXTERNAL"]["S_MULT"]) < 0.8
+    assert float(ext_full_recs[200]["samples"]["EXTERNAL"]["PGQ"]) > 30.0
+    run(ns, "annotate", "-f", rc_ref, "--model", "pg-lodo", "--min-pgq", "30",
+        "--all-sites", "--bg-model", ext12_bg, "-o", "/dev/null", ext_zero_vcf)
+
+    # External cohort with 1 valid external sample + 1 wholly inactive external sample succeeds (PGQ=. on inactive)
+    ext2_vcf = work / "rc2_ext_with_inactive.vcf"
+    ext2_vcf.write_text(
+        ext12_hdr.replace("\t".join(ext12_samps), "EXTERNAL\tDEAD_EXT")
+        + "".join(
+            f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t"
+            + ("1000:997,3" if idx == 200 else ("1000:999,1" if idx % 20 == 0 else "1000:1000,0"))
+            + "\t0:.,.\n"
+            for idx, p1 in enumerate(rc_pos)
+        )
+    )
+    ext2_out = run(ns, "annotate", "-f", rc_ref, "--model", "pg-lodo", "--min-pgq", "30",
+                   "--all-sites", "--bg-model", ext12_bg, ext2_vcf).decode()
+    _, ext2_recs, _ = parse_vcf_full(ext2_out)
+    assert ext2_recs[200]["samples"]["EXTERNAL"]["PGQ"] == ext_full_recs[200]["samples"]["EXTERNAL"]["PGQ"]
+    assert ext2_recs[200]["samples"]["DEAD_EXT"]["PGQ"] == "."
+
+    for ext_bad_tag, ext_cell_fn, ext_msg in (
+        ("ext_60pct_gaps", lambda idx: "1000:997,3" if idx == 200 else ("1000:999,1" if idx % 20 == 0 else ("0:.,." if idx % 10 >= 6 else "1000:1000,0")), "external sample 'EXTERNAL' has discontinuous"),
+        ("ext_pos_only", lambda idx: "1000:997,3" if idx == 200 else ("1000:999,1" if idx % 20 == 0 else "0:.,."), "external sample 'EXTERNAL' covers only"),
+        ("ext_all_missing", lambda _idx: "0:.,.", "no external samples with callable coverage"),
+    ):
+        ebv = work / f"rc2_{ext_bad_tag}.vcf"
+        ebv.write_text(
+            ext1_hdr + "".join(f"chr1\t{p1}\t.\tA\tC\t.\tPASS\t.\tDP:AD\t{ext_cell_fn(idx)}\n" for idx, p1 in enumerate(rc_pos))
+        )
+        r_eb = subprocess.run(
+            [str(ns), "annotate", "-f", str(rc_ref), "--model", "pg-lodo", "--min-pgq", "30",
+             "--all-sites", "--bg-model", str(ext12_bg), "-o", "/dev/null", str(ebv)],
+            text=True, capture_output=True,
+        )
+        assert r_eb.returncode != 0 and ext_msg in r_eb.stderr, (ext_bad_tag, r_eb.stderr)
+
     # (L3) Multi-coordinate padded multiallelic SNVs (AA > CA,AG), same-pos padded (AA > AC,AT),
     #      mixed SNV+indel (A > C,AT), duplicates, with & without destination records (B3)
     b3_rows_nodest: list[str] = []

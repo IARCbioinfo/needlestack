@@ -1018,10 +1018,195 @@ Stats annotate_pg(const Options& opt) {
         }
     };
 
+    // Merge adjacent covered canonical sites, bridging gaps only when every skipped FASTA base
+    // is non-canonical (N). Skipped canonical A/C/G/T coordinates break interval contiguity.
+    auto build_merged_target_intervals = [&](const vector<pg::PosMeta>& positions,
+                                             vector<pg::GenomicInterval>& merged_targets,
+                                             vector<size_t>& pos_target_iv) {
+        const size_t n_pos = positions.size();
+        merged_targets.clear();
+        pos_target_iv.assign(n_pos, 0);
+        for (size_t p = 0; p < n_pos; ++p) {
+            const auto& pm = positions[p];
+            bool can_extend = false;
+            if (!merged_targets.empty() && merged_targets.back().rid == pm.rid) {
+                int64_t prev_end = merged_targets.back().end;
+                if (pm.pos0 == prev_end) {
+                    can_extend = true;
+                } else if (pm.pos0 > prev_end && (pm.pos0 - prev_end) <= 64) {
+                    string gap = ref.get(pm.rid, prev_end, pm.pos0);
+                    can_extend = true;
+                    for (char c : gap) {
+                        if (pg::base_to_nt(c) >= 0) {
+                            can_extend = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!can_extend) {
+                merged_targets.push_back({pm.rid, pm.pos0, pm.pos0 + 1});
+            } else {
+                merged_targets.back().end = std::max(merged_targets.back().end, pm.pos0 + 1);
+            }
+            pos_target_iv[p] = merged_targets.size() - 1;
+        }
+    };
+
+    // Validate an individual background unit (after replicate aggregation) or adaptive external
+    // sample in --all-sites mode. Returns false for wholly inactive samples (DP == 0 everywhere),
+    // true for valid active units/samples, and throws a descriptive error on sparse, low-depth or
+    // zero-truncated inputs.
+    auto validate_individual_all_sites_exposure =
+        [&](const string& entity_desc, const vector<int>& member_samples,
+            const pg::PanelCounts& panel, const vector<int32_t>& cell_nonref,
+            const vector<int32_t>& cell_rem_unass, const vector<size_t>& pos_target_iv,
+            size_t denom_target_pos) -> bool {
+        const size_t n_pos = panel.positions.size();
+        const double noncarrier_cut = std::max(0.02, opt.max_bg_af);
+        const double clean_cut = std::min(0.02, opt.max_bg_af);
+
+        size_t u_present = 0, u_callable = 0;
+        size_t pres_run = 0, pres_iv = 0, u_pres_in_20bp = 0;
+        size_t call_run = 0, call_iv = 0, u_call_in_20bp = 0;
+        uint64_t u_noncarrier = 0, u_clean = 0;
+        uint64_t u_sum_clean_nr = 0, u_sum_clean_dp = 0;
+        uint64_t u_obs_zero_cells = 0, u_obs_zero_alleles = 0;
+
+        for (size_t p = 0; p < n_pos; ++p) {
+            const auto& pm = panel.positions[p];
+            int64_t present_dp = 0, usable_dp = 0, usable_nr = 0, usable_unass = 0;
+            for (int s_idx : member_samples) {
+                size_t cidx = p * static_cast<size_t>(n) + static_cast<size_t>(s_idx);
+                int32_t dp = panel.base_cells[cidx].dp;
+                if (dp > 0) present_dp += int64_t(dp);
+                if (dp >= opt.min_dp) {
+                    usable_dp += int64_t(dp);
+                    usable_nr += int64_t(cell_nonref[cidx]);
+                    usable_unass += int64_t(cell_rem_unass[cidx]);
+                }
+            }
+            if (present_dp > 0) {
+                ++u_present;
+                if (pres_run > 0 && pos_target_iv[p] == pres_iv) {
+                    ++pres_run;
+                } else {
+                    if (pres_run >= 20) u_pres_in_20bp += pres_run;
+                    pres_run = 1;
+                    pres_iv = pos_target_iv[p];
+                }
+            } else {
+                if (pres_run >= 20) u_pres_in_20bp += pres_run;
+                pres_run = 0;
+            }
+
+            if (usable_dp >= opt.min_dp) {
+                ++u_callable;
+                if (call_run > 0 && pos_target_iv[p] == call_iv) {
+                    ++call_run;
+                } else {
+                    if (call_run >= 20) u_call_in_20bp += call_run;
+                    call_run = 1;
+                    call_iv = pos_target_iv[p];
+                }
+                if (usable_nr == 0) ++u_obs_zero_cells;
+                double af = double(usable_nr) / double(usable_dp);
+                if (af <= noncarrier_cut) ++u_noncarrier;
+                if (af <= clean_cut) {
+                    ++u_clean;
+                    u_sum_clean_nr += uint64_t(usable_nr);
+                    u_sum_clean_dp += uint64_t(usable_dp);
+                    std::array<uint8_t, 4> alt_nz{};
+                    for (uint32_t ai = pm.alt_begin; ai < pm.alt_end; ++ai) {
+                        const auto& ac = panel.alt_cells[ai];
+                        if (ac.alt_nt >= 4 || ac.plus + ac.minus <= 0) continue;
+                        for (int s_idx : member_samples) {
+                            if (int(ac.sample) == s_idx &&
+                                panel.base_cells[p * static_cast<size_t>(n) + size_t(s_idx)].dp >=
+                                    opt.min_dp) {
+                                alt_nz[ac.alt_nt] = 1;
+                                break;
+                            }
+                        }
+                    }
+                    int nz_snv = 0;
+                    for (int a = 0; a < 4; ++a) {
+                        if (a != int(pm.ref_nt)) nz_snv += int(alt_nz[size_t(a)]);
+                    }
+                    int z_al = std::max<int>(
+                        0, (3 - nz_snv) -
+                               int(std::min<int64_t>(3 - nz_snv, std::max<int64_t>(0, usable_unass))));
+                    u_obs_zero_alleles += uint64_t(z_al);
+                }
+            } else {
+                if (call_run >= 20) u_call_in_20bp += call_run;
+                call_run = 0;
+            }
+        }
+        if (pres_run >= 20) u_pres_in_20bp += pres_run;
+        if (call_run >= 20) u_call_in_20bp += call_run;
+
+        if (u_present == 0) return false;
+
+        const size_t u_low_dp = u_present - u_callable;
+        if (u_callable == 0) {
+            throw runtime_error("--all-sites " + entity_desc + " has insufficient depth: 0/" +
+                                std::to_string(denom_target_pos) +
+                                " target positions reach --min-dp " + std::to_string(opt.min_dp) +
+                                " (" + std::to_string(u_low_dp) + " positions have 0 < DP < " +
+                                std::to_string(opt.min_dp) +
+                                "); provide callable all-sites coverage or exclude low-depth samples");
+        }
+        if (u_callable * 2 < denom_target_pos) {
+            throw runtime_error(
+                "--all-sites " + entity_desc + " covers only " + std::to_string(u_callable) + "/" +
+                std::to_string(denom_target_pos) + " target positions at DP >= --min-dp " +
+                std::to_string(opt.min_dp) +
+                (u_low_dp > 0 ? " (" + std::to_string(u_low_dp) +
+                                    " additional positions have 0 < DP < " +
+                                    std::to_string(opt.min_dp) + ")"
+                              : "") +
+                "; need at least 50% callable target coverage (variant-only or sparse VCFs require "
+                "--bg-model with --model pg-lodo-m2)");
+        }
+        if (u_call_in_20bp * 5 < u_callable * 4 || u_pres_in_20bp * 5 < u_present * 4) {
+            throw runtime_error(
+                "--all-sites " + entity_desc + " has discontinuous or sparse observations (" +
+                std::to_string(u_call_in_20bp) + "/" + std::to_string(u_callable) +
+                " callable sites lie in >= 20 bp contiguous target runs; need at least 80%; "
+                "variant-only VCFs require --bg-model)");
+        }
+
+        bool valid_zeros = (u_noncarrier * 5 >= u_callable * 4 && u_clean * 2 >= u_callable &&
+                            u_sum_clean_dp > 0 &&
+                            double(u_sum_clean_nr) / double(u_sum_clean_dp) <= 0.015);
+        if (valid_zeros) {
+            const double m_cell = double(u_clean);
+            const double heur_zero_cells = m_cell * std::exp(-double(u_sum_clean_nr) / m_cell);
+            const double m_allele = 3.0 * m_cell;
+            const double heur_zero_alleles =
+                m_allele * std::exp(-double(u_sum_clean_nr) / m_allele);
+            if ((heur_zero_cells >= 20.0 && double(u_obs_zero_cells) < 0.25 * heur_zero_cells) ||
+                (heur_zero_alleles >= 20.0 &&
+                 double(u_obs_zero_alleles) < 0.25 * heur_zero_alleles)) {
+                valid_zeros = false;
+            }
+        }
+        if (!valid_zeros) {
+            throw runtime_error(
+                "--all-sites " + entity_desc +
+                " lacks expected callable zero-ALT reference observations (variant-only or "
+                "zero-truncated sample counts cannot estimate unbiased Poisson-Gamma priors or "
+                "multipliers; provide --bg-model)");
+        }
+        return true;
+    };
+
     // Helper to collect all records & build a verified all-sites PanelCounts when opt.all_sites is set
     auto read_all_sites_panel = [&](vector<Record>& out_recs, pg::PanelCounts& out_panel,
                                     vector<int32_t>& out_fai_rids,
                                     vector<int32_t>& out_cell_nonref,
+                                    vector<int32_t>& out_cell_rem_unass,
                                     vector<uint8_t>& out_cell_zero_alleles) {
         out_panel.n_samples = size_t(n);
         LocusReconciler reconciler(opt, h.get(), ref, n, /*req_sorted=*/true,
@@ -1055,6 +1240,7 @@ Stats annotate_pg(const Options& opt) {
         out_panel.positions.reserve(ordered_loci.size());
         out_panel.base_cells.resize(ordered_loci.size() * static_cast<size_t>(n));
         out_cell_nonref.assign(ordered_loci.size() * static_cast<size_t>(n), 0);
+        out_cell_rem_unass.assign(ordered_loci.size() * static_cast<size_t>(n), 0);
         out_cell_zero_alleles.assign(ordered_loci.size() * static_cast<size_t>(n), 3);
 
         size_t pidx = 0;
@@ -1091,6 +1277,7 @@ Stats annotate_pg(const Options& opt) {
                 // Unassigned reference-only discrepancy (e.g. ALT=. with AD < DP) reduces guaranteed zero alleles
                 int32_t rem_unass =
                     int32_t(std::max<int64_t>(0, int64_t(so.max_unassigned) - sum_snv_ao));
+                out_cell_rem_unass[cell_idx] = rem_unass;
                 int z_al = std::max(0, (3 - nz_snv) - std::min(3 - nz_snv, rem_unass));
                 out_cell_zero_alleles[cell_idx] = uint8_t(z_al);
             }
@@ -1107,8 +1294,10 @@ Stats annotate_pg(const Options& opt) {
         pg::PanelCounts panel;
         vector<int32_t> rec_fai_rids;
         vector<int32_t> cell_nonref;
+        vector<int32_t> cell_rem_unass;
         vector<uint8_t> cell_zero_alleles;
-        read_all_sites_panel(all_recs, panel, rec_fai_rids, cell_nonref, cell_zero_alleles);
+        read_all_sites_panel(all_recs, panel, rec_fai_rids, cell_nonref, cell_rem_unass,
+                             cell_zero_alleles);
 
         const size_t n_pos = panel.positions.size();
         if (n_pos < 500) {
@@ -1116,35 +1305,9 @@ Stats annotate_pg(const Options& opt) {
                                 " callable A/C/G/T sites (need at least 500 callable positions "
                                 "including zero-ALT sites; variant-only VCFs require --bg-model)");
         }
-        // Merge adjacent covered canonical sites, bridging gaps only when every skipped FASTA base
-        // is non-canonical (N). Skipped canonical A/C/G/T coordinates break interval contiguity.
         vector<pg::GenomicInterval> merged_targets;
-        vector<size_t> pos_target_iv(n_pos, 0);
-        for (size_t p = 0; p < n_pos; ++p) {
-            const auto& pm = panel.positions[p];
-            bool can_extend = false;
-            if (!merged_targets.empty() && merged_targets.back().rid == pm.rid) {
-                int64_t prev_end = merged_targets.back().end;
-                if (pm.pos0 == prev_end) {
-                    can_extend = true;
-                } else if (pm.pos0 > prev_end && (pm.pos0 - prev_end) <= 64) {
-                    string gap = ref.get(pm.rid, prev_end, pm.pos0);
-                    can_extend = true;
-                    for (char c : gap) {
-                        if (pg::base_to_nt(c) >= 0) {
-                            can_extend = false;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (!can_extend) {
-                merged_targets.push_back({pm.rid, pm.pos0, pm.pos0 + 1});
-            } else {
-                merged_targets.back().end = std::max(merged_targets.back().end, pm.pos0 + 1);
-            }
-            pos_target_iv[p] = merged_targets.size() - 1;
-        }
+        vector<size_t> pos_target_iv;
+        build_merged_target_intervals(panel.positions, merged_targets, pos_target_iv);
 
         auto bplan = pg::partition_blocks(merged_targets, false);
         for (auto& pm : panel.positions) {
@@ -1174,54 +1337,10 @@ Stats annotate_pg(const Options& opt) {
                 "covered targets; variant-only VCFs require --bg-model");
         }
 
-        // Verify per-unit contiguous target coverage so missing values (0:.,.) substituted for
-        // zero-ALT cells at non-variant positions cannot masquerade as a complete all-sites panel.
-        size_t n_active_bg_units = 0;
-        size_t total_callable_unit_cells = 0;
-        size_t unit_cells_in_20bp = 0;
-        for (int u = 0; u < n_bg_units; ++u) {
-            size_t u_callable = 0;
-            size_t run_len = 0;
-            size_t run_iv = 0;
-            for (size_t p = 0; p < n_pos; ++p) {
-                int64_t udp = 0;
-                for (int bl : cohort.unit_to_bg_libs[size_t(u)]) {
-                    int s_idx = cohort.bg_lib_to_sample[size_t(bl)];
-                    int32_t dp = panel.base_cells[p * static_cast<size_t>(n) + size_t(s_idx)].dp;
-                    if (dp > 0) udp += int64_t(dp);
-                }
-                if (udp >= opt.min_dp) {
-                    ++u_callable;
-                    if (run_len > 0 && pos_target_iv[p] == run_iv) {
-                        ++run_len;
-                    } else {
-                        if (run_len >= 20) unit_cells_in_20bp += run_len;
-                        run_len = 1;
-                        run_iv = pos_target_iv[p];
-                    }
-                } else {
-                    if (run_len >= 20) unit_cells_in_20bp += run_len;
-                    run_len = 0;
-                }
-            }
-            if (run_len >= 20) unit_cells_in_20bp += run_len;
-            if (u_callable > 0) {
-                ++n_active_bg_units;
-                total_callable_unit_cells += u_callable;
-            }
-        }
-        if (n_active_bg_units < size_t(opt.min_bg_donors)) {
-            throw runtime_error("need at least " + std::to_string(opt.min_bg_donors) +
-                                " distinct background " +
-                                (opt.bg_unit == BgUnit::Donor ? "donors" : "libraries") +
-                                " with callable coverage >= --min-dp, found " +
-                                std::to_string(n_active_bg_units));
-        }
-
-        // Verify callable background coverage, sub-outlier background dominance, and non-truncated
-        // zero-ALT observations against conservative unit-matched Jensen lower bounds:
-        //   E[sum_{u in U} 1{Y_u = 0}] = sum_{u in U} E[exp(-Lambda_u)] >= |U| * exp(-mean(Y_u)),
-        // valid under arbitrary depth-error correlation and overdispersed Poisson mixtures.
+        // Verify cohort-wide callable background coverage, sub-outlier background dominance, and
+        // non-truncated zero-ALT observations using unit-matched empirical plug-in Jensen heuristics
+        // (evaluating |U| * exp(-mean(Y_u)) on empirical clean-unit means rather than a guaranteed
+        // distribution-free lower bound on observed zero counts).
         const size_t n_bg_libs_chk = cohort.bg_lib_to_sample.size();
         const double noncarrier_cut = std::max(0.02, opt.max_bg_af);
         const double clean_cut = std::min(0.02, opt.max_bg_af);
@@ -1268,13 +1387,50 @@ Stats annotate_pg(const Options& opt) {
                 }
             }
         }
-        if (total_callable_unit_cells == 0 ||
-            unit_cells_in_20bp * 5 < total_callable_unit_cells * 4 ||
-            total_callable_unit_cells * 2 < n_cov_bg * n_active_bg_units) {
-            throw runtime_error(
-                "--all-sites input consists of sparse or missing per-sample observations rather "
-                "than contiguous covered targets; variant-only VCFs require --bg-model");
+        if (n_cov_bg < 500) {
+            throw runtime_error("fewer than 500 callable A/C/G/T positions have background "
+                                "coverage >= --min-dp (" +
+                                std::to_string(n_cov_bg) +
+                                "); cannot cross-fit PG model (provide --bg-model)");
         }
+
+        // Validate each active background unit individually after aggregating its replicate
+        // libraries so complete donors cannot mask a sparse or missing-substituted donor.
+        const string bg_role_noun =
+            (opt.bg_unit == BgUnit::Donor) ? "background donor '" : "background library '";
+        size_t n_active_bg_units = 0;
+        vector<int> unit_member_samples;
+        for (int u = 0; u < n_bg_units; ++u) {
+            unit_member_samples.clear();
+            for (int bl : cohort.unit_to_bg_libs[size_t(u)]) {
+                unit_member_samples.push_back(cohort.bg_lib_to_sample[size_t(bl)]);
+            }
+            if (validate_individual_all_sites_exposure(
+                    bg_role_noun + cohort.bg_unit_names[size_t(u)] + "'", unit_member_samples,
+                    panel, cell_nonref, cell_rem_unass, pos_target_iv, n_cov_bg)) {
+                ++n_active_bg_units;
+            }
+        }
+        if (n_active_bg_units < size_t(opt.min_bg_donors)) {
+            throw runtime_error("need at least " + std::to_string(opt.min_bg_donors) +
+                                " distinct background " +
+                                (opt.bg_unit == BgUnit::Donor ? "donors" : "libraries") +
+                                " with callable coverage >= --min-dp, found " +
+                                std::to_string(n_active_bg_units));
+        }
+
+        // When adaptive pg-lodo multipliers can be estimated (n_bg_units >= 10), also verify
+        // exposure integrity on any non-background target samples in the same --all-sites VCF.
+        if (opt.model == CallingModel::PgLodo && n_bg_units >= 10) {
+            for (int s = 0; s < n; ++s) {
+                if (cohort.is_bg[size_t(s)]) continue;
+                unit_member_samples.assign(1, s);
+                validate_individual_all_sites_exposure("sample '" + names[size_t(s)] + "'",
+                                                       unit_member_samples, panel, cell_nonref,
+                                                       cell_rem_unass, pos_target_iv, n_cov_bg);
+            }
+        }
+
         bool valid_all_sites = (n_bg_libs_chk > 0 && n_cov_bg >= 500 && n_callable_cells > 0 &&
                                 n_noncarrier_cells * 5 >= n_callable_cells * 4 &&
                                 n_clean_cells * 2 >= n_callable_cells &&
@@ -1285,19 +1441,19 @@ Stats annotate_pg(const Options& opt) {
                 valid_all_sites = false;
             } else {
                 const double m_cell = double(n_clean_cells);
-                const double lb_zero_cells = m_cell * std::exp(-double(sum_clean_nr) / m_cell);
+                const double heur_zero_cells = m_cell * std::exp(-double(sum_clean_nr) / m_cell);
 
                 const double m_allele = 3.0 * m_cell;
-                const double lb_zero_alleles =
+                const double heur_zero_alleles =
                     m_allele * std::exp(-double(sum_clean_nr) / m_allele);
 
                 const double m_pos = double(n_clean_pos);
-                const double lb_zero_pos = m_pos * std::exp(-double(sum_clean_pos_nr) / m_pos);
+                const double heur_zero_pos = m_pos * std::exp(-double(sum_clean_pos_nr) / m_pos);
 
-                if ((lb_zero_cells >= 20.0 && double(obs_zero_cells) < 0.25 * lb_zero_cells) ||
-                    (lb_zero_pos >= 15.0 && double(obs_zero_pos) < 0.25 * lb_zero_pos) ||
-                    (lb_zero_alleles >= 20.0 &&
-                     double(obs_zero_alleles) < 0.25 * lb_zero_alleles)) {
+                if ((heur_zero_cells >= 20.0 && double(obs_zero_cells) < 0.25 * heur_zero_cells) ||
+                    (heur_zero_pos >= 15.0 && double(obs_zero_pos) < 0.25 * heur_zero_pos) ||
+                    (heur_zero_alleles >= 20.0 &&
+                     double(obs_zero_alleles) < 0.25 * heur_zero_alleles)) {
                     valid_all_sites = false;
                 }
             }
@@ -1503,8 +1659,10 @@ Stats annotate_pg(const Options& opt) {
         pg::PanelCounts panel;
         vector<int32_t> rec_fai_rids;
         vector<int32_t> cell_nonref;
+        vector<int32_t> cell_rem_unass;
         vector<uint8_t> cell_zero_alleles;
-        read_all_sites_panel(all_recs, panel, rec_fai_rids, cell_nonref, cell_zero_alleles);
+        read_all_sites_panel(all_recs, panel, rec_fai_rids, cell_nonref, cell_rem_unass,
+                             cell_zero_alleles);
 
         // Verify complete callable coverage of trained.targets and assign block_ids
         size_t p_cur = 0;
@@ -1528,6 +1686,26 @@ Stats annotate_pg(const Options& opt) {
         if (p_cur != panel.positions.size()) {
             throw runtime_error("--all-sites input contains positions outside --bg-model targets");
         }
+
+        vector<pg::GenomicInterval> ext_merged_targets;
+        vector<size_t> ext_pos_target_iv;
+        build_merged_target_intervals(panel.positions, ext_merged_targets, ext_pos_target_iv);
+        size_t n_active_unlisted = 0;
+        vector<int> ext_member_sample(1, 0);
+        for (size_t s : fplan.unlisted_samples) {
+            ext_member_sample[0] = int(s);
+            if (validate_individual_all_sites_exposure(
+                    "external sample '" + names[s] + "'", ext_member_sample, panel, cell_nonref,
+                    cell_rem_unass, ext_pos_target_iv, panel.positions.size())) {
+                ++n_active_unlisted;
+            }
+        }
+        if (n_active_unlisted == 0 && fplan.unlisted_samples.size() == size_t(n)) {
+            throw runtime_error("--all-sites input has no external samples with callable "
+                                "coverage >= --min-dp " +
+                                std::to_string(opt.min_dp));
+        }
+
         pg::fit_frozen_external_multipliers(art, panel, fplan, target_mult, compute_threads);
 
         model_header(h.get(), opt);
